@@ -134,6 +134,33 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 | ASM-4 | The grid is 80 columns by 25 rows; the playfield size within it, and the HUD position, are `TBD` (recommend the top row for score, lives and level). | ASSUMED | ACCEPT | maze |
 | ASM-5 | Glyphs use a CP437-style code set; only the subset the game uses is drawn. | ASSUMED | ACCEPT | render |
 
+## Numeric values
+
+Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`). They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). Values for later stages stay `TBD` and are not in `RULES` yet (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
+
+| Key | Value | Meaning | Rule | Tests |
+|---|---|---|---|---|
+| `playfieldW` | 79 | Playfield width in cells (odd, for the maze lattice). | ASM-4 | maze |
+| `playfieldH` | 23 | Playfield height in cells (odd); row 0 stays free for the HUD. | ASM-4 | maze |
+| `playfieldX` | 0 | Screen column of the playfield's left edge. | ASM-4 | maze |
+| `playfieldY` | 1 | Screen row of the playfield's top edge. | ASM-4 | maze |
+| `tickHz` | 30 | Fixed simulation ticks per second. | TIM-1 | architecture |
+| `playerMoveEvery` | 3 | Ticks between player steps (10 cells per second at 30 Hz). | MOV-4 | movement |
+| `playerStartX` | 39 | Start cell column (odd, so always on the maze lattice). | LVL-1 | maze, movement |
+| `playerStartY` | 11 | Start cell row (odd). | LVL-1 | maze, movement |
+| `initialFacing` | 2 | Facing at game start: index into the eight directions, clockwise from north (0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW); 2 is east. | CTL-4, MOV-3 | movement |
+| `mazeBraidPercent` | 50 | Percent chance that a dead-end lattice cell gets one extra opening. | LVL-5 | maze |
+| `mazeRoomCount` | 6 | Open rooms carved after the maze. | LVL-5, MOV-3 | maze, movement |
+| `mazeRoomMinSize` | 3 | Smallest room width and height (odd). | LVL-5 | maze |
+| `mazeRoomMaxSize` | 5 | Largest room width and height (odd). | LVL-5 | maze |
+
+Reading notes for S3 (test notes, not changes to the accepted rules above):
+
+- MOV-3 corner rule: strict. A diagonal step needs the destination and both orthogonal neighbours free (movement tests).
+- MOV-4: the player steps at most once per tick and then waits `playerMoveEvery` ticks between steps; `playerMoveEvery` 3 departs from the "every tick" recommendation, which the rule leaves open (movement tests).
+- MOV-2: a refused step changes nothing but the tick count, so the player cannot turn to face a wall and a refused step does not start the move timer (movement tests).
+- The state, RNG and level are plain data that survive a JSON round trip, and the simulation reads no clock, page or `Math.random` (architecture tests).
+
 ## Open questions for OG-1
 
 Each had a recommendation. All are now closed by D-3 (2026-11-24); the outcome follows each question.

@@ -52,6 +52,16 @@ The owner replied "sounds good" to the OG-1 recommendations. This is recorded as
 
 For S2, the browser loads one classic script, src/game.js; local script loading does not count as a network request. The used 8x16 bitmap glyph subset may be embedded as code/data and is not a sprite or image asset. CSS image-rendering: pixelated is allowed for integer scaling. A builder file:// check and screenshot may be used as supplemental evidence; the owner-run screenshot remains the DoD 7 evidence.
 
+## D-5 — 2026-11-24 — S3 simulation initial numeric values
+
+The owner approved the initial numeric values proposed in S3 plan r14, the strict corner rule and the room size rule. These are initial tuning values and may be revisited at playtest.
+
+**Values.** playfieldW=79, playfieldH=23, playfieldX=0, playfieldY=1; tickHz=30; playerMoveEvery=3; playerStartX=39, playerStartY=11; initialFacing=2 (east); mazeBraidPercent=50; mazeRoomCount=6; mazeRoomMinSize=3; mazeRoomMaxSize=5.
+
+**Rules.** Strict no-corner-cutting: a diagonal step needs the destination and both orthogonal cells free. Rooms: six rooms of odd size, 3x3 or 5x5.
+
+**Not yet decided.** Values for later stages remain TBD and are not in the code's `RULES` object yet.
+
 ## Pending
 
 - None for OG-1; see D-3.

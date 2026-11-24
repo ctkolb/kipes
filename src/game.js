@@ -1,10 +1,11 @@
 /*
- * Maze arcade, S2: text-mode foundation and title screen.
+ * Maze arcade: text-mode foundation, title screen and the S3 simulation base.
  *
  * One classic script. It works as a plain <script> in the browser (exposes
  * the global MazeArcade and starts itself) and under Node (CommonJS export).
- * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, BROWSER.
- * No game logic, no input, no timers in this stage.
+ * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, SIMULATION, BROWSER.
+ * The simulation is headless: a seeded RNG, a generated maze and player
+ * movement. It is not yet wired to input, rendering or timers.
  */
 (function (root) {
   'use strict';
@@ -314,6 +315,236 @@
     return b;
   }
 
+  // ---- SIMULATION --------------------------------------------------------
+  // Headless game logic: a seeded RNG, maze generation and player movement.
+  // Everything between the two marker lines below is pure: plain data in,
+  // plain data out, no page access, no clock, no unseeded randomness.
+  // BEGIN SIMULATION
+
+  // Every tunable number. docs/fidelity.md lists each key (test group
+  // fidelity); the values are the owner-approved initial set (decision D-5)
+  // and may be retuned at playtest. Later stages add their keys when their
+  // values are approved.
+  const RULES = Object.freeze({
+    playfieldW: 79,
+    playfieldH: 23,
+    playfieldX: 0,
+    playfieldY: 1,
+    tickHz: 30,
+    playerMoveEvery: 3,
+    playerStartX: 39,
+    playerStartY: 11,
+    initialFacing: 2,
+    mazeBraidPercent: 50,
+    mazeRoomCount: 6,
+    mazeRoomMinSize: 3,
+    mazeRoomMaxSize: 5,
+  });
+
+  // Eight directions, clockwise from north. A facing is an index into this.
+  const DIRS = Object.freeze([
+    Object.freeze({ dx: 0, dy: -1 }),
+    Object.freeze({ dx: 1, dy: -1 }),
+    Object.freeze({ dx: 1, dy: 0 }),
+    Object.freeze({ dx: 1, dy: 1 }),
+    Object.freeze({ dx: 0, dy: 1 }),
+    Object.freeze({ dx: -1, dy: 1 }),
+    Object.freeze({ dx: -1, dy: 0 }),
+    Object.freeze({ dx: -1, dy: -1 }),
+  ]);
+
+  // -- seeded RNG: a 32-bit generator whose whole state is { s: uint32 } --
+
+  function createRng(seed) {
+    if (typeof seed !== 'number' || !Number.isInteger(seed)) {
+      throw new RangeError('seed must be an integer');
+    }
+    return { s: seed >>> 0 };
+  }
+
+  // Next raw value, an integer from 0 to 4294967295.
+  function rngNext(rng) {
+    rng.s = (rng.s + 0x6d2b79f5) >>> 0;
+    let t = rng.s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return (t ^ (t >>> 14)) >>> 0;
+  }
+
+  // An integer from 0 to n - 1. The bound is checked before the state moves.
+  function rngInt(rng, n) {
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) {
+      throw new RangeError('bound must be an integer of at least 1');
+    }
+    return rngNext(rng) % n;
+  }
+
+  // -- maze --
+
+  const ORTHO = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+  function openCount(cells, w, x, y) {
+    let n = 0;
+    for (let d = 0; d < 4; d++) {
+      if (cells[(y + ORTHO[d][1]) * w + x + ORTHO[d][0]] === 1) n++;
+    }
+    return n;
+  }
+
+  // Builds a bordered maze of '#' walls and '.' free cells from the rng.
+  // Walls are only ever opened, and never on the border, so every step below
+  // keeps the player's start cell connected to all free cells.
+  function generateLevel(rng, number) {
+    if (typeof number !== 'number' || !Number.isInteger(number) || number < 1) {
+      throw new RangeError('level number must be an integer of at least 1');
+    }
+    const w = RULES.playfieldW;
+    const h = RULES.playfieldH;
+    const cells = new Uint8Array(w * h);
+    const visited = new Uint8Array(w * h);
+    const sx = RULES.playerStartX;
+    const sy = RULES.playerStartY;
+
+    // 1. Randomised depth-first carve over the odd-odd lattice cells.
+    const stack = [sy * w + sx];
+    cells[sy * w + sx] = 1;
+    visited[sy * w + sx] = 1;
+    while (stack.length > 0) {
+      const at = stack[stack.length - 1];
+      const x = at % w;
+      const y = (at - x) / w;
+      const options = [];
+      for (let d = 0; d < 4; d++) {
+        const nx = x + ORTHO[d][0] * 2;
+        const ny = y + ORTHO[d][1] * 2;
+        if (nx > 0 && ny > 0 && nx < w - 1 && ny < h - 1 && visited[ny * w + nx] === 0) options.push(d);
+      }
+      if (options.length === 0) {
+        stack.pop();
+      } else {
+        const d = options[rngInt(rng, options.length)];
+        cells[(y + ORTHO[d][1]) * w + x + ORTHO[d][0]] = 1;
+        const to = (y + ORTHO[d][1] * 2) * w + x + ORTHO[d][0] * 2;
+        cells[to] = 1;
+        visited[to] = 1;
+        stack.push(to);
+      }
+    }
+
+    // 2. Braid: a lattice dead end may open one more wall, which makes loops.
+    for (let y = 1; y < h - 1; y += 2) {
+      for (let x = 1; x < w - 1; x += 2) {
+        if (openCount(cells, w, x, y) !== 1) continue;
+        if (rngInt(rng, 100) >= RULES.mazeBraidPercent) continue;
+        const options = [];
+        for (let d = 0; d < 4; d++) {
+          const nx = x + ORTHO[d][0] * 2;
+          const ny = y + ORTHO[d][1] * 2;
+          if (nx > 0 && ny > 0 && nx < w - 1 && ny < h - 1 && cells[(y + ORTHO[d][1]) * w + x + ORTHO[d][0]] === 0) options.push(d);
+        }
+        if (options.length === 0) continue;
+        const d = options[rngInt(rng, options.length)];
+        cells[(y + ORTHO[d][1]) * w + x + ORTHO[d][0]] = 1;
+      }
+    }
+
+    // 3. Rooms: open rectangles with odd size and odd origin, so each covers
+    // whole lattice cells and none touches the border.
+    const smallest = RULES.mazeRoomMinSize % 2 === 1 ? RULES.mazeRoomMinSize : RULES.mazeRoomMinSize + 1;
+    const sizeChoices = Math.floor((RULES.mazeRoomMaxSize - smallest) / 2) + 1;
+    for (let r = 0; r < RULES.mazeRoomCount; r++) {
+      const rw = smallest + 2 * rngInt(rng, sizeChoices);
+      const rh = smallest + 2 * rngInt(rng, sizeChoices);
+      const ox = 1 + 2 * rngInt(rng, Math.floor((w - 2 - rw) / 2) + 1);
+      const oy = 1 + 2 * rngInt(rng, Math.floor((h - 2 - rh) / 2) + 1);
+      for (let y = oy; y < oy + rh; y++) {
+        for (let x = ox; x < ox + rw; x++) cells[y * w + x] = 1;
+      }
+    }
+
+    const rows = [];
+    for (let y = 0; y < h; y++) {
+      let row = '';
+      for (let x = 0; x < w; x++) row += cells[y * w + x] === 1 ? '.' : '#';
+      rows.push(row);
+    }
+    return { number: number, w: w, h: h, rows: rows, start: { x: sx, y: sy } };
+  }
+
+  // -- movement --
+
+  function isFree(level, x, y) {
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
+    if (x < 0 || y < 0 || x >= level.w || y >= level.h) return false;
+    return level.rows[y].charAt(x) === '.';
+  }
+
+  // May a body on (x, y) step by (dx, dy), each -1, 0 or 1 and not both 0?
+  // The destination must be free. A diagonal step also needs both orthogonal
+  // neighbours free, so nothing cuts a corner.
+  function canStep(level, x, y, dx, dy) {
+    if (!isFree(level, x + dx, y + dy)) return false;
+    if (dx !== 0 && dy !== 0) {
+      if (!isFree(level, x + dx, y)) return false;
+      if (!isFree(level, x, y + dy)) return false;
+    }
+    return true;
+  }
+
+  function facingOf(dx, dy) {
+    for (let i = 0; i < 8; i++) {
+      if (DIRS[i].dx === dx && DIRS[i].dy === dy) return i;
+    }
+    throw new RangeError('not a direction');
+  }
+
+  function axisOf(v, name) {
+    if (v === undefined) return 0;
+    if (v === -1 || v === 0 || v === 1) return v;
+    throw new RangeError(name + ' must be -1, 0 or 1');
+  }
+
+  // An input is { dx, dy }; a missing input or a missing axis means 0.
+  function readInput(input) {
+    if (input === undefined) return { dx: 0, dy: 0 };
+    if (typeof input !== 'object' || input === null) throw new RangeError('input must be an object');
+    return { dx: axisOf(input.dx, 'dx'), dy: axisOf(input.dy, 'dy') };
+  }
+
+  // A new game from a seed: level 1, the player on the start cell.
+  function newGame(seed) {
+    const rng = createRng(seed);
+    const normalised = rng.s;
+    const level = generateLevel(rng, 1);
+    return {
+      seed: normalised,
+      rng: rng,
+      tick: 0,
+      level: level,
+      player: { x: level.start.x, y: level.start.y, facing: RULES.initialFacing, moveWait: 0 },
+    };
+  }
+
+  // Exactly one tick, in place. A bad input throws before anything changes.
+  // A refused move (wall, corner, edge) leaves everything but the tick as it
+  // was, and does not start the move timer.
+  function step(state, input) {
+    const move = readInput(input);
+    const p = state.player;
+    if (p.moveWait > 0) {
+      p.moveWait -= 1;
+    } else if ((move.dx !== 0 || move.dy !== 0) && canStep(state.level, p.x, p.y, move.dx, move.dy)) {
+      p.x += move.dx;
+      p.y += move.dy;
+      p.facing = facingOf(move.dx, move.dy);
+      p.moveWait = RULES.playerMoveEvery - 1;
+    }
+    state.tick += 1;
+    return state;
+  }
+
+  // END SIMULATION
+
   // ---- BROWSER -----------------------------------------------------------
   // Everything that touches the page lives here and takes its environment as
   // an argument, so Node tests can drive it with plain objects.
@@ -368,6 +599,10 @@
     createBuffer: createBuffer, put: put, get: get, fill: fill, text: text, box: box,
     rasterize: rasterize, titleScreen: titleScreen,
     fitScale: fitScale, paint: paint, boot: boot,
+    RULES: RULES, DIRS: DIRS,
+    createRng: createRng, rngNext: rngNext, rngInt: rngInt,
+    generateLevel: generateLevel, isFree: isFree, canStep: canStep,
+    newGame: newGame, step: step,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
