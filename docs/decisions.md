@@ -48,6 +48,10 @@ The owner replied "sounds good" to the OG-1 recommendations. This is recorded as
 - OQ-8: respawn clears nearby hunters.
 - OQ-9: the renderer-only stage S2 may proceed without waiting on OG-1; all game-logic stages stay blocked until this record is committed.
 
+## D-4 — 2026-11-24 — S2 accepted owner decisions
+
+For S2, the browser loads one classic script, src/game.js; local script loading does not count as a network request. The used 8x16 bitmap glyph subset may be embedded as code/data and is not a sprite or image asset. CSS image-rendering: pixelated is allowed for integer scaling. A builder file:// check and screenshot may be used as supplemental evidence; the owner-run screenshot remains the DoD 7 evidence.
+
 ## Pending
 
 - None for OG-1; see D-3.
