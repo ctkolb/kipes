@@ -31,6 +31,23 @@ Revision 2 supersedes the prior planning brief (revision 1) for repository work.
 
 Work happens on branch `feat/maze-arcade`, created from base commit `b2dea369730d48b640150821123b8eb5bdd435ee` (the initial, empty-tree commit). No commits are made on the default branch.
 
+## D-3 — 2026-11-24 — OG-1 owner review of docs/fidelity.md
+
+The owner replied "sounds good" to the OG-1 recommendations. This is recorded as approval of every recommendation below and acceptance of every draft rule in `docs/fidelity.md`. The review record there now says OG-1 passed.
+
+**Rule acceptance.** Every rule is marked ACCEPT; none is CHANGE or REJECT. Rule text and source tags are unchanged. Two clarifications, confirmed in S1 round r7: (a) SHT-4 (shots bounce, RECALLED) is accepted as a record of the recollection only, with an annotation; the project does not adopt bouncing, because OQ-6 and SHT-5 decide that shots vanish at a wall. (b) Where a rule carries an embedded "open (recommend: X)" clause (MOV-3, SHT-7, SPN-5, COL-4, PTH-5, LIV-3), acceptance adopts the recommended choice X. CTL-3 (separate fire keys, RECALLED) is accepted as a recollection record; CTL-4 states what the project does.
+
+**Open questions.**
+- OQ-1: keep "hunter" as the neutral enemy label.
+- OQ-2: one fire key; firing direction follows the last movement direction.
+- OQ-3: generate levels from the seeded RNG.
+- OQ-4: 8-way movement and fire.
+- OQ-5: omit pause and escape-to-title keys.
+- OQ-6: shots vanish when they hit a wall.
+- OQ-7: the owner supplied no numeric values; values stay TBD until the builder proposes initial values at the logic stages, then they are tuned at playtest.
+- OQ-8: respawn clears nearby hunters.
+- OQ-9: the renderer-only stage S2 may proceed without waiting on OG-1; all game-logic stages stay blocked until this record is committed.
+
 ## Pending
 
-- OG-1 (owner review of `docs/fidelity.md`): outcome not yet recorded. A follow-up S1 builder ticket records each rule's ACCEPT / CHANGE / REJECT status here and in `docs/fidelity.md`. S1 stays open and no game-logic stage starts until then.
+- None for OG-1; see D-3.
