@@ -856,12 +856,57 @@
     return touched;
   }
 
+  // -- spawning --
+
+  // One spawn visit of every hive, in array order. limits is
+  // { cap, every, jitter }, all integers. A hive whose wait is above 0 counts
+  // it down by one. A hive whose wait is 0 makes an attempt: when fewer than
+  // cap hunters are alive it picks, with one draw, among the cells next to it
+  // that it could step to and that hold no hive, hunter, shot or the player,
+  // and a hunter appears there; then, made or not, its wait becomes
+  // every - 1 plus a draw from 0 to jitter. A hive without a numeric wait is
+  // inert. Returns how many hunters were made. A bad limit throws first.
+  function spawnHunters(state, limits) {
+    if (typeof limits !== 'object' || limits === null) throw new RangeError('limits must be an object');
+    if (!Number.isInteger(limits.cap) || limits.cap < 0) throw new RangeError('cap must be an integer of at least 0');
+    if (!Number.isInteger(limits.every) || limits.every < 1) throw new RangeError('every must be an integer of at least 1');
+    if (!Number.isInteger(limits.jitter) || limits.jitter < 0) throw new RangeError('jitter must be an integer of at least 0');
+    const p = state.player;
+    let made = 0;
+    for (let i = 0; i < state.hives.length; i++) {
+      const hv = state.hives[i];
+      if (typeof hv.wait !== 'number') continue;
+      if (hv.wait > 0) {
+        hv.wait -= 1;
+        continue;
+      }
+      if (state.hunters.length < limits.cap) {
+        const open = [];
+        for (let d = 0; d < 8; d++) {
+          const nx = hv.x + DIRS[d].dx;
+          const ny = hv.y + DIRS[d].dy;
+          if (!canStep(state.level, hv.x, hv.y, DIRS[d].dx, DIRS[d].dy)) continue;
+          if (nx === p.x && ny === p.y) continue;
+          if (indexAt(state.hives, nx, ny) >= 0 || indexAt(state.hunters, nx, ny) >= 0 || indexAt(state.shots, nx, ny) >= 0) continue;
+          open.push(d);
+        }
+        if (open.length > 0) {
+          const d = open[rngInt(state.rng, open.length)];
+          state.hunters.push({ x: hv.x + DIRS[d].dx, y: hv.y + DIRS[d].dy });
+          made++;
+        }
+      }
+      hv.wait = limits.every - 1 + rngInt(state.rng, limits.jitter + 1);
+    }
+    return made;
+  }
+
   // Exactly one tick, in place. A bad input throws before anything changes.
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
   // wall. Order: move, fire, shots move, hits resolve, hunters move (only on
-  // a beat tick), hits resolve again, contact.
+  // a beat tick), hits resolve again, contact, hives spawn.
   function step(state, input) {
     const move = readInput(input);
     const p = state.player;
@@ -880,6 +925,7 @@
     if ((state.tick + 1) % RULES.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent);
     resolveShotHits(state);
     resolveContact(state);
+    spawnHunters(state, { cap: RULES.hunterCap, every: RULES.spawnEvery, jitter: RULES.spawnJitter });
     state.tick += 1;
     return state;
   }
@@ -945,6 +991,7 @@
     generateLevel: generateLevel, isFree: isFree, canStep: canStep,
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
     placeHives: placeHives, moveHunters: moveHunters, resolveContact: resolveContact,
+    spawnHunters: spawnHunters,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
