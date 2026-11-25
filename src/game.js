@@ -107,6 +107,23 @@
   capital('Y', '##...##/##...##/##...##/.##.##./..###../..###../..###../..###../..###../..###..');
   capital('Z', '#######/.....##/.....##/....##./...##../..##.../.##..../##...../##...../#######');
 
+  // Digits are drawn like the capitals: seven columns, rows 3-12, column 7 the gap.
+  function digit(ch, rows) {
+    if (rows.split('/').length !== 10) throw new Error('digit ' + ch + ' needs 10 rows');
+    drawn(ch.charCodeAt(0), 3, rows);
+  }
+
+  digit('0', '.#####./##...##/##...##/##..###/##.#.##/###..##/##...##/##...##/##...##/.#####.');
+  digit('1', '..###../.####../#.###../..###../..###../..###../..###../..###../..###../#######');
+  digit('2', '.#####./##...##/.....##/....##./...##../..##.../.##..../##...../##...../#######');
+  digit('3', '.#####./##...##/.....##/..####./..####./.....##/.....##/.....##/##...##/.#####.');
+  digit('4', '...###./..####./.##.##./##..##./##..##./#######/....##./....##./....##./....##.');
+  digit('5', '#######/##...../##...../######./.....##/.....##/.....##/.....##/##...##/.#####.');
+  digit('6', '.#####./##...../##...../######./##...##/##...##/##...##/##...##/##...##/.#####.');
+  digit('7', '#######/##...##/.....##/....##./...##../...##../...##../...##../...##../...##..');
+  digit('8', '.#####./##...##/##...##/##...##/.#####./##...##/##...##/##...##/##...##/.#####.');
+  digit('9', '.#####./##...##/##...##/##...##/.######/.....##/.....##/.....##/##...##/.#####.');
+
   drawn(0x20, 0, '.......');
   drawn('-'.charCodeAt(0), 7, '.#####./.#####.');
   drawn('.'.charCodeAt(0), 11, '..###../..###..');
@@ -313,6 +330,32 @@
       put(b, 24 + c * 2, 19, 0xdb, attr(c, 0));
       put(b, 25 + c * 2, 19, 0xdb, attr(c, 0));
     }
+    return b;
+  }
+
+  // A whole count shown on the game-over screen: a safe integer of at least min.
+  function checkTally(v, name, min) {
+    if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < min) {
+      throw new RangeError(name + ' must be a whole number of at least ' + min);
+    }
+  }
+
+  // The screen shown when the game ends: { score, level } in decimal. A bad
+  // argument throws a RangeError before anything is drawn.
+  function gameOverScreen(result) {
+    if (typeof result !== 'object' || result === null) throw new RangeError('result must be an object');
+    checkTally(result.score, 'score', 0);
+    checkTally(result.level, 'level', 1);
+    const b = createBuffer();
+    fill(b, 0x20, attr(7, 0));
+    box(b, 1, 1, 78, 23, attr(11, 0));
+    const lines = [
+      [7, 'GAME OVER', 12],
+      [11, 'SCORE ' + result.score, 14],
+      [13, 'LEVEL ' + result.level, 10],
+      [17, 'PRESS ENTER TO CONTINUE', 15],
+    ];
+    for (const [y, str, colour] of lines) text(b, centred(str), y, str, attr(colour, 0));
     return b;
   }
 
@@ -1049,6 +1092,46 @@
     return state;
   }
 
+  // -- flow: title, playing, game over, title --
+
+  // A flow is plain data: { mode: 'title' | 'playing' | 'gameover', game, rng }.
+  // game is null on the title. rng makes the seed of each new game, so one
+  // seed fixes a whole run of games.
+  function createFlow(seed) {
+    return { mode: 'title', game: null, rng: createRng(seed) };
+  }
+
+  // One flow step, in place. The input is { enter, dx, dy, fire }; enter means
+  // pressed in this step (finding the key edge is the caller's job). A bad
+  // input or a corrupt mode throws a RangeError before anything changes.
+  // title: enter starts a new game (no tick runs); anything else does nothing.
+  // playing: exactly one step of the game, enter ignored; then game over moves
+  // to 'gameover' and a cleared level starts the next one. gameover: enter
+  // returns to the title and drops the game; anything else does nothing.
+  function flowStep(flow, input) {
+    const move = readInput(input);
+    const enter = input === undefined ? false : flagOf(input.enter, 'enter');
+    if (flow.mode === 'title') {
+      if (!enter) return flow;
+      const game = newGame(rngNext(flow.rng));
+      beginLevel(game);
+      flow.game = game;
+      flow.mode = 'playing';
+    } else if (flow.mode === 'playing') {
+      step(flow.game, { dx: move.dx, dy: move.dy, fire: move.fire });
+      if (flow.game.status === 'over') flow.mode = 'gameover';
+      else if (flow.game.status === 'clear') nextLevel(flow.game);
+    } else if (flow.mode === 'gameover') {
+      if (enter) {
+        flow.game = null;
+        flow.mode = 'title';
+      }
+    } else {
+      throw new RangeError('flow mode must be title, playing or gameover');
+    }
+    return flow;
+  }
+
   // END SIMULATION
 
   // ---- BROWSER -----------------------------------------------------------
@@ -1103,7 +1186,7 @@
     attr: attr, fgIndex: fgIndex, bgIndex: bgIndex,
     GLYPHS: GLYPHS, hasGlyph: hasGlyph,
     createBuffer: createBuffer, put: put, get: get, fill: fill, text: text, box: box,
-    rasterize: rasterize, titleScreen: titleScreen,
+    rasterize: rasterize, titleScreen: titleScreen, gameOverScreen: gameOverScreen,
     fitScale: fitScale, paint: paint, boot: boot,
     RULES: RULES, DIRS: DIRS,
     difficulty: difficulty,
@@ -1112,6 +1195,7 @@
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
     placeHives: placeHives, moveHunters: moveHunters, resolveContact: resolveContact,
     spawnHunters: spawnHunters, beginLevel: beginLevel, nextLevel: nextLevel,
+    createFlow: createFlow, flowStep: flowStep,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
