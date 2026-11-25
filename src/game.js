@@ -3,10 +3,12 @@
  *
  * One classic script. It works as a plain <script> in the browser (exposes
  * the global MazeArcade and starts itself) and under Node (CommonJS export).
- * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, SIMULATION, BROWSER.
- * The simulation is headless: a seeded RNG, a generated maze, player
- * movement, shots, hives that spawn hunters, and hunters that chase the
- * player. It is not yet wired to input, rendering or timers.
+ * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, SIMULATION, INPUT, LOOP,
+ * BROWSER. The simulation is headless: a seeded RNG, a generated maze,
+ * player movement, shots, hives that spawn hunters, hunters that chase the
+ * player, lives, score, levels and the title / playing / game over flow. INPUT
+ * turns key events into the flow's input, LOOP is a fixed-tick accumulator
+ * with an injected clock, and BROWSER wires them to the page.
  */
 (function (root) {
   'use strict';
@@ -357,6 +359,46 @@
     ];
     for (const [y, str, colour] of lines) text(b, centred(str), y, str, attr(colour, 0));
     return b;
+  }
+
+  // The screen shown while playing: the HUD on row 0 (score, lives, level)
+  // and the playfield below it, drawn from the game state without changing it.
+  // Only glyphs the font already has are used. A game that is not shaped like
+  // a game state throws a RangeError before anything is drawn.
+  function playingScreen(g) {
+    if (typeof g !== 'object' || g === null) throw new RangeError('game must be an object');
+    if (typeof g.level !== 'object' || g.level === null || !Array.isArray(g.level.rows)) throw new RangeError('game.level must have rows');
+    if (typeof g.player !== 'object' || g.player === null) throw new RangeError('game.player must be an object');
+    if (!Array.isArray(g.shots) || !Array.isArray(g.hunters) || !Array.isArray(g.hives)) throw new RangeError('game must have shots, hunters and hives');
+    checkTally(g.score, 'score', 0);
+    checkTally(g.lives, 'lives', 0);
+    checkTally(g.level.number, 'level', 1);
+    const b = createBuffer();
+    fill(b, 0x20, attr(7, 0));
+    text(b, 1, 0, 'SCORE ' + g.score, attr(14, 0));
+    text(b, 30, 0, 'LIVES ' + g.lives, attr(10, 0));
+    text(b, 60, 0, 'LEVEL ' + g.level.number, attr(11, 0));
+    const ox = RULES.playfieldX;
+    const oy = RULES.playfieldY;
+    for (let y = 0; y < g.level.rows.length; y++) {
+      for (let x = 0; x < g.level.rows[y].length; x++) {
+        if (g.level.rows[y].charAt(x) === '#') put(b, ox + x, oy + y, 0xb1, attr(3, 0));
+      }
+    }
+    g.shots.forEach(function (s) { put(b, ox + s.x, oy + s.y, 0x2e, attr(15, 0)); });
+    g.hunters.forEach(function (h) { put(b, ox + h.x, oy + h.y, 0x58, attr(12, 0)); });
+    g.hives.forEach(function (h) { put(b, ox + h.x, oy + h.y, 0x48, attr(13, 0)); });
+    put(b, ox + g.player.x, oy + g.player.y, 0x4f, attr(14, 0));
+    return b;
+  }
+
+  // The screen for the flow's mode: title, playing or game over.
+  function screenFor(flow) {
+    if (typeof flow !== 'object' || flow === null) throw new RangeError('flow must be an object');
+    if (flow.mode === 'title') return titleScreen();
+    if (flow.mode === 'playing') return playingScreen(flow.game);
+    if (flow.mode === 'gameover') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number });
+    throw new RangeError('flow mode must be title, playing or gameover');
   }
 
   // ---- SIMULATION --------------------------------------------------------
@@ -1263,13 +1305,28 @@
     ctx.putImageData(new ImageDataCtor(frame.data, frame.width, frame.height), 0, 0);
   }
 
-  function boot(win) {
+  function sameBuffer(a, b) {
+    for (let i = 0; i < a.codes.length; i++) {
+      if (a.codes[i] !== b.codes[i] || a.attrs[i] !== b.attrs[i]) return false;
+    }
+    return true;
+  }
+
+  // Starts the page: the canvas, the title screen, the key listeners and, when
+  // the window can animate, the fixed-tick loop that runs the flow. opts.seed
+  // seeds the run; without it the clock does (the only clock use outside the
+  // loop's injected time). Returns the live { flow, keys, loop } for tests.
+  function boot(win, opts) {
     const doc = win.document;
     const host = doc.getElementById('screen') || doc.body;
     const canvas = doc.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas is not available');
-    const buffer = titleScreen();
+    const options = opts || {};
+    const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
+    const keys = createKeys();
+    const loop = createLoop();
+    let buffer = screenFor(flow);
 
     function draw() {
       const dpr = win.devicePixelRatio > 0 ? win.devicePixelRatio : 1;
@@ -1282,9 +1339,35 @@
       paint(ctx, frame, win.ImageData);
     }
 
+    function show(next) {
+      if (sameBuffer(buffer, next)) return;
+      buffer = next;
+      draw();
+    }
+
+    function tick() {
+      flowStep(flow, sampleInput(keys));
+    }
+
+    function frame(now) {
+      if (advanceLoop(loop, now, tick) > 0) show(screenFor(flow));
+      win.requestAnimationFrame(frame);
+    }
+
     host.appendChild(canvas);
     draw();
     win.addEventListener('resize', draw);
+    win.addEventListener('keydown', function (event) {
+      if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
+    });
+    win.addEventListener('keyup', function (event) {
+      releaseKey(keys, event);
+    });
+    win.addEventListener('blur', function () {
+      releaseAll(keys);
+    });
+    if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(frame);
+    return { flow: flow, keys: keys, loop: loop };
   }
 
   function start(win) {
@@ -1313,6 +1396,7 @@
     keyName: keyName, createKeys: createKeys, pressKey: pressKey, releaseKey: releaseKey,
     releaseAll: releaseAll, sampleInput: sampleInput,
     LOOP: LOOP, createLoop: createLoop, advanceLoop: advanceLoop,
+    playingScreen: playingScreen, screenFor: screenFor,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
