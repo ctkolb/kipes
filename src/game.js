@@ -1,11 +1,12 @@
 /*
- * Maze arcade: text-mode foundation, title screen and the S3 simulation base.
+ * Maze arcade: text-mode foundation, title screen and the headless simulation.
  *
  * One classic script. It works as a plain <script> in the browser (exposes
  * the global MazeArcade and starts itself) and under Node (CommonJS export).
  * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, SIMULATION, BROWSER.
- * The simulation is headless: a seeded RNG, a generated maze and player
- * movement. It is not yet wired to input, rendering or timers.
+ * The simulation is headless: a seeded RNG, a generated maze, player
+ * movement, shots, hives that spawn hunters, and hunters that chase the
+ * player. It is not yet wired to input, rendering or timers.
  */
 (function (root) {
   'use strict';
@@ -323,8 +324,8 @@
 
   // Every tunable number. docs/fidelity.md lists each key (test group
   // fidelity); the values are the owner-approved initial set (decisions D-5
-  // and D-6) and may be retuned at playtest. Later stages add their keys when their
-  // values are approved.
+  // D-6 and D-7) and may be retuned at playtest. Later stages add their keys when
+  // their values are approved.
   const RULES = Object.freeze({
     playfieldW: 79,
     playfieldH: 23,
@@ -341,6 +342,15 @@
     mazeRoomMaxSize: 5,
     shotCap: 3,
     shotSpeed: 1,
+    hiveCount: 3,
+    hiveHits: 3,
+    hiveMinStartDist: 20,
+    hiveMinSpacing: 8,
+    spawnEvery: 120,
+    spawnJitter: 60,
+    hunterCap: 12,
+    hunterMoveEvery: 6,
+    hunterWanderPercent: 10,
   });
 
   // Eight directions, clockwise from north. A facing is an index into this.
@@ -521,7 +531,8 @@
   }
 
   // A new game from a seed: level 1, the player on the start cell, nothing
-  // else on the board yet. Hunters and hives arrive in a later stage.
+  // else on the board yet. Hives are placed on request (placeHives) and make
+  // the hunters; `contacts` counts hunters that have touched the player.
   function newGame(seed) {
     const rng = createRng(seed);
     const normalised = rng.s;
@@ -535,6 +546,7 @@
       shots: [],
       hunters: [],
       hives: [],
+      contacts: 0,
     };
   }
 
@@ -646,6 +658,104 @@
     }
   }
 
+  // -- hives --
+
+  // 1 for every cell that holds a hive, row-major over the level.
+  function hiveMask(state) {
+    const mask = new Uint8Array(state.level.w * state.level.h);
+    for (let i = 0; i < state.hives.length; i++) {
+      mask[state.hives[i].y * state.level.w + state.hives[i].x] = 1;
+    }
+    return mask;
+  }
+
+  // How many cells the player can reach from the level start by its own step
+  // rule when the cells marked in `blocked` cannot be entered.
+  function reachCount(level, blocked) {
+    const w = level.w;
+    const seen = new Uint8Array(w * level.h);
+    const queue = [level.start.y * w + level.start.x];
+    seen[queue[0]] = 1;
+    for (let head = 0; head < queue.length; head++) {
+      const x = queue[head] % w;
+      const y = (queue[head] - x) / w;
+      for (let d = 0; d < 8; d++) {
+        if (!canStep(level, x, y, DIRS[d].dx, DIRS[d].dy)) continue;
+        const to = (y + DIRS[d].dy) * w + x + DIRS[d].dx;
+        if (seen[to] === 1 || blocked[to] === 1) continue;
+        seen[to] = 1;
+        queue.push(to);
+      }
+    }
+    return queue.length;
+  }
+
+  // Would a hive on (cx, cy), next to the hives already placed, cut any free
+  // cell off from the level start?
+  function cutsLevel(state, cx, cy) {
+    const level = state.level;
+    const w = level.w;
+    const blocked = hiveMask(state);
+    blocked[cy * w + cx] = 1;
+    let open = 0;
+    for (let i = 0; i < blocked.length; i++) {
+      if (blocked[i] === 0 && isFree(level, i % w, (i - (i % w)) / w)) open++;
+    }
+    return reachCount(level, blocked) < open;
+  }
+
+  // Free cells, in row-major order, where a new hive may stand: not on the
+  // player, a hunter or a shot, far enough from the start and from every
+  // hive already placed. Chebyshev distance, so a diagonal counts as one.
+  function hiveCandidates(state) {
+    const level = state.level;
+    const p = state.player;
+    const out = [];
+    for (let y = 0; y < level.h; y++) {
+      for (let x = 0; x < level.w; x++) {
+        if (!isFree(level, x, y)) continue;
+        if (x === p.x && y === p.y) continue;
+        if (indexAt(state.hunters, x, y) >= 0 || indexAt(state.shots, x, y) >= 0) continue;
+        if (Math.max(Math.abs(x - level.start.x), Math.abs(y - level.start.y)) < RULES.hiveMinStartDist) continue;
+        let apart = true;
+        for (let i = 0; i < state.hives.length; i++) {
+          if (Math.max(Math.abs(x - state.hives[i].x), Math.abs(y - state.hives[i].y)) < RULES.hiveMinSpacing) {
+            apart = false;
+            break;
+          }
+        }
+        if (apart) out.push({ x: x, y: y });
+      }
+    }
+    return out;
+  }
+
+  // Appends up to `count` hives to state.hives and returns how many it placed.
+  // Each hive takes one random candidate; a candidate that would cut the level
+  // is dropped and another is drawn. When no candidate is left it stops, so a
+  // request with too little room places fewer. A bad count throws first.
+  function placeHives(state, count) {
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) {
+      throw new RangeError('count must be an integer of at least 0');
+    }
+    let placed = 0;
+    for (let n = 0; n < count; n++) {
+      const candidates = hiveCandidates(state);
+      let found = null;
+      while (found === null && candidates.length > 0) {
+        const i = rngInt(state.rng, candidates.length);
+        const c = candidates[i];
+        candidates.splice(i, 1);
+        if (!cutsLevel(state, c.x, c.y)) found = c;
+      }
+      if (found === null) break;
+      const wait = RULES.spawnEvery - 1 + rngInt(state.rng, RULES.spawnJitter + 1);
+      state.hives.push({ x: found.x, y: found.y, hp: RULES.hiveHits, wait: wait });
+      placed++;
+    }
+    return placed;
+  }
+
   // Exactly one tick, in place. A bad input throws before anything changes.
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
@@ -730,6 +840,7 @@
     createRng: createRng, rngNext: rngNext, rngInt: rngInt,
     generateLevel: generateLevel, isFree: isFree, canStep: canStep,
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
+    placeHives: placeHives,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

@@ -66,6 +66,10 @@ The owner approved the initial numeric values proposed in S3 plan r14, the stric
 
 For S4, shotCap is 3 and shotSpeed is 1 cell per tick. A diagonal shot follows the strict no-corner-cutting rule. When multiple shots enter one target in the same sub-step, every shot is spent; a hunter is destroyed once, while a hive takes one point of damage per shot. The simulation permits one shot for each fire=true tick while below the shot cap, with no additional firing cooldown. Hive hit points remain a S5 tuning value. Hives are solid to the player; shots disappear at walls, and walls do not change.
 
+## D-7 — 2026-11-24 — S5 accepted owner decisions
+
+For S5, hiveCount is 3, hiveHits is 3, hiveMinStartDist is 20 cells, hiveMinSpacing is 8 cells, spawnEvery is 120 ticks, spawnJitter is 60 ticks, hunterCap is 12, hunterMoveEvery is 6 ticks, and hunterWanderPercent is 10 percent. Hives are placed explicitly through placeHives; newGame starts with no hives or hunters. Hunter contact removes the touching hunter and increments state.contacts once; S5 records contact, while life loss, respawn, and game over remain for S6. Hunters use eight-way strict-corner movement with no shared cells, in array order on a shared beat. A blocked or capped spawn attempt resets the hive timer. Hive placement enforces the approved start distance and spacing and preserves level connectivity.
+
 ## Pending
 
 - None for OG-1; see D-3.

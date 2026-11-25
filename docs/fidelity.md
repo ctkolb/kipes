@@ -136,7 +136,7 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 
 ## Numeric values
 
-Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`), plus the S4 shot values approved in decision D-6. They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). Values for later stages (including the hive hit points, SHT-8) stay `TBD` and are not in `RULES` yet (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
+Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`), plus the S4 shot values approved in decision D-6 and the S5 hive and hunter values approved in decision D-7. They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). Values for later stages stay `TBD` and are not in `RULES` yet (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
 
 | Key | Value | Meaning | Rule | Tests |
 |---|---|---|---|---|
@@ -155,6 +155,15 @@ Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the
 | `mazeRoomMaxSize` | 5 | Largest room width and height (odd). | LVL-5 | maze |
 | `shotCap` | 3 | Most shots in flight at once; a fire at the cap is refused (D-6). | SHT-6 | shooting |
 | `shotSpeed` | 1 | Cells a shot advances per tick: 30 cells per second at 30 Hz, three times the player (D-6). | SHT-1, SHT-3, TIM-4 | shooting |
+| `hiveCount` | 3 | Hives a level-1 game is given; `placeHives(state, count)` takes the count as an argument, so later levels can pass more (D-7). | SPN-1 | spawning, fidelity |
+| `hiveHits` | 3 | Hit points of a new hive: three hits destroy it, and a full volley of `shotCap` shots does (D-7). | SHT-8 | spawning, collision |
+| `hiveMinStartDist` | 20 | Least Chebyshev distance in cells from the level start to a hive (D-7). | SPN-1 | spawning |
+| `hiveMinSpacing` | 8 | Least Chebyshev distance in cells between two hives (D-7). | SPN-1 | spawning |
+| `spawnEvery` | 120 | Base ticks between spawn attempts of one hive: 4.0 s at 30 Hz (D-7). | SPN-2 | spawning |
+| `spawnJitter` | 60 | Extra ticks, drawn from the seeded RNG from 0 to this value, added to each interval (D-7). | SPN-2 | spawning |
+| `hunterCap` | 12 | Most live hunters at once across all hives (D-7). | SPN-4 | spawning |
+| `hunterMoveEvery` | 6 | Ticks between hunter beats: 5 cells per second at 30 Hz, half the player's speed (D-7). | PTH-4, TIM-4 | pathing |
+| `hunterWanderPercent` | 10 | Percent chance per hunter step that it takes a random legal step instead of the chase step (D-7). | PTH-2 | pathing |
 
 Reading notes for S3 (test notes, not changes to the accepted rules above):
 
@@ -167,10 +176,20 @@ Reading notes for S4 (D-6; test notes, not changes to the accepted rules above):
 - CTL-4, CTL-5: one `fire: true` per tick makes at most one shot. There is no extra firing cooldown in the simulation; held or pressed fire is decided with the key mapping later.
 - SHT-2, SHT-5, OQ-6: a shot starts next to the player and is not moved in its firing tick. It vanishes at the first wall; walls never change. A diagonal shot obeys the same strict corner rule as a diagonal step (MOV-3, D-5).
 - COL-1, COL-2, COL-5, COL-6: when several shots enter one target in the same sub-step, every shot is spent; a hunter is destroyed once and a hive loses one hit point per shot. Shots pass over the player and over each other (SHT-7).
-- SHT-8: a hit costs a hive one hit point and the hive is removed at zero. The hit-point value stays `TBD` for S5 and is not in `RULES`.
+- SHT-8: a hit costs a hive one hit point and the hive is removed at zero. The hit-point value was left to S5 and is `hiveHits` (D-7).
 - COL-4: a hive is solid to the player, like a wall; contact does no harm.
 - MOV-2: a refused step changes nothing but the tick count, so the player cannot turn to face a wall and a refused step does not start the move timer (movement tests).
 - The state, RNG and level are plain data that survive a JSON round trip, and the simulation reads no clock, page or `Math.random` (architecture tests).
+
+Reading notes for S5 (D-7; test notes, not changes to the accepted rules above; the SPN-1, SPN-2, SPN-4, PTH-4 and SHT-8 rows keep their `TBD` text and the table above carries the values):
+
+- SPN-1, LVL-1: `newGame` places no hives and no hunters. `placeHives(state, count)` places up to `count` hives and returns how many it placed; a request with too little room places fewer. A hive stands on a free cell, never on the player, a hunter or a shot, at least `hiveMinStartDist` cells (Chebyshev) from the level start and at least `hiveMinSpacing` from every other hive, and never where it would cut a free cell off from the start under the player's step rule with hives solid.
+- SHT-8: a new hive has `hiveHits` hit points. A hive is `{ x, y, hp, wait }`; a hand-built hive without a numeric `wait` is inert and never spawns.
+- SPN-2: `wait` counts down by one per tick; at 0 the hive makes a spawn attempt and the timer becomes `spawnEvery - 1` plus a seeded draw of 0 to `spawnJitter`, so attempts are `spawnEvery` to `spawnEvery + spawnJitter` ticks apart.
+- SPN-3, SPN-4: a spawn attempt makes a hunter on a random cell next to the hive that the hive could step to (strict corner rule) and that holds no hive, hunter, shot or the player. When `hunterCap` is reached, or no such cell exists, the attempt is spent: no hunter, and the timer still resets. A hive destroyed by a shot spawns no more; its hunters stay (SPN-5).
+- PTH-1 to PTH-5, PTH-4: hunters share one beat: they move only on ticks where `(tick + 1) % hunterMoveEvery` is 0, one cell at a time, in array order against live positions. They step eight ways with the strict corner rule along a shortest path to the player (hives block, ties go in direction order), never share a cell or enter a hive, and a blocked hunter or one without a path waits. With chance `hunterWanderPercent` a hunter takes a random legal step instead. A hunter on the player's cell holds still.
+- COL-3, LIV-2: a hunter on the player's cell, whichever of the two moved onto the other, is removed and `state.contacts` rises by one for each. S5 records the contact only; the life cost, respawn and game over are S6.
+- COL-5, COL-6: one tick runs the player move, fire, shots move, shot hits, hunters move (on a beat), shot hits again, contact, spawn, then the tick count. A hunter killed by a shot never makes contact; a hunter made this tick does not move or touch the player until a later tick.
 
 ## Open questions for OG-1
 
