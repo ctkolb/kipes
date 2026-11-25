@@ -1207,6 +1207,47 @@
     return { enter: enter, dx: Math.max(-1, Math.min(1, dx)), dy: Math.max(-1, Math.min(1, dy)), fire: keys.held.Space === true };
   }
 
+  // ---- LOOP --------------------------------------------------------------
+  // A fixed-tick accumulator. The clock is an argument (milliseconds from any
+  // monotonic source), so tests drive it with plain numbers. Time is counted
+  // in millisecond-hertz: one tick is 1000 units, so tickHz ticks fit exactly
+  // in 1000 ms and no rounding drifts.
+
+  // maxCatchUp: the most ticks one advance may run. A longer gap (a hidden
+  // tab, a stalled frame) drops the backlog instead of racing to catch up.
+  const LOOP = Object.freeze({ maxCatchUp: 5 });
+
+  function createLoop() {
+    return { last: null, acc: 0 };
+  }
+
+  // Moves the loop to time `now` and calls onTick once for each whole tick
+  // that is due, up to LOOP.maxCatchUp. The first call only sets the
+  // baseline. A clock that goes backwards becomes the new baseline and runs
+  // nothing. Returns how many ticks ran. A bad argument throws a RangeError
+  // before anything changes.
+  function advanceLoop(loop, now, onTick) {
+    if (typeof now !== 'number' || !Number.isFinite(now)) throw new RangeError('now must be a finite number');
+    if (typeof onTick !== 'function') throw new RangeError('onTick must be a function');
+    if (loop.last === null) {
+      loop.last = now;
+      return 0;
+    }
+    const elapsed = now - loop.last;
+    loop.last = now;
+    if (elapsed <= 0) return 0;
+    loop.acc += elapsed * RULES.tickHz;
+    let due = Math.floor(loop.acc / 1000);
+    if (due > LOOP.maxCatchUp) {
+      due = LOOP.maxCatchUp;
+      loop.acc = loop.acc % 1000;
+    } else {
+      loop.acc -= due * 1000;
+    }
+    for (let i = 0; i < due; i++) onTick();
+    return due;
+  }
+
   // ---- BROWSER -----------------------------------------------------------
   // Everything that touches the page lives here and takes its environment as
   // an argument, so Node tests can drive it with plain objects.
@@ -1271,6 +1312,7 @@
     createFlow: createFlow, flowStep: flowStep,
     keyName: keyName, createKeys: createKeys, pressKey: pressKey, releaseKey: releaseKey,
     releaseAll: releaseAll, sampleInput: sampleInput,
+    LOOP: LOOP, createLoop: createLoop, advanceLoop: advanceLoop,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
