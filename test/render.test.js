@@ -253,3 +253,306 @@ test('boot repaints at a new scale when the window is resized', () => {
   assert.equal(f.ctxCalls[1].img.width, 640);
   assert.equal(f.appended.length, 1, 'canvas is appended once');
 });
+
+// ---- S7: boot wires keys, the fixed-tick loop, the flow and the screens ----
+
+function liveWindow(opts) {
+  const f = fakeWindow(Object.assign({ w: 1280, h: 800, dpr: 1, withHost: true }, opts || {}));
+  f.frames = [];
+  f.win.requestAnimationFrame = (fn) => { f.frames.push(fn); return f.frames.length; };
+  f.frame = (t) => {
+    assert.ok(f.frames.length > 0, 'a frame is pending');
+    f.frames.shift()(t);
+  };
+  const ev = (key, extra) => Object.assign({ key: key, prevented: false, preventDefault() { this.prevented = true; } }, extra || {});
+  f.down = (key, extra) => { const e = ev(key, extra); f.listeners.keydown(e); return e; };
+  f.up = (key) => { const e = ev(key); f.listeners.keyup(e); return e; };
+  f.last = () => f.ctxCalls[f.ctxCalls.length - 1].img;
+  f.lastIsScreen = (buffer, scale) => {
+    const want = game.rasterize(buffer, scale || 2);
+    const got = f.last();
+    return got.width === want.width && Buffer.compare(Buffer.from(got.data), Buffer.from(want.data)) === 0;
+  };
+  // Runs frames 34 ms apart, so each frame is one tick. `clock` is the time of the last frame.
+  f.clock = 0;
+  f.ticks = (n) => {
+    for (let i = 0; i < n; i++) {
+      f.clock += 34;
+      f.frame(f.clock);
+    }
+  };
+  return f;
+}
+
+function needLive() {
+  assert.equal(typeof game.playingScreen, 'function', 'playingScreen must be exported by src/game.js');
+}
+
+function openRoomRows(w, h) {
+  const rows = [];
+  for (let y = 0; y < h; y++) rows.push(y === 0 || y === h - 1 ? '#'.repeat(w) : '#' + '.'.repeat(w - 2) + '#');
+  return rows;
+}
+
+// Starts a game through the page with the Enter key, then swaps in an open room so moves are predictable.
+function started(seed) {
+  const f = liveWindow();
+  const h = game.boot(f.win, { seed: seed === undefined ? 5 : seed });
+  f.frame(0);
+  f.down('Enter');
+  f.up('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'playing');
+  h.flow.game.level = { number: 1, w: 79, h: 23, rows: openRoomRows(79, 23), start: { x: 39, y: 11 } };
+  h.flow.game.player = { x: 39, y: 11, facing: 2, moveWait: 0 };
+  h.flow.game.hives = [{ x: 70, y: 20, hp: 3, wait: 100000 }];
+  return { f, h };
+}
+
+test('S7-INT1: boot returns the live flow, keys and loop, and listens for keydown, keyup, blur and resize', () => {
+  needLive();
+  const f = liveWindow();
+  const h = game.boot(f.win, { seed: 1 });
+  assert.equal(h.flow.mode, 'title');
+  assert.equal(h.flow.game, null);
+  for (const type of ['keydown', 'keyup', 'blur', 'resize']) assert.equal(typeof f.listeners[type], 'function', type);
+  assert.equal(f.frames.length, 1, 'one frame is requested at boot');
+  assert.equal(f.ctxCalls.length, 1, 'the title is painted once');
+  assert.equal(f.lastIsScreen(game.titleScreen()), true);
+});
+
+test('S7-INT1: every frame asks for the next one, and a quiet title is not repainted', () => {
+  needLive();
+  const f = liveWindow();
+  game.boot(f.win, { seed: 1 });
+  f.frame(0);
+  for (let i = 0; i < 10; i++) f.ticks(1);
+  assert.equal(f.frames.length, 1, 'exactly one frame is pending after each frame');
+  assert.equal(f.ctxCalls.length, 1, 'the title has not changed, so nothing was repainted');
+});
+
+test('S7-INT1: Enter on the title starts a game from the given seed and paints the playing screen with its HUD', () => {
+  needLive();
+  const f = liveWindow();
+  const h = game.boot(f.win, { seed: 7 });
+  f.frame(0);
+  f.down('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'playing');
+  const want = game.createFlow(7);
+  game.flowStep(want, { enter: true });
+  assert.equal(h.flow.game.seed, want.game.seed, 'the flow is seeded from opts.seed');
+  assert.equal(f.ctxCalls.length, 2);
+  assert.equal(f.lastIsScreen(game.playingScreen(h.flow.game)), true);
+  assert.equal(f.lastIsScreen(game.titleScreen()), false);
+});
+
+test('S7-INT1: without opts the page seeds itself and still starts a game', () => {
+  needLive();
+  const f = liveWindow();
+  const h = game.boot(f.win);
+  f.frame(0);
+  f.down('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'playing');
+  assert.ok(Number.isInteger(h.flow.game.seed));
+});
+
+test('S7-HUD1: the painted HUD follows score, lives and level as the game changes', () => {
+  needLive();
+  const { f, h } = started();
+  const first = Buffer.from(f.last().data);
+  h.flow.game.score = 250;
+  h.flow.game.lives = 2;
+  h.flow.game.level.number = 4;
+  f.ticks(1);
+  assert.equal(f.lastIsScreen(game.playingScreen(h.flow.game)), true);
+  assert.notEqual(Buffer.compare(first, Buffer.from(f.last().data)), 0, 'the HUD change reached the canvas');
+  const row0 = (() => {
+    const b = game.playingScreen(h.flow.game);
+    let s = '';
+    for (let x = 0; x < 80; x++) s += String.fromCharCode(b.codes[x]);
+    return s;
+  })();
+  assert.match(row0, /SCORE 250\s+LIVES 2\s+LEVEL 4/);
+});
+
+test('S7-IN1, S7-INT1: held arrow keys move the player once per sampled tick at the player move rate', () => {
+  needLive();
+  const { f, h } = started();
+  f.down('ArrowRight');
+  f.ticks(1);
+  assert.equal(h.flow.game.player.x, 40, 'the first tick moves');
+  f.ticks(2);
+  assert.equal(h.flow.game.player.x, 40, 'then the move timer holds it for playerMoveEvery - 1 ticks');
+  f.ticks(1);
+  assert.equal(h.flow.game.player.x, 41);
+  f.up('ArrowRight');
+  f.ticks(6);
+  assert.equal(h.flow.game.player.x, 41, 'released: no more movement');
+  assert.equal(f.lastIsScreen(game.playingScreen(h.flow.game)), true, 'the player moved on screen');
+});
+
+test('S7-IN1, S7-INT1: a held diagonal key moves diagonally, and two held arrows do the same', () => {
+  needLive();
+  const a = started();
+  a.f.down('q');
+  a.f.ticks(1);
+  assert.deepEqual([a.h.flow.game.player.x, a.h.flow.game.player.y], [38, 10]);
+  const b = started();
+  b.f.down('ArrowDown');
+  b.f.down('ArrowRight');
+  b.f.ticks(1);
+  assert.deepEqual([b.h.flow.game.player.x, b.h.flow.game.player.y], [40, 12]);
+});
+
+test('S7-IN2, S7-INT1: Space held fires in the facing direction, one shot per tick up to the shot cap', () => {
+  needLive();
+  const { f, h } = started();
+  f.down(' ');
+  f.ticks(1);
+  assert.equal(h.flow.game.shots.length, 1);
+  assert.equal(h.flow.game.shots[0].facing, 2);
+  f.ticks(5);
+  assert.equal(h.flow.game.shots.length, game.RULES.shotCap, 'capped');
+  f.up(' ');
+  const n = h.flow.game.tick;
+  f.ticks(40);
+  assert.ok(h.flow.game.tick > n);
+  assert.equal(h.flow.game.shots.length, 0, 'no fire after release: the shots flew away');
+});
+
+test('S7-IN4, S7-INT1: a held Enter starts the game once; it cannot skip the game-over screen or restart from the title', () => {
+  needLive();
+  const f = liveWindow();
+  const h = game.boot(f.win, { seed: 3 });
+  f.frame(0);
+  f.down('Enter');
+  for (let i = 0; i < 5; i++) f.down('Enter', { repeat: true });
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'playing');
+  h.flow.game.lives = 1;
+  h.flow.game.hunters.push({ x: h.flow.game.player.x, y: h.flow.game.player.y });
+  f.ticks(2);
+  assert.equal(h.flow.mode, 'gameover');
+  assert.equal(f.lastIsScreen(game.gameOverScreen({ score: h.flow.game.score, level: h.flow.game.level.number })), true);
+  for (let i = 0; i < 60; i++) {
+    f.down('Enter', { repeat: true });
+    f.ticks(1);
+  }
+  assert.equal(h.flow.mode, 'gameover', 'a held Enter does not leave game over');
+  f.up('Enter');
+  f.ticks(3);
+  assert.equal(h.flow.mode, 'gameover');
+  f.down('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'title', 'a fresh press returns to the title');
+  assert.equal(f.lastIsScreen(game.titleScreen()), true);
+  for (let i = 0; i < 30; i++) {
+    f.down('Enter', { repeat: true });
+    f.ticks(1);
+  }
+  assert.equal(h.flow.mode, 'title', 'the same held press does not start a game');
+  f.up('Enter');
+  f.down('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'playing', 'another press starts a new game');
+});
+
+test('S7-IN4, S7-INT1: an Enter pressed and released between two frames still starts the game', () => {
+  needLive();
+  const f = liveWindow();
+  const h = game.boot(f.win, { seed: 3 });
+  f.frame(0);
+  f.down('Enter');
+  f.up('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'playing');
+});
+
+test('S7-IN6: mapped keys are prevented so the page does not scroll; other keys and modified keys are left alone (CTL-8)', () => {
+  needLive();
+  const f = liveWindow();
+  game.boot(f.win, { seed: 1 });
+  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', 'q', 'e', 'z', 'c']) {
+    assert.equal(f.down(key).prevented, true, key + ' keydown is prevented');
+  }
+  for (const key of ['Escape', 'p', 'a', 'Tab', 'F5']) assert.equal(f.down(key).prevented, false, key + ' is left to the browser');
+  assert.equal(f.down('ArrowLeft', { ctrlKey: true }).prevented, false);
+  assert.equal(f.down('c', { metaKey: true }).prevented, false);
+});
+
+test('S7-IN4, S7-IN5: Escape and P do nothing in any mode: no pause, no escape to the title (CTL-7)', () => {
+  needLive();
+  const { f, h } = started();
+  const tick = h.flow.game.tick;
+  f.down('Escape');
+  f.down('p');
+  f.ticks(3);
+  assert.equal(h.flow.mode, 'playing');
+  assert.equal(h.flow.game.tick, tick + 3, 'the game keeps ticking');
+});
+
+test('S7-IN7: losing window focus releases every held key', () => {
+  needLive();
+  const { f, h } = started();
+  f.down('ArrowRight');
+  f.down(' ');
+  f.listeners.blur();
+  f.ticks(1);
+  assert.equal(h.flow.game.player.x, 39, 'no move after blur');
+  assert.equal(h.flow.game.shots.length, 0, 'no shot after blur');
+});
+
+test('S7-LP2, S7-INT1: a long stall runs at most the catch-up cap of ticks, never a burst', () => {
+  needLive();
+  const { f, h } = started();
+  const tick = h.flow.game.tick;
+  f.clock += 60000;
+  f.frame(f.clock);
+  assert.equal(h.flow.game.tick, tick + game.LOOP.maxCatchUp);
+});
+
+test('S7-LP1, S7-INT1: the page runs the simulation at tickHz: one second of frames is tickHz ticks', () => {
+  needLive();
+  const { f, h } = started();
+  const tick = h.flow.game.tick;
+  const base = f.clock;
+  for (let t = 16; t <= 1000; t += 16) f.frame(base + t);
+  f.frame(base + 1000);
+  assert.equal(h.flow.game.tick - tick, game.RULES.tickHz);
+});
+
+test('S7-INT1: a resize while playing repaints the current screen at the new scale, not the title', () => {
+  needLive();
+  const { f, h } = started();
+  f.win.innerWidth = 640;
+  f.win.innerHeight = 400;
+  f.listeners.resize();
+  assert.equal(f.canvas.width, 640);
+  assert.equal(f.lastIsScreen(game.playingScreen(h.flow.game), 1), true);
+});
+
+test('S7-INT1: the whole cycle title, playing, game over, title runs through the page keys only', () => {
+  needLive();
+  const f = liveWindow();
+  const h = game.boot(f.win, { seed: 11 });
+  f.frame(0);
+  const modes = [h.flow.mode];
+  f.down('Enter'); f.up('Enter'); f.ticks(1); modes.push(h.flow.mode);
+  h.flow.game.lives = 1;
+  h.flow.game.hunters.push({ x: h.flow.game.player.x, y: h.flow.game.player.y });
+  f.ticks(2); modes.push(h.flow.mode);
+  f.down('Enter'); f.up('Enter'); f.ticks(1); modes.push(h.flow.mode);
+  f.down('Enter'); f.up('Enter'); f.ticks(1); modes.push(h.flow.mode);
+  assert.deepEqual(modes, ['title', 'playing', 'gameover', 'title', 'playing']);
+});
+
+test('S7-INT1: a window without requestAnimationFrame still boots, draws the title and listens for keys', () => {
+  needLive();
+  const f = fakeWindow({ w: 1280, h: 800, dpr: 1, withHost: true });
+  const h = game.boot(f.win, { seed: 1 });
+  assert.equal(f.ctxCalls.length, 1);
+  assert.equal(h.flow.mode, 'title');
+  assert.equal(typeof f.listeners.keydown, 'function');
+});
