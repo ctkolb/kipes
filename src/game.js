@@ -756,11 +756,112 @@
     return placed;
   }
 
+  // -- hunters --
+
+  // Steps from every cell to the player's cell, as a table over the level
+  // (row-major): -1 where there is no path. Cells are linked by the player's
+  // step rule and a hive cannot be entered. It is local to one call and never
+  // stored.
+  function playerDistances(state) {
+    const level = state.level;
+    const w = level.w;
+    const solid = hiveMask(state);
+    const dist = new Int32Array(w * level.h).fill(-1);
+    const queue = [state.player.y * w + state.player.x];
+    dist[queue[0]] = 0;
+    for (let head = 0; head < queue.length; head++) {
+      const x = queue[head] % w;
+      const y = (queue[head] - x) / w;
+      for (let d = 0; d < 8; d++) {
+        if (!canStep(level, x, y, DIRS[d].dx, DIRS[d].dy)) continue;
+        const to = (y + DIRS[d].dy) * w + x + DIRS[d].dx;
+        if (dist[to] >= 0 || solid[to] === 1) continue;
+        dist[to] = dist[queue[head]] + 1;
+        queue.push(to);
+      }
+    }
+    return dist;
+  }
+
+  // May the hunter h step in direction d: by the step rule, and onto no hive
+  // and no other hunter?
+  function hunterCanGo(state, h, d) {
+    const nx = h.x + DIRS[d].dx;
+    const ny = h.y + DIRS[d].dy;
+    if (!canStep(state.level, h.x, h.y, DIRS[d].dx, DIRS[d].dy)) return false;
+    return indexAt(state.hives, nx, ny) < 0 && indexAt(state.hunters, nx, ny) < 0;
+  }
+
+  // One hunter beat: every hunter, in array order and against live positions,
+  // takes at most one step. A hunter on the player's cell, or with no path to
+  // the player, stays and draws nothing. Otherwise it draws a roll from 0 to
+  // 99: below wanderPercent it takes a random legal step (one more draw when
+  // there is a legal cell), else the first direction, in DIRS order, that is
+  // one step nearer the player and not held by a hunter. Returns how many
+  // hunters moved.
+  function moveHunters(state, wanderPercent) {
+    if (typeof wanderPercent !== 'number' || !Number.isInteger(wanderPercent) || wanderPercent < 0 || wanderPercent > 100) {
+      throw new RangeError('wanderPercent must be an integer from 0 to 100');
+    }
+    const hunters = state.hunters;
+    if (hunters.length === 0) return 0;
+    const w = state.level.w;
+    const p = state.player;
+    const dist = playerDistances(state);
+    let moved = 0;
+    for (let i = 0; i < hunters.length; i++) {
+      const hu = hunters[i];
+      if (hu.x === p.x && hu.y === p.y) continue;
+      const here = dist[hu.y * w + hu.x];
+      if (here < 0) continue;
+      let to = -1;
+      if (rngInt(state.rng, 100) < wanderPercent) {
+        const legal = [];
+        for (let d = 0; d < 8; d++) {
+          if (hunterCanGo(state, hu, d)) legal.push(d);
+        }
+        if (legal.length > 0) to = legal[rngInt(state.rng, legal.length)];
+      } else {
+        for (let d = 0; d < 8 && to < 0; d++) {
+          if (hunterCanGo(state, hu, d) && dist[(hu.y + DIRS[d].dy) * w + hu.x + DIRS[d].dx] === here - 1) to = d;
+        }
+      }
+      if (to >= 0) {
+        hu.x += DIRS[to].dx;
+        hu.y += DIRS[to].dy;
+        moved++;
+      }
+    }
+    return moved;
+  }
+
+  // Every hunter on the player's cell is a contact: it is removed and
+  // state.contacts rises by one for it. Returns how many were found. The life
+  // cost of a contact is applied by a later stage from this count.
+  function resolveContact(state) {
+    const p = state.player;
+    let kept = 0;
+    let touched = 0;
+    for (let i = 0; i < state.hunters.length; i++) {
+      const hu = state.hunters[i];
+      if (hu.x === p.x && hu.y === p.y) {
+        touched++;
+        continue;
+      }
+      state.hunters[kept] = hu;
+      kept++;
+    }
+    state.hunters.length = kept;
+    state.contacts += touched;
+    return touched;
+  }
+
   // Exactly one tick, in place. A bad input throws before anything changes.
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
-  // wall. Order: move, fire, shots move, hits resolve.
+  // wall. Order: move, fire, shots move, hits resolve, hunters move (only on
+  // a beat tick), hits resolve again, contact.
   function step(state, input) {
     const move = readInput(input);
     const p = state.player;
@@ -776,6 +877,9 @@
     if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
     if (fresh !== null) state.shots.push(fresh);
     advanceShots(state, RULES.shotSpeed, fresh);
+    if ((state.tick + 1) % RULES.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent);
+    resolveShotHits(state);
+    resolveContact(state);
     state.tick += 1;
     return state;
   }
@@ -840,7 +944,7 @@
     createRng: createRng, rngNext: rngNext, rngInt: rngInt,
     generateLevel: generateLevel, isFree: isFree, canStep: canStep,
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
-    placeHives: placeHives,
+    placeHives: placeHives, moveHunters: moveHunters, resolveContact: resolveContact,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
