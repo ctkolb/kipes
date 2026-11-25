@@ -192,3 +192,15 @@ test('FID-2: the twelve S6 keys are in RULES with the D-8 values', () => {
   for (const key of Object.keys(D8_VALUES)) assert.equal(api.RULES[key], D8_VALUES[key], key);
   assert.equal(Object.keys(D8_VALUES).length, 12);
 });
+
+test('FID-2: docs/fidelity.md has the S6 reading notes for the level, flow and screen behavior', () => {
+  const doc = read('docs/fidelity.md');
+  const start = doc.indexOf('Reading notes for S6');
+  assert.ok(start >= 0, 'a Reading notes for S6 block');
+  const end = doc.indexOf('\n## ', start);
+  const notes = end >= 0 ? doc.slice(start, end) : doc.slice(start);
+  for (const word of ['D-8', 'status', 'clear', 'nextLevel', 'beginLevel', 'flowStep', 'createFlow', 'gameOverScreen', 'Enter', 'respawn', 'lives', 'score', 'CTL-6', 'SIM-11']) {
+    assert.ok(notes.includes(word), 'S6 notes mention ' + word);
+  }
+  assert.ok(doc.indexOf('Reading notes for S5') < start, 'S6 notes follow the S5 notes');
+});

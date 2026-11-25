@@ -229,3 +229,43 @@ test('ARC-1, ASM-3, S5-A3: placed hives run headless with Math.random, Date and 
   assert.equal(poisoned.tick, 600);
   assert.equal(JSON.stringify(poisoned), JSON.stringify(outside), 'same result in a different realm');
 });
+
+test('ARC-1, ASM-3, S6-AR1: levels, game over and the whole flow run headless with Math.random, Date and performance poisoned', () => {
+  need();
+  const context = vm.createContext({});
+  vm.runInContext([
+    'Math.random = function () { throw new Error("Math.random used"); };',
+    'globalThis.Date = function () { throw new Error("Date used"); };',
+    'Object.defineProperty(globalThis, "performance", { get: function () { throw new Error("performance used"); } });',
+    'Object.defineProperty(globalThis, "setTimeout", { get: function () { throw new Error("timer used"); } });',
+  ].join('\n'), context);
+  vm.runInContext(SOURCE, context, { filename: 'src/game.js' });
+  const poisoned = context.MazeArcade;
+  for (const name of ['createFlow', 'flowStep', 'nextLevel', 'beginLevel', 'gameOverScreen']) {
+    assert.equal(typeof poisoned[name], 'function', name + ' is exposed as a global in a bare context');
+  }
+  const all = inputs(29, 500);
+  function run(game) {
+    const f = game.createFlow(14);
+    const trail = [];
+    game.flowStep(f, { enter: true });
+    for (let i = 0; i < 500; i++) {
+      if (i === 120 || i === 240) f.game.status = 'clear';
+      if (i === 400) {
+        f.game.lives = 1;
+        f.game.hunters.push({ x: f.game.player.x, y: f.game.player.y });
+      }
+      game.flowStep(f, all[i]);
+      trail.push(f.mode + ':' + f.game.level.number);
+      if (f.mode === 'gameover') break;
+    }
+    const screen = game.gameOverScreen({ score: f.game.score, level: f.game.level.number });
+    game.flowStep(f, { enter: true });
+    game.flowStep(f, { enter: true });
+    return JSON.stringify([trail, f, Array.from(screen.codes), Array.from(screen.attrs)]);
+  }
+  const a = run(poisoned);
+  const b = run(api);
+  assert.equal(a, b, 'same result in a different realm');
+  assert.ok(a.includes('gameover:3'), 'two level changes and a game over happened');
+});
