@@ -526,6 +526,7 @@ test('S7-LP1, S7-INT1: the page runs the simulation at tickHz: one second of fra
 test('S7-INT1: a resize while playing repaints the current screen at the new scale, not the title', () => {
   needLive();
   const { f, h } = started();
+  f.ticks(1);
   f.win.innerWidth = 640;
   f.win.innerHeight = 400;
   f.listeners.resize();
