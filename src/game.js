@@ -977,12 +977,13 @@
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
   // wall, and a diagonal step past one cuts its corner. Order: move, fire, shots move, hits resolve, hunters move (only on
-  // a beat tick), hits resolve again, score, contact, hives spawn. Each hunter
+  // a beat tick), hits resolve again, score, contact, hives spawn, level clear. Each hunter
   // or hive a shot destroys adds scoreHunter or scoreHive to the score, once.
   // Each contact costs one life (never below 0): with lives left the player
   // respawns, at zero the status becomes 'over', nothing respawns and no hive
   // spawns that tick. A state whose status is 'over' only counts the tick,
-  // after its input is checked.
+  // after its input is checked. A tick that destroys the last hive of a 'play'
+  // state sets the status to 'clear' and changes nothing else; nextLevel moves on.
   // The level number sets the hunter beat, the hunter cap and the spawn interval.
   function step(state, input) {
     const move = readInput(input);
@@ -1014,7 +1015,37 @@
       else state.status = 'over';
     }
     if (state.status !== 'over') spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter });
+    if (first.hives + second.hives > 0 && state.hives.length === 0 && state.status === 'play') state.status = 'clear';
     state.tick += 1;
+    return state;
+  }
+
+  // Puts the hives of the level now in state.level: difficulty(number).hiveCount
+  // of them, or fewer when the level has no room. Returns how many were placed.
+  // A level that got none is already won, so the status becomes 'clear' and the
+  // flow moves on instead of stalling.
+  function beginLevel(state) {
+    const placed = placeHives(state, difficulty(state.level.number).hiveCount);
+    if (placed === 0) state.status = 'clear';
+    return placed;
+  }
+
+  // The step after a clear: a new maze from the running RNG (no reseed), the
+  // player back on its start, shots, hunters and hives replaced, then the
+  // hives of the new level. Score, lives, contacts, tick and seed carry over.
+  // Anything but a 'clear' state throws a RangeError and is left untouched.
+  function nextLevel(state) {
+    if (state.status !== 'clear') throw new RangeError("nextLevel needs a state whose status is 'clear'");
+    const number = state.level.number + 1;
+    difficulty(number);
+    const level = generateLevel(state.rng, number);
+    state.level = level;
+    state.player = { x: level.start.x, y: level.start.y, facing: RULES.initialFacing, moveWait: 0 };
+    state.shots = [];
+    state.hunters = [];
+    state.hives = [];
+    state.status = 'play';
+    beginLevel(state);
     return state;
   }
 
@@ -1080,7 +1111,7 @@
     generateLevel: generateLevel, isFree: isFree, canStep: canStep,
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
     placeHives: placeHives, moveHunters: moveHunters, resolveContact: resolveContact,
-    spawnHunters: spawnHunters,
+    spawnHunters: spawnHunters, beginLevel: beginLevel, nextLevel: nextLevel,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
