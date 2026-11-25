@@ -758,14 +758,24 @@
 
   // -- hunters --
 
+  // The player's step rule with hives solid: canStep, and no hive on the
+  // destination or, for a diagonal step, on either orthogonal support cell, so
+  // a hive closes a corner as a wall does. `solid` is a hiveMask.
+  function hiveStepOpen(level, solid, x, y, dx, dy) {
+    if (!canStep(level, x, y, dx, dy)) return false;
+    const w = level.w;
+    if (solid[(y + dy) * w + x + dx] === 1) return false;
+    if (dx !== 0 && dy !== 0 && (solid[y * w + x + dx] === 1 || solid[(y + dy) * w + x] === 1)) return false;
+    return true;
+  }
+
   // Steps from every cell to the player's cell, as a table over the level
   // (row-major): -1 where there is no path. Cells are linked by the player's
-  // step rule and a hive cannot be entered. It is local to one call and never
-  // stored.
-  function playerDistances(state) {
+  // step rule with hives solid (hiveStepOpen). It is local to one call and
+  // never stored.
+  function playerDistances(state, solid) {
     const level = state.level;
     const w = level.w;
-    const solid = hiveMask(state);
     const dist = new Int32Array(w * level.h).fill(-1);
     const queue = [state.player.y * w + state.player.x];
     dist[queue[0]] = 0;
@@ -773,9 +783,9 @@
       const x = queue[head] % w;
       const y = (queue[head] - x) / w;
       for (let d = 0; d < 8; d++) {
-        if (!canStep(level, x, y, DIRS[d].dx, DIRS[d].dy)) continue;
+        if (!hiveStepOpen(level, solid, x, y, DIRS[d].dx, DIRS[d].dy)) continue;
         const to = (y + DIRS[d].dy) * w + x + DIRS[d].dx;
-        if (dist[to] >= 0 || solid[to] === 1) continue;
+        if (dist[to] >= 0) continue;
         dist[to] = dist[queue[head]] + 1;
         queue.push(to);
       }
@@ -783,13 +793,11 @@
     return dist;
   }
 
-  // May the hunter h step in direction d: by the step rule, and onto no hive
-  // and no other hunter?
-  function hunterCanGo(state, h, d) {
-    const nx = h.x + DIRS[d].dx;
-    const ny = h.y + DIRS[d].dy;
-    if (!canStep(state.level, h.x, h.y, DIRS[d].dx, DIRS[d].dy)) return false;
-    return indexAt(state.hives, nx, ny) < 0 && indexAt(state.hunters, nx, ny) < 0;
+  // May the hunter h step in direction d: by the step rule with hives solid
+  // (hiveStepOpen, `solid` a hiveMask), and onto no other hunter?
+  function hunterCanGo(state, solid, h, d) {
+    if (!hiveStepOpen(state.level, solid, h.x, h.y, DIRS[d].dx, DIRS[d].dy)) return false;
+    return indexAt(state.hunters, h.x + DIRS[d].dx, h.y + DIRS[d].dy) < 0;
   }
 
   // One hunter beat: every hunter, in array order and against live positions,
@@ -807,7 +815,8 @@
     if (hunters.length === 0) return 0;
     const w = state.level.w;
     const p = state.player;
-    const dist = playerDistances(state);
+    const solid = hiveMask(state);
+    const dist = playerDistances(state, solid);
     let moved = 0;
     for (let i = 0; i < hunters.length; i++) {
       const hu = hunters[i];
@@ -818,12 +827,12 @@
       if (rngInt(state.rng, 100) < wanderPercent) {
         const legal = [];
         for (let d = 0; d < 8; d++) {
-          if (hunterCanGo(state, hu, d)) legal.push(d);
+          if (hunterCanGo(state, solid, hu, d)) legal.push(d);
         }
         if (legal.length > 0) to = legal[rngInt(state.rng, legal.length)];
       } else {
         for (let d = 0; d < 8 && to < 0; d++) {
-          if (hunterCanGo(state, hu, d) && dist[(hu.y + DIRS[d].dy) * w + hu.x + DIRS[d].dx] === here - 1) to = d;
+          if (hunterCanGo(state, solid, hu, d) && dist[(hu.y + DIRS[d].dy) * w + hu.x + DIRS[d].dx] === here - 1) to = d;
         }
       }
       if (to >= 0) {
@@ -905,14 +914,14 @@
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
-  // wall. Order: move, fire, shots move, hits resolve, hunters move (only on
+  // wall, and a diagonal step past one cuts its corner. Order: move, fire, shots move, hits resolve, hunters move (only on
   // a beat tick), hits resolve again, contact, hives spawn.
   function step(state, input) {
     const move = readInput(input);
     const p = state.player;
     if (p.moveWait > 0) {
       p.moveWait -= 1;
-    } else if ((move.dx !== 0 || move.dy !== 0) && canStep(state.level, p.x, p.y, move.dx, move.dy) && indexAt(state.hives, p.x + move.dx, p.y + move.dy) < 0) {
+    } else if ((move.dx !== 0 || move.dy !== 0) && hiveStepOpen(state.level, hiveMask(state), p.x, p.y, move.dx, move.dy)) {
       p.x += move.dx;
       p.y += move.dy;
       p.facing = facingOf(move.dx, move.dy);
