@@ -295,3 +295,57 @@ test('S5-M3, S5-M6, PTH-3, PTH-5: over random play hunters stay on free cells, o
     assert.ok(moves > 50, 'hunters did move, seed ' + seed);
   }
 });
+
+// F-1 (r29): a solid hive on an orthogonal support cell closes a diagonal corner, exactly as a wall does.
+// Setup everywhere: open 3x3 interior (a 5x5 room), mover on (1,1), diagonal destination (2,2).
+
+test('F-1, D-5, D-6, MOV-3: the player cannot step diagonally past a hive on either orthogonal support cell', () => {
+  for (const support of [[2, 1], [1, 2]]) {
+    const s = build(room(5, 5), 1, 1, 2);
+    s.hives.push(hive(support[0], support[1], 3));
+    api.step(s, { dx: 1, dy: 1 });
+    assert.deepEqual([s.player.x, s.player.y], [1, 1], 'refused: hive on support cell ' + support);
+    assert.equal(s.player.moveWait, 0, 'a refused move does not start the move timer');
+    assert.equal(s.player.facing, 2, 'a refused move does not turn the player');
+  }
+  const free = build(room(5, 5), 1, 1, 2);
+  api.step(free, { dx: 1, dy: 1 });
+  assert.deepEqual([free.player.x, free.player.y], [2, 2], 'control: with no hive the same diagonal step is legal');
+});
+
+test('F-1, D-7, PTH-2: a hunter does not step diagonally past a hive; it takes the open orthogonal route', () => {
+  need();
+  for (const support of [[2, 1], [1, 2]]) {
+    const s = build(room(5, 5), 2, 2, 2);
+    s.hives.push(hive(support[0], support[1], 3));
+    s.hunters.push(hunter(1, 1));
+    assert.equal(api.moveHunters(s, 0), 1);
+    const open = support[0] === 2 ? [1, 2] : [2, 1];
+    assert.deepEqual(cells(s.hunters), [open], 'moves round the hive, not across its corner (hive ' + support + ')');
+    api.moveHunters(s, 0);
+    assert.deepEqual(cells(s.hunters), [[2, 2]], 'reaches the player in two steps, the corner-respecting shortest');
+  }
+});
+
+test('F-1, PTH-1: a corner closed by hives is no path: the hunter stays and draws nothing', () => {
+  need();
+  const s = build(room(5, 5), 2, 2, 2);
+  s.hives.push(hive(2, 1, 3), hive(1, 2, 3));
+  s.hunters.push(hunter(1, 1));
+  const before = s.rng.s;
+  assert.equal(api.moveHunters(s, 0), 0);
+  assert.deepEqual(cells(s.hunters), [[1, 1]]);
+  assert.equal(s.rng.s, before, 'no path draws nothing');
+});
+
+test('F-1, S5-M4: a wander step never crosses a hive corner', () => {
+  need();
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = build(room(5, 5), 3, 3, 2);
+    s.rng = api.createRng(seed);
+    s.hives.push(hive(2, 1, 3));
+    s.hunters.push(hunter(1, 1));
+    api.moveHunters(s, 100);
+    assert.notDeepEqual(cells(s.hunters), [[2, 2]], 'seed ' + seed + ': (1,1) to (2,2) past the hive on (2,1) is closed');
+  }
+});
