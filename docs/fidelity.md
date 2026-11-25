@@ -136,7 +136,7 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 
 ## Numeric values
 
-Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`). They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). Values for later stages stay `TBD` and are not in `RULES` yet (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
+Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`), plus the S4 shot values approved in decision D-6. They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). Values for later stages (including the hive hit points, SHT-8) stay `TBD` and are not in `RULES` yet (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
 
 | Key | Value | Meaning | Rule | Tests |
 |---|---|---|---|---|
@@ -153,11 +153,22 @@ Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the
 | `mazeRoomCount` | 6 | Open rooms carved after the maze. | LVL-5, MOV-3 | maze, movement |
 | `mazeRoomMinSize` | 3 | Smallest room width and height (odd). | LVL-5 | maze |
 | `mazeRoomMaxSize` | 5 | Largest room width and height (odd). | LVL-5 | maze |
+| `shotCap` | 3 | Most shots in flight at once; a fire at the cap is refused (D-6). | SHT-6 | shooting |
+| `shotSpeed` | 1 | Cells a shot advances per tick: 30 cells per second at 30 Hz, three times the player (D-6). | SHT-1, SHT-3, TIM-4 | shooting |
 
 Reading notes for S3 (test notes, not changes to the accepted rules above):
 
 - MOV-3 corner rule: strict. A diagonal step needs the destination and both orthogonal neighbours free (movement tests).
 - MOV-4: the player steps at most once per tick and then waits `playerMoveEvery` ticks between steps; `playerMoveEvery` 3 departs from the "every tick" recommendation, which the rule leaves open (movement tests).
+
+Reading notes for S4 (D-6; test notes, not changes to the accepted rules above):
+
+- SHT-6: `shotCap` is 3. The cap counts shots as they stand at the start of the tick, before this tick's shots move or hit a wall; a fire at the cap is refused and changes nothing but the tick.
+- CTL-4, CTL-5: one `fire: true` per tick makes at most one shot. There is no extra firing cooldown in the simulation; held or pressed fire is decided with the key mapping later.
+- SHT-2, SHT-5, OQ-6: a shot starts next to the player and is not moved in its firing tick. It vanishes at the first wall; walls never change. A diagonal shot obeys the same strict corner rule as a diagonal step (MOV-3, D-5).
+- COL-1, COL-2, COL-5, COL-6: when several shots enter one target in the same sub-step, every shot is spent; a hunter is destroyed once and a hive loses one hit point per shot. Shots pass over the player and over each other (SHT-7).
+- SHT-8: a hit costs a hive one hit point and the hive is removed at zero. The hit-point value stays `TBD` for S5 and is not in `RULES`.
+- COL-4: a hive is solid to the player, like a wall; contact does no harm.
 - MOV-2: a refused step changes nothing but the tick count, so the player cannot turn to face a wall and a refused step does not start the move timer (movement tests).
 - The state, RNG and level are plain data that survive a JSON round trip, and the simulation reads no clock, page or `Math.random` (architecture tests).
 

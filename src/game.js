@@ -322,8 +322,8 @@
   // BEGIN SIMULATION
 
   // Every tunable number. docs/fidelity.md lists each key (test group
-  // fidelity); the values are the owner-approved initial set (decision D-5)
-  // and may be retuned at playtest. Later stages add their keys when their
+  // fidelity); the values are the owner-approved initial set (decisions D-5
+  // and D-6) and may be retuned at playtest. Later stages add their keys when their
   // values are approved.
   const RULES = Object.freeze({
     playfieldW: 79,
@@ -339,6 +339,8 @@
     mazeRoomCount: 6,
     mazeRoomMinSize: 3,
     mazeRoomMaxSize: 5,
+    shotCap: 3,
+    shotSpeed: 1,
   });
 
   // Eight directions, clockwise from north. A facing is an index into this.
@@ -504,14 +506,22 @@
     throw new RangeError(name + ' must be -1, 0 or 1');
   }
 
-  // An input is { dx, dy }; a missing input or a missing axis means 0.
-  function readInput(input) {
-    if (input === undefined) return { dx: 0, dy: 0 };
-    if (typeof input !== 'object' || input === null) throw new RangeError('input must be an object');
-    return { dx: axisOf(input.dx, 'dx'), dy: axisOf(input.dy, 'dy') };
+  function flagOf(v, name) {
+    if (v === undefined) return false;
+    if (v === true || v === false) return v;
+    throw new RangeError(name + ' must be true or false');
   }
 
-  // A new game from a seed: level 1, the player on the start cell.
+  // An input is { dx, dy, fire }; a missing input or a missing field means 0
+  // or false. fire must be a boolean.
+  function readInput(input) {
+    if (input === undefined) return { dx: 0, dy: 0, fire: false };
+    if (typeof input !== 'object' || input === null) throw new RangeError('input must be an object');
+    return { dx: axisOf(input.dx, 'dx'), dy: axisOf(input.dy, 'dy'), fire: flagOf(input.fire, 'fire') };
+  }
+
+  // A new game from a seed: level 1, the player on the start cell, nothing
+  // else on the board yet. Hunters and hives arrive in a later stage.
   function newGame(seed) {
     const rng = createRng(seed);
     const normalised = rng.s;
@@ -522,12 +532,58 @@
       tick: 0,
       level: level,
       player: { x: level.start.x, y: level.start.y, facing: RULES.initialFacing, moveWait: 0 },
+      shots: [],
+      hunters: [],
+      hives: [],
     };
+  }
+
+  // -- shots --
+
+  // The shot a fire would make: it starts on the cell next to the player in
+  // the facing direction, or null when that cell cannot be entered (a wall,
+  // the border or a cut corner).
+  function shotStart(state) {
+    const p = state.player;
+    const d = DIRS[p.facing];
+    if (!canStep(state.level, p.x, p.y, d.dx, d.dy)) return null;
+    return { x: p.x + d.dx, y: p.y + d.dy, facing: p.facing };
+  }
+
+  // Moves every shot except `held` one cell along its own facing. A shot
+  // whose next cell cannot be entered is removed. Order is kept.
+  function moveShots(state, held) {
+    const shots = state.shots;
+    let kept = 0;
+    for (let i = 0; i < shots.length; i++) {
+      const s = shots[i];
+      if (s !== held) {
+        const d = DIRS[s.facing];
+        if (!canStep(state.level, s.x, s.y, d.dx, d.dy)) continue;
+        s.x += d.dx;
+        s.y += d.dy;
+      }
+      shots[kept] = s;
+      kept++;
+    }
+    shots.length = kept;
+  }
+
+  // Advances the shots by `cells` cells, one cell at a time. The shot `held`
+  // (a shot fired this tick) stays where it is. Does not tick.
+  function advanceShots(state, cells, held) {
+    if (typeof cells !== 'number' || !Number.isInteger(cells) || cells < 0) {
+      throw new RangeError('cells must be an integer of at least 0');
+    }
+    for (let k = 0; k < cells; k++) {
+      moveShots(state, held);
+    }
   }
 
   // Exactly one tick, in place. A bad input throws before anything changes.
   // A refused move (wall, corner, edge) leaves everything but the tick as it
-  // was, and does not start the move timer.
+  // was, and does not start the move timer. A refused fire (shot cap, start
+  // cell not enterable) does the same. Order: move, fire, shots move.
   function step(state, input) {
     const move = readInput(input);
     const p = state.player;
@@ -539,6 +595,10 @@
       p.facing = facingOf(move.dx, move.dy);
       p.moveWait = RULES.playerMoveEvery - 1;
     }
+    let fresh = null;
+    if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
+    if (fresh !== null) state.shots.push(fresh);
+    advanceShots(state, RULES.shotSpeed, fresh);
     state.tick += 1;
     return state;
   }
@@ -602,7 +662,7 @@
     RULES: RULES, DIRS: DIRS,
     createRng: createRng, rngNext: rngNext, rngInt: rngInt,
     generateLevel: generateLevel, isFree: isFree, canStep: canStep,
-    newGame: newGame, step: step,
+    newGame: newGame, step: step, advanceShots: advanceShots,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

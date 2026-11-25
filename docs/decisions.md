@@ -62,6 +62,10 @@ The owner approved the initial numeric values proposed in S3 plan r14, the stric
 
 **Not yet decided.** Values for later stages remain TBD and are not in the code's `RULES` object yet.
 
+## D-6 — 2026-11-24 — S4 accepted owner decisions
+
+For S4, shotCap is 3 and shotSpeed is 1 cell per tick. A diagonal shot follows the strict no-corner-cutting rule. When multiple shots enter one target in the same sub-step, every shot is spent; a hunter is destroyed once, while a hive takes one point of damage per shot. The simulation permits one shot for each fire=true tick while below the shot cap, with no additional firing cooldown. Hive hit points remain a S5 tuning value. Hives are solid to the player; shots disappear at walls, and walls do not change.
+
 ## Pending
 
 - None for OG-1; see D-3.
