@@ -313,13 +313,13 @@ test('S5-C1, S5-C2, COL-3: a hunter that steps onto the player is removed and co
 
 test('S5-C3, COL-3: a player that walks onto a stationary hunter costs the same tick, beat or not', () => {
   needContact();
-  const s = build(room(9, 3), 1, 1, 2);
-  s.hunters.push(hunter(2, 1), hunter(5, 1));
+  const s = build(room(15, 3), 1, 1, 2);
+  s.hunters.push(hunter(2, 1), hunter(10, 1));
   api.step(s, { dx: 1, dy: 0 });
   assert.equal(s.tick, 1, 'tick 0 is not a beat tick');
-  assert.deepEqual(s.hunters, [hunter(5, 1)]);
+  assert.deepEqual(s.hunters, [hunter(10, 1)]);
   assert.equal(s.contacts, 1);
-  assert.deepEqual([s.player.x, s.player.y], [2, 1]);
+  assert.deepEqual([s.player.x, s.player.y], [1, 1], 'the player respawns on the start cell (S6)');
 });
 
 test('S5-C2: resolveContact removes the touching hunters, returns how many, and a second call returns 0', () => {

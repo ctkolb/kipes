@@ -886,8 +886,8 @@
   }
 
   // Every hunter on the player's cell is a contact: it is removed and
-  // state.contacts rises by one for it. Returns how many were found. The life
-  // cost of a contact is applied by a later stage from this count.
+  // state.contacts rises by one for it. Returns how many were found. step
+  // applies the life cost of a contact once, from this count.
   function resolveContact(state) {
     const p = state.player;
     let kept = 0;
@@ -904,6 +904,27 @@
     state.hunters.length = kept;
     state.contacts += touched;
     return touched;
+  }
+
+  // The player's new life: back on the level start cell, facing initialFacing
+  // with the move timer clear, and every hunter within respawnClearRadius
+  // (Chebyshev) of the start removed, array order kept. Shots, hives, hive
+  // timers, score and the RNG are left alone. Removed hunters are not kills.
+  function respawn(state) {
+    const start = state.level.start;
+    const p = state.player;
+    p.x = start.x;
+    p.y = start.y;
+    p.facing = RULES.initialFacing;
+    p.moveWait = 0;
+    let kept = 0;
+    for (let i = 0; i < state.hunters.length; i++) {
+      const hu = state.hunters[i];
+      if (Math.max(Math.abs(hu.x - start.x), Math.abs(hu.y - start.y)) <= RULES.respawnClearRadius) continue;
+      state.hunters[kept] = hu;
+      kept++;
+    }
+    state.hunters.length = kept;
   }
 
   // -- spawning --
@@ -958,10 +979,18 @@
   // wall, and a diagonal step past one cuts its corner. Order: move, fire, shots move, hits resolve, hunters move (only on
   // a beat tick), hits resolve again, score, contact, hives spawn. Each hunter
   // or hive a shot destroys adds scoreHunter or scoreHive to the score, once.
+  // Each contact costs one life (never below 0): with lives left the player
+  // respawns, at zero the status becomes 'over', nothing respawns and no hive
+  // spawns that tick. A state whose status is 'over' only counts the tick,
+  // after its input is checked.
   // The level number sets the hunter beat, the hunter cap and the spawn interval.
   function step(state, input) {
     const move = readInput(input);
     const level = difficulty(state.level.number);
+    if (state.status === 'over') {
+      state.tick += 1;
+      return state;
+    }
     const p = state.player;
     if (p.moveWait > 0) {
       p.moveWait -= 1;
@@ -978,8 +1007,13 @@
     if ((state.tick + 1) % level.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent);
     const second = resolveShotHits(state);
     state.score += (first.hunters + second.hunters) * RULES.scoreHunter + (first.hives + second.hives) * RULES.scoreHive;
-    resolveContact(state);
-    spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter });
+    const touched = resolveContact(state);
+    if (touched > 0) {
+      state.lives = Math.max(0, state.lives - touched);
+      if (state.lives > 0) respawn(state);
+      else state.status = 'over';
+    }
+    if (state.status !== 'over') spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter });
     state.tick += 1;
     return state;
   }

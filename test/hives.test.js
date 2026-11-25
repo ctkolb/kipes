@@ -481,7 +481,7 @@ test('S5-S7, COL-5: contact resolves before spawn, so a contact frees a cap slot
   const s = build(room(31, 7), 1, 1, 3);
   s.hives.push(mk(15, 3, 0));
   s.hunters.push({ x: 1, y: 1 });
-  for (let x = 2; x <= 12; x++) s.hunters.push({ x: x, y: 5 });
+  for (let x = 8; x <= 18; x++) s.hunters.push({ x: x, y: 5 });
   assert.equal(s.hunters.length, 12);
   api.step(s, {});
   assert.equal(s.contacts, 1);
