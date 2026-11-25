@@ -1,7 +1,7 @@
 'use strict';
 
 // FID-2: every tunable in RULES is documented with the owner-approved value
-// (docs/fidelity.md, "Numeric values") and recorded in docs/decisions.md D-5.
+// (docs/fidelity.md, "Numeric values") and recorded in docs/decisions.md (D-5, D-6, D-7).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,8 +12,8 @@ const api = require('../src/game.js');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
-// The initial values the owner approved (D-5), then the S4 shot values (D-6).
-// Later-stage values stay out.
+// The initial values the owner approved (D-5), then the S4 shot values (D-6),
+// then the S5 hive and hunter values (D-7). Later-stage values stay out.
 const D5_VALUES = {
   playfieldW: 79,
   playfieldH: 23,
@@ -30,7 +30,18 @@ const D5_VALUES = {
   mazeRoomMaxSize: 5,
 };
 const D6_VALUES = { shotCap: 3, shotSpeed: 1 };
-const APPROVED = Object.assign({}, D5_VALUES, D6_VALUES);
+const D7_VALUES = {
+  hiveCount: 3,
+  hiveHits: 3,
+  hiveMinStartDist: 20,
+  hiveMinSpacing: 8,
+  spawnEvery: 120,
+  spawnJitter: 60,
+  hunterCap: 12,
+  hunterMoveEvery: 6,
+  hunterWanderPercent: 10,
+};
+const APPROVED = Object.assign({}, D5_VALUES, D6_VALUES, D7_VALUES);
 
 function need() {
   assert.equal(typeof api.RULES, 'object', 'RULES must be exported by src/game.js');
@@ -80,10 +91,10 @@ test('FID-2: the Numeric values table lists each RULES key once with the value i
   assert.deepEqual(rows, Object.assign({}, api.RULES));
 });
 
-test('FID-2: docs/decisions.md D-5 records the approved values and D-1 to D-6 are all kept', () => {
+test('FID-2: docs/decisions.md D-5 records the approved values and D-1 to D-7 are all kept', () => {
   const doc = read('docs/decisions.md');
   const headings = doc.split('\n').filter((l) => /^## D-\d+ /.test(l)).map((l) => l.slice(0, 7));
-  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ']);
+  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ']);
   assert.match(doc, /^## D-5 — \d{4}-\d{2}-\d{2} — S3 simulation initial numeric values$/m);
   const start = doc.indexOf('## D-5 ');
   const after = doc.indexOf('\n## ', start + 5);
@@ -110,8 +121,32 @@ test('FID-2: docs/decisions.md D-6 records the owner-approved S4 decision text e
   for (const key of Object.keys(D6_VALUES)) assert.match(entry, new RegExp('\\b' + key + '\\b'), key);
 });
 
-test('FID-2: the hive hit-point value stays TBD and out of RULES in S4', () => {
+const D7_TEXT = 'For S5, hiveCount is 3, hiveHits is 3, hiveMinStartDist is 20 cells, hiveMinSpacing is 8 cells, spawnEvery is 120 ticks, '
+  + 'spawnJitter is 60 ticks, hunterCap is 12, hunterMoveEvery is 6 ticks, and hunterWanderPercent is 10 percent. '
+  + 'Hives are placed explicitly through placeHives; newGame starts with no hives or hunters. '
+  + 'Hunter contact removes the touching hunter and increments state.contacts once; S5 records contact, while life loss, respawn, and game over remain for S6. '
+  + 'Hunters use eight-way strict-corner movement with no shared cells, in array order on a shared beat. '
+  + 'A blocked or capped spawn attempt resets the hive timer. '
+  + 'Hive placement enforces the approved start distance and spacing and preserves level connectivity.';
+
+test('FID-2: docs/decisions.md D-7 records the owner-approved S5 decision text exactly, dated 2026-11-24', () => {
+  const doc = read('docs/decisions.md');
+  assert.match(doc, /^## D-7 — 2026-11-24 — S5 accepted owner decisions$/m);
+  const start = doc.indexOf('## D-7 ');
+  const after = doc.indexOf('\n## ', start + 5);
+  const entry = after >= 0 ? doc.slice(start, after) : doc.slice(start);
+  assert.ok(entry.includes(D7_TEXT), 'D-7 holds the approved text');
+  for (const key of Object.keys(D7_VALUES)) assert.match(entry, new RegExp('\\b' + key + '\\b'), key);
+  assert.ok(doc.indexOf('## D-6 ') < start, 'D-7 is appended after D-6');
+});
+
+test('FID-2: the nine S5 keys are in RULES with the D-7 values, and the S5 reading notes are in docs/fidelity.md', () => {
   need();
-  for (const key of Object.keys(api.RULES)) assert.doesNotMatch(key, /hive/i, key);
-  assert.match(read('docs/fidelity.md'), /SHT-8[^\n]*`TBD`/);
+  for (const key of Object.keys(D7_VALUES)) assert.equal(api.RULES[key], D7_VALUES[key], key);
+  const doc = read('docs/fidelity.md');
+  assert.match(doc, /SHT-8[^\n]*`TBD`/, 'the accepted SHT-8 rule row keeps its text (D-3)');
+  const start = doc.indexOf('Reading notes for S5');
+  assert.ok(start >= 0, 'a Reading notes for S5 block');
+  const notes = doc.slice(start);
+  for (const word of ['contacts', 'placeHives', 'wait', 'beat', 'D-7']) assert.ok(notes.includes(word), 'S5 notes mention ' + word);
 });

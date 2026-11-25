@@ -55,7 +55,8 @@ test('TIM-1: RULES is frozen and the tick rate is one positive integer constant'
 test('ASM-1: the state has exactly the documented plain-data shape', () => {
   need();
   const s = api.newGame(11);
-  assert.deepEqual(Object.keys(s).sort(), ['hives', 'hunters', 'level', 'player', 'rng', 'seed', 'shots', 'tick']);
+  assert.deepEqual(Object.keys(s).sort(), ['contacts', 'hives', 'hunters', 'level', 'player', 'rng', 'seed', 'shots', 'tick']);
+  assert.equal(s.contacts, 0);
   assert.deepEqual(s.shots, []);
   assert.deepEqual(s.hunters, []);
   assert.deepEqual(s.hives, []);
@@ -165,5 +166,63 @@ test('ARC-1, ASM-3: the game runs headless with Math.random, Date and performanc
     api.step(outside, input);
   }
   assert.equal(poisoned.tick, 200);
+  assert.equal(JSON.stringify(poisoned), JSON.stringify(outside), 'same result in a different realm');
+});
+
+function placed(game, seed) {
+  const s = game.newGame(seed);
+  assert.equal(typeof game.placeHives, 'function', 'placeHives must be exported by src/game.js');
+  assert.equal(game.placeHives(s, 3), 3);
+  return s;
+}
+
+test('ASM-1, ARC-4, S5-A2: a state with placed hives survives a JSON round trip over 1000 mixed ticks', () => {
+  need();
+  const s = placed(api, 31);
+  assert.deepEqual(JSON.parse(JSON.stringify(s)), s, 'tick 0');
+  const all = inputs(15, 1000);
+  for (let i = 0; i < 1000; i++) {
+    api.step(s, all[i]);
+    if (i % 250 === 249) {
+      assert.deepEqual(JSON.parse(JSON.stringify(s)), s, 'tick ' + (i + 1));
+      assertPlainData(s, 'state');
+    }
+  }
+  assert.ok(Number.isInteger(s.contacts) && s.contacts >= 0);
+});
+
+test('ARC-4, S5-A2: a JSON clone of a game with hives made mid-game ends identical to the original', () => {
+  need();
+  const all = inputs(17, 900);
+  const a = placed(api, 61);
+  for (let i = 0; i < 450; i++) api.step(a, all[i]);
+  const b = JSON.parse(JSON.stringify(a));
+  for (let i = 450; i < 900; i++) {
+    api.step(a, all[i]);
+    api.step(b, all[i]);
+  }
+  assert.equal(JSON.stringify(a), JSON.stringify(b));
+  assert.equal(a.tick, 900);
+});
+
+test('ARC-1, ASM-3, S5-A3: placed hives run headless with Math.random, Date and performance poisoned', () => {
+  need();
+  const context = vm.createContext({});
+  vm.runInContext([
+    'Math.random = function () { throw new Error("Math.random used"); };',
+    'globalThis.Date = function () { throw new Error("Date used"); };',
+    'Object.defineProperty(globalThis, "performance", { get: function () { throw new Error("performance used"); } });',
+    'Object.defineProperty(globalThis, "setTimeout", { get: function () { throw new Error("timer used"); } });',
+  ].join('\n'), context);
+  vm.runInContext(SOURCE, context, { filename: 'src/game.js' });
+  const game = context.MazeArcade;
+  const all = inputs(19, 600);
+  const poisoned = placed(game, 23);
+  const outside = placed(api, 23);
+  for (const input of all) {
+    game.step(poisoned, input);
+    api.step(outside, input);
+  }
+  assert.equal(poisoned.tick, 600);
   assert.equal(JSON.stringify(poisoned), JSON.stringify(outside), 'same result in a different realm');
 });
