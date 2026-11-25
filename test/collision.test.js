@@ -272,3 +272,14 @@ test('S4-H, SHT-6: random play over hand-placed hunters and hives keeps every co
   }
   assert.ok(destroyed > 0, 'shots destroyed some targets');
 });
+
+test('S4-H3, SHT-8: more simultaneous shots than hit points still remove the hive once and leave no negative hp', () => {
+  const s = build(room(9, 9), 1, 1, 2);
+  s.hives.push(hive(4, 4, 1), hive(7, 7, 3));
+  s.shots.push(shot(3, 4, 2), shot(4, 3, 4));
+  api.step(s, {});
+  assert.deepEqual(s.hives, [hive(7, 7, 3)], 'the hp 1 hive took two hits and is gone');
+  assert.deepEqual(s.shots, []);
+  const counts = api.resolveShotHits(s);
+  assert.deepEqual(counts, { hunters: 0, hives: 0 });
+});
