@@ -136,7 +136,7 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 
 ## Numeric values
 
-Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`), plus the S4 shot values approved in decision D-6 and the S5 hive and hunter values approved in decision D-7. They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). Values for later stages stay `TBD` and are not in `RULES` yet (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
+Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`), plus the S4 shot values approved in decision D-6, the S5 hive and hunter values approved in decision D-7 and the S6 score, life and difficulty values approved in decision D-8. They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). Values for later stages stay `TBD` and are not in `RULES` yet (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
 
 | Key | Value | Meaning | Rule | Tests |
 |---|---|---|---|---|
@@ -164,6 +164,18 @@ Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the
 | `hunterCap` | 12 | Most live hunters at once across all hives (D-7). | SPN-4 | spawning |
 | `hunterMoveEvery` | 6 | Ticks between hunter beats: 5 cells per second at 30 Hz, half the player's speed (D-7). | PTH-4, TIM-4 | pathing |
 | `hunterWanderPercent` | 10 | Percent chance per hunter step that it takes a random legal step instead of the chase step (D-7). | PTH-2 | pathing |
+| `startLives` | 5 | Lives of a new game; one is lost per hunter contact and none is ever added (D-8). | LIV-1, LIV-2, LIV-5 | lives |
+| `scoreHunter` | 10 | Points for each hunter a shot destroys (D-8). | SCR-2 | scoring |
+| `scoreHive` | 100 | Points for each hive a shot destroys; a hit that does not destroy it scores nothing (D-8). | SCR-3 | scoring |
+| `respawnClearRadius` | 6 | Chebyshev radius around the level start in which hunters are removed when the player respawns (D-8). | LIV-3 | lives |
+| `hiveCountEvery` | 2 | Levels per extra hive in `difficulty(level)` (D-8). | LVL-3 | levels |
+| `hiveCountMax` | 6 | Most hives a level is given (D-8). | LVL-3 | levels |
+| `spawnEveryStep` | 10 | Ticks taken off `spawnEvery` for each level after the first (D-8). | LVL-3 | levels |
+| `spawnEveryMin` | 60 | Shortest `spawnEvery` any level reaches: 2.0 s at 30 Hz (D-8). | LVL-3 | levels |
+| `hunterCapStep` | 1 | Hunters added to `hunterCap` for each level after the first (D-8). | LVL-3 | levels |
+| `hunterCapMax` | 18 | Largest `hunterCap` any level reaches (D-8). | LVL-3 | levels |
+| `hunterMoveEveryLevels` | 3 | Levels per tick taken off `hunterMoveEvery` (D-8). | LVL-3 | levels |
+| `hunterMoveEveryMin` | 4 | Shortest `hunterMoveEvery` any level reaches: 7.5 cells per second at 30 Hz, still slower than the player's 10 (D-8). | LVL-3, TIM-4 | levels |
 
 Reading notes for S3 (test notes, not changes to the accepted rules above):
 

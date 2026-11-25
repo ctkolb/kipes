@@ -324,8 +324,8 @@
 
   // Every tunable number. docs/fidelity.md lists each key (test group
   // fidelity); the values are the owner-approved initial set (decisions D-5
-  // D-6 and D-7) and may be retuned at playtest. Later stages add their keys when
-  // their values are approved.
+  // D-6, D-7 and D-8) and may be retuned at playtest. Later stages add their
+  // keys when their values are approved.
   const RULES = Object.freeze({
     playfieldW: 79,
     playfieldH: 23,
@@ -351,7 +351,37 @@
     hunterCap: 12,
     hunterMoveEvery: 6,
     hunterWanderPercent: 10,
+    startLives: 5,
+    scoreHunter: 10,
+    scoreHive: 100,
+    respawnClearRadius: 6,
+    hiveCountEvery: 2,
+    hiveCountMax: 6,
+    spawnEveryStep: 10,
+    spawnEveryMin: 60,
+    hunterCapStep: 1,
+    hunterCapMax: 18,
+    hunterMoveEveryLevels: 3,
+    hunterMoveEveryMin: 4,
   });
+
+  // The four level-sensitive numbers for level n (an integer of at least 1),
+  // as a fresh plain object. Level 1 is the D-7 base set; each later level
+  // adds hives, shortens the spawn interval and the hunter beat, and raises
+  // the hunter cap, each to its limit. All four sit at their limits from level
+  // 7 on, so levels 7 and up are alike.
+  function difficulty(level) {
+    if (typeof level !== 'number' || !Number.isInteger(level) || level < 1) {
+      throw new RangeError('level must be an integer of at least 1');
+    }
+    const k = level - 1;
+    return {
+      hiveCount: Math.min(RULES.hiveCountMax, RULES.hiveCount + Math.floor(k / RULES.hiveCountEvery)),
+      spawnEvery: Math.max(RULES.spawnEveryMin, RULES.spawnEvery - RULES.spawnEveryStep * k),
+      hunterCap: Math.min(RULES.hunterCapMax, RULES.hunterCap + RULES.hunterCapStep * k),
+      hunterMoveEvery: Math.max(RULES.hunterMoveEveryMin, RULES.hunterMoveEvery - Math.floor(k / RULES.hunterMoveEveryLevels)),
+    };
+  }
 
   // Eight directions, clockwise from north. A facing is an index into this.
   const DIRS = Object.freeze([
@@ -533,6 +563,8 @@
   // A new game from a seed: level 1, the player on the start cell, nothing
   // else on the board yet. Hives are placed on request (placeHives) and make
   // the hunters; `contacts` counts hunters that have touched the player.
+  // `score` and `lives` are the game's tally; `status` is 'play', 'clear' (the
+  // last hive is gone) or 'over' (no lives left).
   function newGame(seed) {
     const rng = createRng(seed);
     const normalised = rng.s;
@@ -547,6 +579,9 @@
       hunters: [],
       hives: [],
       contacts: 0,
+      score: 0,
+      lives: RULES.startLives,
+      status: 'play',
     };
   }
 
@@ -647,15 +682,21 @@
   // Advances the shots by `cells` cells, one cell at a time, and resolves the
   // hits after every cell, so a faster shot cannot skip over a target. The
   // shot `held` (a shot fired this tick) stays where it is but is resolved
-  // with the rest. Does not tick.
+  // with the rest. Does not tick. Returns how many hunters and hives were
+  // destroyed in all, and changes no score.
   function advanceShots(state, cells, held) {
     if (typeof cells !== 'number' || !Number.isInteger(cells) || cells < 0) {
       throw new RangeError('cells must be an integer of at least 0');
     }
+    let hunters = 0;
+    let hives = 0;
     for (let k = 0; k < cells; k++) {
       moveShots(state, held);
-      resolveShotHits(state);
+      const hit = resolveShotHits(state);
+      hunters += hit.hunters;
+      hives += hit.hives;
     }
+    return { hunters: hunters, hives: hives };
   }
 
   // -- hives --
@@ -749,7 +790,7 @@
         if (!cutsLevel(state, c.x, c.y)) found = c;
       }
       if (found === null) break;
-      const wait = RULES.spawnEvery - 1 + rngInt(state.rng, RULES.spawnJitter + 1);
+      const wait = difficulty(state.level.number).spawnEvery - 1 + rngInt(state.rng, RULES.spawnJitter + 1);
       state.hives.push({ x: found.x, y: found.y, hp: RULES.hiveHits, wait: wait });
       placed++;
     }
@@ -915,9 +956,12 @@
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
   // wall, and a diagonal step past one cuts its corner. Order: move, fire, shots move, hits resolve, hunters move (only on
-  // a beat tick), hits resolve again, contact, hives spawn.
+  // a beat tick), hits resolve again, score, contact, hives spawn. Each hunter
+  // or hive a shot destroys adds scoreHunter or scoreHive to the score, once.
+  // The level number sets the hunter beat, the hunter cap and the spawn interval.
   function step(state, input) {
     const move = readInput(input);
+    const level = difficulty(state.level.number);
     const p = state.player;
     if (p.moveWait > 0) {
       p.moveWait -= 1;
@@ -930,11 +974,12 @@
     let fresh = null;
     if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
     if (fresh !== null) state.shots.push(fresh);
-    advanceShots(state, RULES.shotSpeed, fresh);
-    if ((state.tick + 1) % RULES.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent);
-    resolveShotHits(state);
+    const first = advanceShots(state, RULES.shotSpeed, fresh);
+    if ((state.tick + 1) % level.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent);
+    const second = resolveShotHits(state);
+    state.score += (first.hunters + second.hunters) * RULES.scoreHunter + (first.hives + second.hives) * RULES.scoreHive;
     resolveContact(state);
-    spawnHunters(state, { cap: RULES.hunterCap, every: RULES.spawnEvery, jitter: RULES.spawnJitter });
+    spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter });
     state.tick += 1;
     return state;
   }
@@ -996,6 +1041,7 @@
     rasterize: rasterize, titleScreen: titleScreen,
     fitScale: fitScale, paint: paint, boot: boot,
     RULES: RULES, DIRS: DIRS,
+    difficulty: difficulty,
     createRng: createRng, rngNext: rngNext, rngInt: rngInt,
     generateLevel: generateLevel, isFree: isFree, canStep: canStep,
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
