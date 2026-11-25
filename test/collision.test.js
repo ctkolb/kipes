@@ -283,3 +283,90 @@ test('S4-H3, SHT-8: more simultaneous shots than hit points still remove the hiv
   const counts = api.resolveShotHits(s);
   assert.deepEqual(counts, { hunters: 0, hives: 0 });
 });
+
+// ---- S5 contact: COL-3, COL-5 (step 6), COL-6, S5-C1..C6 ----
+
+function needContact() {
+  assert.equal(typeof api.resolveContact, 'function', 'resolveContact must be exported by src/game.js');
+}
+
+function seedWithFirstRoll(roll) {
+  for (let seed = 0; seed < 100000; seed++) {
+    if (api.rngInt(api.createRng(seed), 100) === roll) return seed;
+  }
+  throw new Error('no seed gives a first roll of ' + roll);
+}
+
+test('S5-C1, S5-C2, COL-3: a hunter that steps onto the player is removed and counted once', () => {
+  needContact();
+  const s = build(room(4, 3), 1, 1, 2);
+  s.hunters.push(hunter(2, 1));
+  s.tick = 5;
+  const player = JSON.stringify(s.player);
+  api.step(s, {});
+  assert.deepEqual(s.hunters, []);
+  assert.equal(s.contacts, 1);
+  assert.equal(JSON.stringify(s.player), player, 'position, facing and move timer are untouched');
+  for (let t = 0; t < 14; t++) api.step(s, {});
+  assert.equal(s.contacts, 1, 'a contact is counted once');
+});
+
+test('S5-C3, COL-3: a player that walks onto a stationary hunter costs the same tick, beat or not', () => {
+  needContact();
+  const s = build(room(9, 3), 1, 1, 2);
+  s.hunters.push(hunter(2, 1), hunter(5, 1));
+  api.step(s, { dx: 1, dy: 0 });
+  assert.equal(s.tick, 1, 'tick 0 is not a beat tick');
+  assert.deepEqual(s.hunters, [hunter(5, 1)]);
+  assert.equal(s.contacts, 1);
+  assert.deepEqual([s.player.x, s.player.y], [2, 1]);
+});
+
+test('S5-C2: resolveContact removes the touching hunters, returns how many, and a second call returns 0', () => {
+  needContact();
+  const s = build(room(9, 3), 3, 1, 2);
+  s.hunters.push(hunter(3, 1), hunter(4, 1), hunter(7, 1));
+  assert.equal(api.resolveContact(s), 1);
+  assert.deepEqual(s.hunters, [hunter(4, 1), hunter(7, 1)], 'the adjacent hunter is not a contact');
+  assert.equal(s.contacts, 1);
+  assert.equal(api.resolveContact(s), 0);
+  assert.equal(s.contacts, 1);
+  s.hunters.push(hunter(3, 1), hunter(3, 1));
+  assert.equal(api.resolveContact(s), 2, 'every hunter on the player\'s cell is one contact');
+  assert.equal(s.contacts, 3);
+});
+
+test('S5-C5, SHT-7, COL-4: an adjacent hunter, a hive and a shot beside the player change nothing', () => {
+  needContact();
+  const s = build(room(9, 5), 4, 2, 2);
+  s.hunters.push(hunter(5, 2), hunter(3, 3));
+  s.hives.push(hive(4, 1, 2));
+  s.shots.push(shot(4, 2, 2), shot(5, 3, 2));
+  const before = JSON.stringify(s);
+  assert.equal(api.resolveContact(s), 0);
+  assert.equal(JSON.stringify(s), before, 'no state changes, RNG and shots included');
+});
+
+test('S5-C5: a contact leaves the player, the shots and the RNG alone', () => {
+  needContact();
+  const s = build(room(9, 3), 3, 1, 4);
+  s.player.moveWait = 2;
+  s.hunters.push(hunter(3, 1));
+  s.shots.push(shot(6, 1, 2));
+  const kept = JSON.stringify({ p: s.player, shots: s.shots, rng: s.rng, level: s.level, hives: s.hives, tick: s.tick });
+  assert.equal(api.resolveContact(s), 1);
+  assert.equal(JSON.stringify({ p: s.player, shots: s.shots, rng: s.rng, level: s.level, hives: s.hives, tick: s.tick }), kept);
+});
+
+test('S5-C4, COL-5, COL-6: a hunter killed by a shot in the same tick never makes contact, and the shot is spent', () => {
+  needContact();
+  const s = build(room(4, 4), 1, 1, 2);
+  s.hunters.push(hunter(2, 1));
+  s.shots.push(shot(1, 2, 0));
+  s.rng = api.createRng(seedWithFirstRoll(50));
+  s.tick = 5;
+  api.step(s, {});
+  assert.deepEqual(s.hunters, [], 'the shot, resting on the player\'s cell, killed the hunter that arrived there');
+  assert.deepEqual(s.shots, []);
+  assert.equal(s.contacts, 0, 'no contact: the shot resolved first');
+});
