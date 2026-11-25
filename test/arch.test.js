@@ -269,3 +269,51 @@ test('ARC-1, ASM-3, S6-AR1: levels, game over and the whole flow run headless wi
   assert.equal(a, b, 'same result in a different realm');
   assert.ok(a.includes('gameover:3'), 'two level changes and a game over happened');
 });
+
+// ---- S7: input, loop and screens stay outside the simulation and need no page, clock or randomness ----
+
+test('S7-AR1: the INPUT and LOOP sections use no browser, clock or random API, and sit outside the simulation markers', () => {
+  const end = SOURCE.indexOf('END SIMULATION');
+  const input = SOURCE.indexOf('---- INPUT');
+  const loop = SOURCE.indexOf('---- LOOP');
+  const browser = SOURCE.indexOf('---- BROWSER');
+  assert.ok(end >= 0 && input > end && loop > input && browser > loop, 'INPUT and LOOP follow END SIMULATION, before BROWSER');
+  const slice = stripJsComments(SOURCE.slice(input, browser));
+  assert.ok(slice.length > 500, 'the sections hold the code');
+  const banned = ['document', 'window', 'navigator', 'Math.random', 'Date', 'performance', 'requestAnimationFrame',
+    'setTimeout', 'setInterval', 'globalThis', 'console', 'localStorage', 'process', 'require'];
+  for (const word of banned) {
+    assert.doesNotMatch(slice, new RegExp('\\b' + word.replace('.', '\\.') + '\\b'), word);
+  }
+});
+
+test('S7-AR1: keys, loop and screens run headless with Math.random, Date and performance poisoned, same result as outside', () => {
+  const context = vm.createContext({});
+  vm.runInContext([
+    'Math.random = function () { throw new Error("Math.random used"); };',
+    'globalThis.Date = function () { throw new Error("Date used"); };',
+    'Object.defineProperty(globalThis, "performance", { get: function () { throw new Error("performance used"); } });',
+    'Object.defineProperty(globalThis, "setTimeout", { get: function () { throw new Error("timer used"); } });',
+  ].join('\n'), context);
+  vm.runInContext(SOURCE, context, { filename: 'src/game.js' });
+  const poisoned = context.MazeArcade;
+  for (const name of ['createKeys', 'pressKey', 'releaseKey', 'releaseAll', 'sampleInput', 'createLoop', 'advanceLoop', 'playingScreen', 'screenFor']) {
+    assert.equal(typeof poisoned[name], 'function', name + ' is exposed as a global in a bare context');
+  }
+  function run(game) {
+    const flow = game.createFlow(21);
+    const keys = game.createKeys();
+    const loop = game.createLoop();
+    const trail = [];
+    game.pressKey(keys, { key: 'Enter' });
+    game.advanceLoop(loop, 0, () => {});
+    for (let t = 20; t <= 6000; t += 20) {
+      if (t === 1000) game.pressKey(keys, { key: 'ArrowRight' });
+      if (t === 2000) game.pressKey(keys, { key: ' ' });
+      game.advanceLoop(loop, t, () => game.flowStep(flow, game.sampleInput(keys)));
+      if (t % 1000 === 0) trail.push(Array.from(game.screenFor(flow).codes).join(','));
+    }
+    return JSON.stringify([flow, trail]);
+  }
+  assert.equal(run(poisoned), run(api), 'same result in a different realm');
+});
