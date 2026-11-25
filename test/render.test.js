@@ -319,6 +319,20 @@ test('S7-INT1: boot returns the live flow, keys and loop, and listens for keydow
   assert.equal(f.frames.length, 1, 'one frame is requested at boot');
   assert.equal(f.ctxCalls.length, 1, 'the title is painted once');
   assert.equal(f.lastIsScreen(game.titleScreen()), true);
+  assert.deepEqual(h.keys, game.createKeys());
+  assert.deepEqual(h.loop, game.createLoop());
+  f.frame(0);
+  assert.equal(h.loop.last, 0, 'the handle shows the loop that the page drives');
+  f.down('ArrowLeft');
+  assert.equal(h.keys.held.ArrowLeft, true, 'the handle shows the keys that the page fills');
+});
+
+test('S7-IN6: a key event without preventDefault is still handled and never throws', () => {
+  needLive();
+  const f = liveWindow();
+  const h = game.boot(f.win, { seed: 1 });
+  f.listeners.keydown({ key: 'Enter' });
+  assert.equal(h.keys.edge, true);
 });
 
 test('S7-INT1: every frame asks for the next one, and a quiet title is not repainted', () => {

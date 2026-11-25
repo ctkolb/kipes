@@ -166,7 +166,7 @@ test('S7-IN4: a held Enter cannot skip the game-over screen or restart from the 
 
 test('S7-IN5: unmapped keys do nothing and are not handled (no pause, no escape; CTL-7)', () => {
   need();
-  for (const key of ['Escape', 'p', 'P', 'Tab', 'a', 'F5', 'Shift', 'Backspace', 'Delete', 'x']) {
+  for (const key of ['Escape', 'p', 'P', 'Tab', 'a', 'F5', 'Shift', 'Backspace', 'Delete', 'x', 'constructor', 'toString', '__proto__', 'hasOwnProperty']) {
     const k = api.createKeys();
     const e = ev(key);
     assert.equal(api.pressKey(k, e), false, key);
@@ -219,6 +219,9 @@ test('S7-IN1: a mis-cased or odd key value is rejected without throwing; keyName
     assert.equal(api.keyName(ev(bad)), null, String(bad));
   }
   assert.equal(api.keyName({}), null);
+  assert.equal(api.keyName(null), null);
+  assert.equal(api.keyName('Enter'), null, 'a bare string is not an event');
+  for (const inherited of ['constructor', 'toString', '__proto__']) assert.equal(api.keyName(ev(inherited)), null, inherited);
   assert.equal(api.keyName(undefined), null);
 });
 

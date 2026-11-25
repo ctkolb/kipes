@@ -83,6 +83,7 @@ test('S7-LP1: the same time twice, or a clock that goes backwards, runs no tick 
 test('S7-LP2: a long pause runs at most LOOP.maxCatchUp ticks and drops the rest', () => {
   need();
   assert.ok(Number.isInteger(api.LOOP.maxCatchUp) && api.LOOP.maxCatchUp >= 1);
+  assert.equal(api.LOOP.maxCatchUp, 5, 'the S7 plan sheet value: five ticks, about 167 ms of catch-up');
   assert.ok(Object.isFrozen(api.LOOP));
   const loop = api.createLoop();
   api.advanceLoop(loop, 0, () => {});

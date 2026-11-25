@@ -339,6 +339,22 @@ test('S7-HUD1: playingScreen rejects a missing or malformed game with a RangeErr
   }
 });
 
+test('S7-HUD1: playingScreen checks each field it reads and throws a RangeError before drawing', () => {
+  needPlaying();
+  const bad = [
+    (s) => { s.score = -1; }, (s) => { s.score = 1.5; }, (s) => { s.score = '5'; },
+    (s) => { s.lives = -1; }, (s) => { s.lives = 2.5; },
+    (s) => { s.level.number = 0; }, (s) => { s.level.number = 1.5; },
+    (s) => { delete s.shots; }, (s) => { delete s.hunters; }, (s) => { delete s.hives; },
+    (s) => { s.player = null; }, (s) => { s.level.rows = 'x'; }, (s) => { s.level = null; },
+  ];
+  bad.forEach((mutate, i) => {
+    const s = scene();
+    mutate(s);
+    assert.throws(() => game.playingScreen(s), RangeError, 'case ' + i);
+  });
+});
+
 test('S7-INT1: screenFor gives the title, the playing screen or the game-over screen for the flow mode', () => {
   needPlaying();
   const flow = game.createFlow(4);
