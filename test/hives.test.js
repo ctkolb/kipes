@@ -303,4 +303,232 @@ test('SHT-8, S5-P5: a placed hive takes exactly hiveHits hits to destroy, end to
   assert.deepEqual(s.shots, []);
 });
 
-// SPAWN GROUP BELOW
+// ---- spawning: spawnHunters(state, { cap, every, jitter }) and step 7 ----
+
+function needSpawn() {
+  assert.equal(typeof api.spawnHunters, 'function', 'spawnHunters must be exported by src/game.js');
+}
+
+const mk = (x, y, wait) => ({ x: x, y: y, hp: 3, wait: wait });
+const LIM = { cap: 50, every: 10, jitter: 6 };
+
+test('S5-S1, SPN-2: a hive counts its wait down, attempts on the call after it reaches 0, then again every `every` calls', () => {
+  needSpawn();
+  const s = build(room(21, 7), 1, 1, 2);
+  s.hives.push(mk(10, 3, 3));
+  const attempts = [];
+  for (let call = 1; call <= 16; call++) {
+    const before = s.hunters.length;
+    api.spawnHunters(s, { cap: 50, every: 5, jitter: 0 });
+    if (s.hunters.length > before) attempts.push(call);
+  }
+  assert.deepEqual(attempts, [4, 9, 14]);
+});
+
+test('S5-S2, S5-S6, SPN-3: an attempt picks among the free neighbours in direction order, then draws the next wait', () => {
+  needSpawn();
+  for (let seed = 1; seed <= 6; seed++) {
+    const s = build(room(21, 7), 1, 1, seed);
+    s.hives.push(mk(10, 3, 0));
+    const r = { s: s.rng.s };
+    const d = api.DIRS[api.rngInt(r, 8)];
+    const wait = LIM.every - 1 + api.rngInt(r, LIM.jitter + 1);
+    assert.equal(api.spawnHunters(s, LIM), 1);
+    assert.deepEqual(s.hunters, [{ x: 10 + d.dx, y: 3 + d.dy }], 'seed ' + seed);
+    assert.equal(s.hives[0].wait, wait);
+    assert.equal(s.rng.s, r.s, 'no other draw');
+  }
+});
+
+test('S5-S1, S5-S6: with the real values the next wait is spawnEvery - 1 plus a seeded draw that spreads over the jitter', () => {
+  needSpawn();
+  const s = build(room(21, 7), 1, 1, 8);
+  s.hives.push(mk(10, 3, 0));
+  const waits = new Set();
+  for (let i = 0; i < 60; i++) {
+    s.hives[0].wait = 0;
+    s.hunters.length = 0;
+    api.spawnHunters(s, { cap: R.hunterCap, every: R.spawnEvery, jitter: R.spawnJitter });
+    const w = s.hives[0].wait;
+    assert.ok(w >= R.spawnEvery - 1 && w <= R.spawnEvery - 1 + R.spawnJitter, 'wait ' + w);
+    waits.add(w);
+  }
+  assert.ok(waits.size > 20, 'the draw spreads: ' + waits.size + ' distinct waits in 60 attempts');
+});
+
+test('S5-S1: a hive without a numeric wait is inert: no hunter, no draw, no change', () => {
+  needSpawn();
+  const s = build(room(21, 7), 1, 1, 2);
+  s.hives.push({ x: 10, y: 3, hp: 3 });
+  const before = JSON.stringify(s);
+  for (let i = 0; i < 40; i++) api.spawnHunters(s, LIM);
+  assert.equal(JSON.stringify(s), before);
+  for (let i = 0; i < 300; i++) api.step(s, {});
+  assert.deepEqual(s.hunters, []);
+  assert.deepEqual(s.hives, [{ x: 10, y: 3, hp: 3 }]);
+});
+
+test('S5-S2, SPN-3: the new hunter is never on the player, and a lone free neighbour is always the one used', () => {
+  needSpawn();
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = build(room(11, 3), 6, 1, seed);
+    s.hives.push(mk(5, 1, 0));
+    assert.equal(api.spawnHunters(s, LIM), 1);
+    assert.deepEqual(s.hunters, [{ x: 4, y: 1 }], 'seed ' + seed + ': (6, 1) is the player');
+  }
+});
+
+test('S5-S4, S5-S2: no free neighbour (a shot, a hunter, walls) means no hunter, no pick draw, and the timer resets', () => {
+  needSpawn();
+  const setups = [
+    (s) => s.shots.push({ x: 4, y: 1, facing: 2 }),
+    (s) => s.hunters.push({ x: 4, y: 1 }),
+  ];
+  for (const setup of setups) {
+    const s = build(room(11, 3), 6, 1, 3);
+    s.hives.push(mk(5, 1, 0));
+    setup(s);
+    const shots = JSON.stringify(s.shots);
+    const hunters = JSON.stringify(s.hunters);
+    const r = { s: s.rng.s };
+    const wait = LIM.every - 1 + api.rngInt(r, LIM.jitter + 1);
+    assert.equal(api.spawnHunters(s, LIM), 0);
+    assert.equal(JSON.stringify(s.shots), shots);
+    assert.equal(JSON.stringify(s.hunters), hunters);
+    assert.equal(s.hives[0].wait, wait);
+    assert.equal(s.rng.s, r.s, 'only the wait was drawn');
+  }
+  const dead = build(['#####', '#.#.#', '#####'], 1, 1, 3);
+  dead.hives.push(mk(3, 1, 0));
+  assert.equal(api.spawnHunters(dead, LIM), 0);
+  assert.deepEqual(dead.hunters, []);
+  assert.ok(dead.hives[0].wait >= LIM.every - 1);
+});
+
+test('S5-S2, MOV-3: the new hunter obeys the corner rule, so a cut corner is never a spawn cell', () => {
+  needSpawn();
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = build(['#####', '#.#.#', '#...#', '#####'], 3, 1, seed);
+    s.hives.push(mk(2, 2, 0));
+    const r = { s: s.rng.s };
+    const open = [[3, 2], [1, 2]];
+    const want = open[api.rngInt(r, open.length)];
+    api.spawnHunters(s, LIM);
+    assert.deepEqual(s.hunters, [{ x: want[0], y: want[1] }], 'seed ' + seed);
+  }
+});
+
+test('S5-S3, SPN-4: at the cap no hunter is made, no pick is drawn, and the timer still resets', () => {
+  needSpawn();
+  const s = build(room(21, 7), 1, 1, 5);
+  s.hives.push(mk(10, 3, 0));
+  s.hunters.push({ x: 18, y: 5 });
+  const r = { s: s.rng.s };
+  const wait = LIM.every - 1 + api.rngInt(r, LIM.jitter + 1);
+  assert.equal(api.spawnHunters(s, { cap: 1, every: LIM.every, jitter: LIM.jitter }), 0);
+  assert.deepEqual(s.hunters, [{ x: 18, y: 5 }]);
+  assert.equal(s.hives[0].wait, wait);
+  assert.equal(s.rng.s, r.s);
+  s.hives[0].wait = 0;
+  assert.equal(api.spawnHunters(s, { cap: 2, every: LIM.every, jitter: LIM.jitter }), 1, 'one below the cap still spawns');
+  assert.equal(s.hunters.length, 2);
+});
+
+test('S5-S3: the cap is shared by all hives: two hives due in one tick and one free slot make one hunter', () => {
+  needSpawn();
+  const s = build(room(21, 7), 1, 1, 6);
+  s.hives.push(mk(8, 3, 0), mk(16, 3, 0));
+  assert.equal(api.spawnHunters(s, { cap: 1, every: 20, jitter: 0 }), 1);
+  assert.equal(s.hunters.length, 1);
+  assert.ok(Math.abs(s.hunters[0].x - 8) <= 1, 'the earlier hive in the array got the slot');
+  assert.deepEqual(s.hives.map((h) => h.wait), [19, 19], 'both timers reset, the capped one too');
+});
+
+test('S5-S5, SPN-5: a hive destroyed in a tick spawns nothing that tick, and never again; its hunters stay and move', () => {
+  needSpawn();
+  const s = build(room(9, 3), 1, 1, 4);
+  s.hives.push(mk(4, 1, 0));
+  s.hives[0].hp = 1;
+  s.hunters.push({ x: 7, y: 1 });
+  s.shots.push({ x: 3, y: 1, facing: 2 });
+  s.rng = api.createRng(77);
+  api.step(s, {});
+  assert.deepEqual(s.hives, [], 'the shot destroyed the hive in step 4');
+  assert.deepEqual(s.hunters, [{ x: 7, y: 1 }], 'step 7 never saw the hive: nothing spawned');
+  for (let t = 0; t < 400; t++) api.step(s, {});
+  assert.equal(s.hunters.length + s.contacts, 1, 'no hunter was ever made after the hive went');
+  assert.equal(s.contacts, 1, 'the surviving hunter walked to the player');
+});
+
+test('S5-S7, COL-5: a hunter made in a tick does not move or touch the player in that tick', () => {
+  needSpawn();
+  for (let seed = 1; seed <= 10; seed++) {
+    const s = build(room(9, 3), 1, 1, seed);
+    s.hives.push(mk(3, 1, 0));
+    s.tick = 5;
+    const r = { s: s.rng.s };
+    const list = [[4, 1], [2, 1]];
+    const want = list[api.rngInt(r, 2)];
+    api.step(s, {});
+    assert.deepEqual(s.hunters, [{ x: want[0], y: want[1] }], 'seed ' + seed + ': on its spawn cell');
+    assert.equal(s.contacts, 0, 'seed ' + seed);
+  }
+});
+
+test('S5-S7, COL-5: contact resolves before spawn, so a contact frees a cap slot the spawn uses in the same tick', () => {
+  needSpawn();
+  assert.equal(R.hunterCap, 12);
+  const s = build(room(31, 7), 1, 1, 3);
+  s.hives.push(mk(15, 3, 0));
+  s.hunters.push({ x: 1, y: 1 });
+  for (let x = 2; x <= 12; x++) s.hunters.push({ x: x, y: 5 });
+  assert.equal(s.hunters.length, 12);
+  api.step(s, {});
+  assert.equal(s.contacts, 1);
+  assert.equal(s.hunters.length, 12, 'the touching hunter went first, so the spawn found a free slot');
+  assert.ok(s.hives[0].wait >= R.spawnEvery - 1);
+});
+
+test('S5-S8: bad limits throw a RangeError before anything changes', () => {
+  needSpawn();
+  const s = build(room(21, 7), 1, 1, 2);
+  s.hives.push(mk(10, 3, 0));
+  const before = JSON.stringify(s);
+  const bad = [undefined, null, 5, { cap: -1, every: 5, jitter: 0 }, { cap: 1, every: 0, jitter: 0 }, { cap: 1, every: 5, jitter: -1 },
+    { cap: 1.5, every: 5, jitter: 0 }, { cap: 1, every: 5 }, { cap: '1', every: 5, jitter: 0 }];
+  for (const limits of bad) {
+    assert.throws(() => api.spawnHunters(s, limits), RangeError, JSON.stringify(limits));
+    assert.equal(JSON.stringify(s), before);
+  }
+});
+
+test('S5-S3, SPN-4: over 1500 ticks three hives that hunters cannot get out of fill to the cap and never pass it', () => {
+  needSpawn();
+  const rows = [];
+  for (let y = 0; y < 7; y++) rows.push(y === 0 || y === 6 ? '#'.repeat(22) : '#..#' + '.'.repeat(17) + '#');
+  const s = build(rows, 1, 3, 4);
+  s.hives.push(mk(8, 2, 10), mk(14, 4, 40), mk(18, 2, 90));
+  let peak = 0;
+  for (let t = 0; t < 1500; t++) {
+    api.step(s, {});
+    assert.ok(s.hunters.length <= R.hunterCap, 'tick ' + t);
+    peak = Math.max(peak, s.hunters.length);
+  }
+  assert.equal(peak, R.hunterCap);
+  assert.equal(s.contacts, 0);
+});
+
+test('SPN-2, SPN-3, S5-S1: in a default game placed hives make their first hunters within one interval', () => {
+  needSpawn();
+  const s = api.newGame(5);
+  assert.equal(api.placeHives(s, R.hiveCount), 3);
+  const firsts = s.hives.map((h) => h.wait + 1);
+  const first = Math.min(...firsts);
+  for (let t = 0; t < first - 1; t++) api.step(s, {});
+  assert.equal(s.hunters.length, 0, 'nothing before the first hive is due');
+  api.step(s, {});
+  assert.equal(s.hunters.length, 1, 'the due hive makes one hunter on step wait + 1');
+  const h = s.hunters[0];
+  const owner = s.hives.find((v) => Math.max(Math.abs(v.x - h.x), Math.abs(v.y - h.y)) === 1);
+  assert.ok(owner !== undefined, 'next to a hive');
+});
