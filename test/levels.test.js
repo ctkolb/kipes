@@ -149,3 +149,273 @@ test('S6-DF7, LVL-3: placeHives starts the spawn timer from the level number', (
   for (const w of waits[7]) assert.ok(w >= 59 && w <= 119, 'level 7 wait ' + w);
   assert.ok(Math.max.apply(null, waits[7]) < Math.max.apply(null, waits[1]));
 });
+
+// ---- level completion and the next-level transition (S6-LV1..LV9) ----
+
+const hive = (x, y, hp) => ({ x: x, y: y, hp: hp, wait: 50 });
+const shot = (x, y, facing) => ({ x: x, y: y, facing: facing });
+
+function needNext() {
+  assert.equal(typeof api.nextLevel, 'function', 'nextLevel must be exported by src/game.js');
+  assert.equal(typeof api.beginLevel, 'function', 'beginLevel must be exported by src/game.js');
+}
+
+// A real game in the 'clear' state, with sentinel carry-over values.
+function cleared(seed, number) {
+  const s = api.newGame(seed);
+  s.level.number = number === undefined ? 1 : number;
+  s.status = 'clear';
+  s.score = 777;
+  s.lives = 2;
+  s.contacts = 5;
+  s.tick = 123;
+  s.hunters.push({ x: 2, y: 2 }, { x: 9, y: 3 });
+  s.shots.push(shot(4, 4, 2));
+  s.player.facing = 6;
+  s.player.moveWait = 3;
+  return s;
+}
+
+const json = (s) => JSON.stringify(s);
+const copy = (s) => JSON.parse(JSON.stringify(s));
+
+test('S6-LV1, LVL-2: destroying the last hive sets status clear in that same tick', () => {
+  const s = build(room(9, 3), 1, 1);
+  s.hives.push(hive(4, 1, 1));
+  s.shots.push(shot(3, 1, 2));
+  api.step(s, {});
+  assert.deepEqual(s.hives, []);
+  assert.equal(s.status, 'clear');
+  assert.equal(s.tick, 1);
+  assert.equal(s.score, R.scoreHive);
+});
+
+test('S6-LV1: a hive left standing, or a hive only damaged, does not clear the level', () => {
+  const a = build(room(9, 3), 1, 1);
+  a.hives.push(hive(4, 1, 1), hive(7, 1, 3));
+  a.shots.push(shot(3, 1, 2));
+  api.step(a, {});
+  assert.equal(a.hives.length, 1);
+  assert.equal(a.status, 'play');
+  const b = build(room(9, 3), 1, 1);
+  b.hives.push(hive(4, 1, 3));
+  b.shots.push(shot(3, 1, 2));
+  api.step(b, {});
+  assert.equal(b.hives[0].hp, 2);
+  assert.equal(b.status, 'play');
+});
+
+test('S6-LV1: the clear is edge-triggered: the tick the second of two hives goes, and not before', () => {
+  const s = build(room(12, 3), 1, 1);
+  s.hives.push(hive(4, 1, 1), hive(9, 1, 1));
+  s.shots.push(shot(3, 1, 2));
+  api.step(s, {});
+  assert.equal(s.status, 'play');
+  s.shots.push(shot(8, 1, 2));
+  api.step(s, {});
+  assert.equal(s.status, 'clear');
+  assert.equal(s.score, 2 * R.scoreHive);
+});
+
+test('S6-LV1: two hives destroyed in one tick clear the level once', () => {
+  const s = build(room(9, 5), 1, 2);
+  s.hives.push(hive(4, 1, 1), hive(4, 3, 1));
+  s.shots.push(shot(3, 1, 2), shot(3, 3, 2));
+  api.step(s, {});
+  assert.equal(s.status, 'clear');
+  assert.equal(s.score, 2 * R.scoreHive);
+});
+
+test('S6-LV1: a state that never destroyed a hive does not clear, however long it runs with no hive', () => {
+  const s = build(room(9, 3), 1, 1);
+  for (let t = 0; t < 300; t++) api.step(s, { fire: t % 3 === 0 });
+  assert.deepEqual(s.hives, []);
+  assert.equal(s.status, 'play');
+  const g = api.newGame(5);
+  for (let t = 0; t < 300; t++) api.step(g, {});
+  assert.equal(g.status, 'play');
+});
+
+test('S6-LV1: a clear state keeps simulating and stays clear', () => {
+  const s = build(room(12, 3), 1, 1);
+  s.hives.push(hive(4, 1, 1));
+  s.hunters.push({ x: 10, y: 1 });
+  s.shots.push(shot(3, 1, 2));
+  api.step(s, {});
+  assert.equal(s.status, 'clear');
+  for (let t = 0; t < 100; t++) api.step(s, {});
+  assert.equal(s.status, 'clear');
+  assert.equal(s.contacts, 1, 'the world kept running: the hunter reached the player');
+  assert.equal(s.tick, 101);
+});
+
+test('S6-LV2, LVL-2, LIV-4: the last hive and the last life in one tick is game over; the hive points stay', () => {
+  const s = build(room(9, 3), 1, 1);
+  s.lives = 1;
+  s.hives.push(hive(6, 1, 1));
+  s.hunters.push({ x: 2, y: 1 });
+  s.shots.push(shot(5, 1, 2));
+  api.step(s, { dx: 1, dy: 0 });
+  assert.equal(s.contacts, 1);
+  assert.equal(s.lives, 0);
+  assert.deepEqual(s.hives, []);
+  assert.equal(s.status, 'over');
+  assert.equal(s.score, R.scoreHive);
+});
+
+test('S6-LV2: the last hive with a life to spare clears and the player is respawned', () => {
+  const s = build(room(9, 3), 1, 1);
+  s.lives = 2;
+  s.hives.push(hive(6, 1, 1));
+  s.hunters.push({ x: 2, y: 1 });
+  s.shots.push(shot(5, 1, 2));
+  api.step(s, { dx: 1, dy: 0 });
+  assert.equal(s.lives, 1);
+  assert.equal(s.status, 'clear');
+});
+
+test('S6-LV3, ASM-1: nextLevel refuses a game that is not clear and leaves it byte-identical', () => {
+  needNext();
+  for (const status of ['play', 'over']) {
+    const s = api.newGame(3);
+    s.status = status;
+    const before = json(s);
+    assert.throws(() => api.nextLevel(s), RangeError, status);
+    assert.equal(json(s), before, status);
+  }
+  const t = api.newGame(3);
+  t.status = 'bogus';
+  assert.throws(() => api.nextLevel(t), RangeError);
+});
+
+test('S6-LV4, LVL-1, LVL-4: nextLevel starts the next level and carries score, lives, contacts, tick and seed over', () => {
+  needNext();
+  const s = cleared(11);
+  const seed = s.seed;
+  const oldRows = s.level.rows.join('\n');
+  api.nextLevel(s);
+  assert.equal(s.level.number, 2);
+  assert.notEqual(s.level.rows.join('\n'), oldRows, 'a new maze');
+  assert.equal(s.status, 'play');
+  assert.deepEqual(s.player, { x: s.level.start.x, y: s.level.start.y, facing: R.initialFacing, moveWait: 0 });
+  assert.deepEqual(s.shots, []);
+  assert.deepEqual(s.hunters, []);
+  assert.equal(s.hives.length, api.difficulty(2).hiveCount);
+  assert.equal(s.score, 777);
+  assert.equal(s.lives, 2, 'no life refill');
+  assert.equal(s.contacts, 5);
+  assert.equal(s.tick, 123);
+  assert.equal(s.seed, seed);
+  assert.ok(api.isFree(s.level, s.level.start.x, s.level.start.y));
+});
+
+test('S6-LV4: carry-over holds over several transitions, through levels 6 to 7 and 7 to 8', () => {
+  needNext();
+  const s = cleared(21, 5);
+  for (let n = 6; n <= 9; n++) {
+    api.nextLevel(s);
+    assert.equal(s.level.number, n);
+    assert.equal(s.hives.length, api.difficulty(n).hiveCount, 'level ' + n);
+    assert.equal(s.score, 777);
+    assert.equal(s.lives, 2);
+    assert.equal(s.contacts, 5);
+    assert.equal(s.tick, 123);
+    for (const h of s.hives) {
+      assert.equal(h.hp, R.hiveHits);
+      const lo = api.difficulty(n).spawnEvery - 1;
+      assert.ok(h.wait >= lo && h.wait <= lo + R.spawnJitter, 'timer ' + h.wait + ' at level ' + n);
+      assert.ok(api.isFree(s.level, h.x, h.y));
+    }
+    s.status = 'clear';
+    s.hunters.push({ x: 3, y: 3 });
+    s.shots.push(shot(1, 1, 2));
+  }
+});
+
+test('S6-LV5, ASM-2: the RNG continues: nextLevel equals generateLevel and placeHives on a copy of the running RNG', () => {
+  needNext();
+  for (const seed of [1, 2, 3, 99]) {
+    const s = cleared(seed);
+    const c = copy(s);
+    api.nextLevel(s);
+    const level = api.generateLevel(c.rng, c.level.number + 1);
+    const t = copy(c);
+    t.level = level;
+    t.hives = [];
+    t.hunters = [];
+    t.shots = [];
+    t.player = { x: level.start.x, y: level.start.y, facing: R.initialFacing, moveWait: 0 };
+    api.placeHives(t, api.difficulty(level.number).hiveCount);
+    assert.deepEqual(s.level, level, 'seed ' + seed);
+    assert.deepEqual(s.hives, t.hives, 'seed ' + seed);
+    assert.deepEqual(s.rng, t.rng, 'seed ' + seed);
+  }
+});
+
+test('S6-LV5, ASM-2, DoD 5: two copies of a clear state agree after nextLevel and 200 ticks', () => {
+  needNext();
+  const a = cleared(8);
+  const b = copy(a);
+  api.nextLevel(a);
+  api.nextLevel(b);
+  for (let t = 0; t < 200; t++) {
+    const input = { dx: (t % 7) - 3 > 0 ? 1 : -1, dy: t % 5 === 0 ? 1 : 0, fire: t % 4 === 0 };
+    api.step(a, input);
+    api.step(b, input);
+  }
+  assert.equal(json(a), json(b));
+});
+
+test('S6-LV6, ASM-1, ARC-4: the state is plain data at the start, when clear, after nextLevel and at game over', () => {
+  needNext();
+  const states = [api.newGame(4), cleared(4)];
+  const n = cleared(4);
+  api.nextLevel(n);
+  states.push(n);
+  const o = api.newGame(4);
+  o.status = 'over';
+  states.push(o);
+  for (const s of states) assert.deepEqual(JSON.parse(json(s)), s);
+});
+
+test('S6-LV7, SPN-1, LVL-1: nextLevel places the requested hives for seeds 1 to 40 and levels 1 to 10', () => {
+  needNext();
+  for (let seed = 1; seed <= 40; seed++) {
+    for (let number = 1; number <= 10; number++) {
+      const s = cleared(seed, number);
+      api.nextLevel(s);
+      assert.equal(s.level.number, number + 1);
+      assert.equal(s.hives.length, api.difficulty(number + 1).hiveCount, 'seed ' + seed + ' level ' + (number + 1));
+      assert.equal(s.status, 'play');
+    }
+  }
+});
+
+test('S6-LV8, LVL-1: beginLevel places difficulty(level).hiveCount hives on a fresh level and leaves the status alone', () => {
+  needNext();
+  for (const number of [1, 3, 7]) {
+    const s = api.newGame(6);
+    s.level.number = number;
+    const n = api.beginLevel(s);
+    assert.equal(s.hives.length, api.difficulty(number).hiveCount);
+    assert.equal(n, s.hives.length, 'returns the number placed');
+    assert.equal(s.status, 'play');
+  }
+});
+
+test('S6-LV8: a level with no room for any hive starts clear, so the flow cannot stall', () => {
+  needNext();
+  const s = build(room(5, 3), 1, 1);
+  api.beginLevel(s);
+  assert.deepEqual(s.hives, []);
+  assert.equal(s.status, 'clear');
+});
+
+test('S6-LV9, D-7: newGame still places no hives and level 1 keeps the D-7 values', () => {
+  for (const seed of [1, 2, 3]) {
+    const s = api.newGame(seed);
+    assert.deepEqual(s.hives, []);
+    assert.equal(s.level.number, 1);
+    assert.deepEqual(api.difficulty(s.level.number), { hiveCount: R.hiveCount, spawnEvery: R.spawnEvery, hunterCap: R.hunterCap, hunterMoveEvery: R.hunterMoveEvery });
+  }
+});
