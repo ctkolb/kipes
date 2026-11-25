@@ -540,6 +540,14 @@
 
   // -- shots --
 
+  // Index of the entry of `list` standing on (x, y), or -1.
+  function indexAt(list, x, y) {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].x === x && list[i].y === y) return i;
+    }
+    return -1;
+  }
+
   // The shot a fire would make: it starts on the cell next to the player in
   // the facing direction, or null when that cell cannot be entered (a wall,
   // the border or a cut corner).
@@ -569,27 +577,86 @@
     shots.length = kept;
   }
 
-  // Advances the shots by `cells` cells, one cell at a time. The shot `held`
-  // (a shot fired this tick) stays where it is. Does not tick.
+  // Resolves every shot that stands on a hunter or a hive. All hits in one
+  // call are simultaneous, so the order of the shots never matters: each such
+  // shot is spent; a hunter is destroyed once however many shots reach it; a
+  // hive loses one hit point per shot and goes when none is left. Returns how
+  // many hunters and hives were destroyed. Nothing else is stored.
+  function resolveShotHits(state) {
+    const shots = state.shots;
+    const dead = [];
+    for (let i = 0; i < state.hunters.length; i++) dead.push(false);
+    const damage = [];
+    for (let i = 0; i < state.hives.length; i++) damage.push(0);
+    let kept = 0;
+    for (let i = 0; i < shots.length; i++) {
+      const s = shots[i];
+      const h = indexAt(state.hunters, s.x, s.y);
+      if (h >= 0) {
+        dead[h] = true;
+        continue;
+      }
+      const v = indexAt(state.hives, s.x, s.y);
+      if (v >= 0) {
+        damage[v] += 1;
+        continue;
+      }
+      shots[kept] = s;
+      kept++;
+    }
+    shots.length = kept;
+    let hunters = 0;
+    kept = 0;
+    for (let i = 0; i < state.hunters.length; i++) {
+      if (dead[i]) {
+        hunters++;
+        continue;
+      }
+      state.hunters[kept] = state.hunters[i];
+      kept++;
+    }
+    state.hunters.length = kept;
+    let hives = 0;
+    kept = 0;
+    for (let i = 0; i < state.hives.length; i++) {
+      const hv = state.hives[i];
+      hv.hp -= damage[i];
+      if (hv.hp <= 0) {
+        hives++;
+        continue;
+      }
+      state.hives[kept] = hv;
+      kept++;
+    }
+    state.hives.length = kept;
+    return { hunters: hunters, hives: hives };
+  }
+
+  // Advances the shots by `cells` cells, one cell at a time, and resolves the
+  // hits after every cell, so a faster shot cannot skip over a target. The
+  // shot `held` (a shot fired this tick) stays where it is but is resolved
+  // with the rest. Does not tick.
   function advanceShots(state, cells, held) {
     if (typeof cells !== 'number' || !Number.isInteger(cells) || cells < 0) {
       throw new RangeError('cells must be an integer of at least 0');
     }
     for (let k = 0; k < cells; k++) {
       moveShots(state, held);
+      resolveShotHits(state);
     }
   }
 
   // Exactly one tick, in place. A bad input throws before anything changes.
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
-  // cell not enterable) does the same. Order: move, fire, shots move.
+  // cell not enterable) does the same. A hive is solid to the player, like a
+  // wall. Order: move, fire, shots move, hits resolve.
   function step(state, input) {
     const move = readInput(input);
     const p = state.player;
     if (p.moveWait > 0) {
       p.moveWait -= 1;
-    } else if ((move.dx !== 0 || move.dy !== 0) && canStep(state.level, p.x, p.y, move.dx, move.dy)) {
+    } else if ((move.dx !== 0 || move.dy !== 0) && canStep(state.level, p.x, p.y, move.dx, move.dy) && indexAt(state.hives, p.x + move.dx, p.y + move.dy) < 0) {
       p.x += move.dx;
       p.y += move.dy;
       p.facing = facingOf(move.dx, move.dy);
@@ -662,7 +729,7 @@
     RULES: RULES, DIRS: DIRS,
     createRng: createRng, rngNext: rngNext, rngInt: rngInt,
     generateLevel: generateLevel, isFree: isFree, canStep: canStep,
-    newGame: newGame, step: step, advanceShots: advanceShots,
+    newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
