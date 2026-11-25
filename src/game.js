@@ -1134,6 +1134,79 @@
 
   // END SIMULATION
 
+  // ---- INPUT -------------------------------------------------------------
+  // Pure key handling: events in, plain data out. No page access. Held keys
+  // are kept as a set and sampled once per tick (CTL-5); Enter is a press edge
+  // (CTL-6), so a held Enter cannot skip the game-over screen.
+
+  // Direction contributed by each mapped key (CTL-1, CTL-2). Space and Enter
+  // are mapped too but carry no direction.
+  const KEY_VECTORS = Object.freeze({
+    ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+    Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1],
+    q: [-1, -1], e: [1, -1], z: [-1, 1], c: [1, 1],
+  });
+
+  // The mapped name of a key event, or null for any key the game ignores.
+  function keyName(event) {
+    if (typeof event !== 'object' || event === null) return null;
+    const k = event.key;
+    if (typeof k !== 'string') return null;
+    if (k === ' ' || k === 'Spacebar') return 'Space';
+    if (k === 'Enter') return 'Enter';
+    if (Object.prototype.hasOwnProperty.call(KEY_VECTORS, k)) return k;
+    if (k.length === 1 && Object.prototype.hasOwnProperty.call(KEY_VECTORS, k.toLowerCase())) return k.toLowerCase();
+    return null;
+  }
+
+  // The keys held now and whether an Enter press is waiting to be sampled.
+  function createKeys() {
+    return { held: {}, edge: false };
+  }
+
+  // A key went down. Returns true when the key is one the game maps (the page
+  // should then stop its default action). A key with ctrl, meta or alt held is
+  // left to the browser. Enter makes an edge only when it was not already
+  // held, so auto-repeat adds none.
+  function pressKey(keys, event) {
+    const name = keyName(event);
+    if (name === null || event.ctrlKey === true || event.metaKey === true || event.altKey === true) return false;
+    if (name === 'Enter' && keys.held.Enter !== true) keys.edge = true;
+    keys.held[name] = true;
+    return true;
+  }
+
+  // A key went up. Returns true when the key is mapped.
+  function releaseKey(keys, event) {
+    const name = keyName(event);
+    if (name === null) return false;
+    delete keys.held[name];
+    return true;
+  }
+
+  // Forget every held key and any waiting Enter press (the window lost focus).
+  function releaseAll(keys) {
+    keys.held = {};
+    keys.edge = false;
+  }
+
+  // One tick's input in the flow's shape { enter, dx, dy, fire }. The held
+  // directions add up and each axis is clamped, so two arrows make a diagonal
+  // and opposite keys cancel. A waiting Enter press is reported once and cleared.
+  function sampleInput(keys) {
+    let dx = 0;
+    let dy = 0;
+    for (const name of Object.keys(KEY_VECTORS)) {
+      if (keys.held[name] === true) {
+        dx += KEY_VECTORS[name][0];
+        dy += KEY_VECTORS[name][1];
+      }
+    }
+    const enter = keys.edge;
+    keys.edge = false;
+    return { enter: enter, dx: Math.max(-1, Math.min(1, dx)), dy: Math.max(-1, Math.min(1, dy)), fire: keys.held.Space === true };
+  }
+
   // ---- BROWSER -----------------------------------------------------------
   // Everything that touches the page lives here and takes its environment as
   // an argument, so Node tests can drive it with plain objects.
@@ -1196,6 +1269,8 @@
     placeHives: placeHives, moveHunters: moveHunters, resolveContact: resolveContact,
     spawnHunters: spawnHunters, beginLevel: beginLevel, nextLevel: nextLevel,
     createFlow: createFlow, flowStep: flowStep,
+    keyName: keyName, createKeys: createKeys, pressKey: pressKey, releaseKey: releaseKey,
+    releaseAll: releaseAll, sampleInput: sampleInput,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
