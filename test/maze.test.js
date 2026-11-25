@@ -141,6 +141,20 @@ test('LVL-5: rooms exist, so every level holds a free 3x3 block', () => {
   }
 });
 
+test('LVL-5: the largest room size is generated too (a free 5x5 block appears in the 200-seed corpus)', () => {
+  need();
+  // Oracle: scan the returned rows for a free square of the largest odd room
+  // size the rules allow. It does not call or copy any generator code. A
+  // 3x3-only generator cannot form a 5x5 block in this corpus.
+  const max = api.RULES.mazeRoomMaxSize % 2 === 1 ? api.RULES.mazeRoomMaxSize : api.RULES.mazeRoomMaxSize - 1;
+  assert.ok(max > 3, 'the rules allow rooms larger than the smallest (max size ' + max + ')');
+  const withLargest = [];
+  for (let seed = 0; seed < 200; seed++) {
+    if (hasFreeSquare(make(seed).level, max)) withLargest.push(seed);
+  }
+  assert.ok(withLargest.length >= 1, 'no level in seeds 0 to 199 has a free ' + max + 'x' + max + ' block: the largest room size is never generated');
+});
+
 test('LVL-5: braiding removes dead ends (fewer than a plain maze has)', () => {
   need();
   let total = 0;
