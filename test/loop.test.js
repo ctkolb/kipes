@@ -119,6 +119,24 @@ test('S7-LP2: after a capped pause the fractional remainder of a tick is kept', 
   assert.equal(api.advanceLoop(loop, 1000 * 60 + 34, () => {}), 1);
 });
 
+test('S7-LP2: finite, strictly increasing timestamps near the float limit stay usable, capped, and keep the accumulator finite', () => {
+  need();
+  const times = [0, 1e307, 1e307 + 1e292, 1e307 + 2e292];
+  assert.ok(times.every(Number.isFinite), 'the inputs are finite');
+  assert.ok(times.every((t, i) => i === 0 || t > times[i - 1]), 'the inputs strictly increase');
+  const loop = api.createLoop();
+  let calls = 0;
+  const onTick = () => { calls++; };
+  assert.equal(api.advanceLoop(loop, times[0], onTick), 0, 'the first call only sets the baseline');
+  for (let i = 1; i < times.length; i++) {
+    const before = calls;
+    assert.equal(api.advanceLoop(loop, times[i], onTick), api.LOOP.maxCatchUp, 'sample ' + i + ' runs the cap');
+    assert.equal(calls - before, api.LOOP.maxCatchUp, 'sample ' + i + ' calls onTick the cap number of times');
+    assert.ok(Number.isFinite(loop.acc), 'the accumulator is finite after sample ' + i);
+    assert.ok(loop.acc >= 0 && loop.acc < 1000, 'the excess backlog is dropped after sample ' + i);
+  }
+});
+
 test('S7-LP1: bad arguments throw a RangeError and change nothing', () => {
   need();
   const loop = api.createLoop();

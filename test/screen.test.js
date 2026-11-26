@@ -292,6 +292,14 @@ test('S7-HUD1: player, hunter, hive and shot are drawn at their cells and look d
   assert.equal(kinds.floor.code, 0x20);
 });
 
+test('S7-HUD1: the shot cell uses a glyph with at least one nonzero bitmap row', () => {
+  needPlaying();
+  const s = scene();
+  const shot = at(game.playingScreen(s), s.shots[0].x, s.shots[0].y);
+  assert.equal(game.hasGlyph(shot.code), true, 'the shot is drawable');
+  assert.ok(game.GLYPHS[shot.code].some((row) => row !== 0), 'the shot bitmap is not blank');
+});
+
 test('S7-HUD1: entities move on screen with the state; the player is drawn over a hunter on the same cell', () => {
   needPlaying();
   const s = scene();

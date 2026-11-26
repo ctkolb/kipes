@@ -518,6 +518,22 @@ test('S7-IN7: losing window focus releases every held key', () => {
   assert.equal(h.flow.game.shots.length, 0, 'no shot after blur');
 });
 
+test('S7-IN7: blur discards a pending Enter edge, so the title stays and the game does not start', () => {
+  needLive();
+  const f = liveWindow();
+  const h = game.boot(f.win, { seed: 1 });
+  f.frame(0);
+  f.down('Enter');
+  f.listeners.blur();
+  f.ticks(3);
+  assert.equal(h.flow.mode, 'title', 'the pending Enter was discarded');
+  assert.equal(h.flow.game, null, 'no game exists');
+  assert.equal(f.lastIsScreen(game.titleScreen()), true, 'the title stays visible');
+  f.down('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'playing', 'a fresh press after blur still starts the game');
+});
+
 test('S7-LP2, S7-INT1: a long stall runs at most the catch-up cap of ticks, never a burst', () => {
   needLive();
   const { f, h } = started();
