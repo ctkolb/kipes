@@ -235,7 +235,7 @@ OG-1 passed. Every rule above is marked `ACCEPT`; none is `CHANGE` or `REJECT`. 
 
 Added at stage S8 (2026-11-25, documentation only). It does not change any rule text, source tag or status above and reopens no owner decision. It records, for each of the 65 rules, whether the build at this point implements it and which tests exercise it. Nothing here claims how the game looks or feels in a browser beyond the owner observation described under DoD 7.
 
-**Results.** `IMPLEMENTED`: built as the rule says and tested. `READING`: built under a reading or owner value recorded in the notes above. `NOT ADOPTED`: accepted at OG-1 as a record of a recollection only; the project does something else by owner decision. `OWNER-OBSERVED`: Node cannot show it; see the note. `N/A`: no behavior to build or test.
+**Results.** `IMPLEMENTED`: built as the rule says and tested. `READING`: built under a reading or owner value recorded in the notes above. `NOT ADOPTED`: accepted at OG-1 as a record of a recollection only; the project does something else by owner decision. `OWNER-OBSERVED`: Node cannot show it, and the owner observation recorded in the DoD evidence section covers it; see the note. `PARTIAL`: part of the rule is built and tested; the note names the part that is supported by source inspection only, with no specific test. `NOT_CHECKED`: automated evidence exists as the Tests column and note say, but the outcome in a real browser was not observed or recorded. `N/A`: no behavior to build or test.
 
 **Tests.** Each entry is `file: id, id` and names tests in `test/<file>.test.js` by the ID or phrase at the start of the test title. Run `node --test` from the repository root. `node --test` passed 347 of 347 at the S8 start, commit 7a2376b.
 
@@ -250,7 +250,7 @@ Added at stage S8 (2026-11-25, documentation only). It does not change any rule 
 | CTL-5 | IMPLEMENTED | input: S7-IN3; shooting: S4-F1 | |
 | CTL-6 | READING | input: S7-IN4; flow: S6-FL2, S6-FL5; render: S7-INT1 | Enter on game over returns to the title and a second Enter starts a game (S6 notes, D-8); it does not restart in one press. |
 | CTL-7 | IMPLEMENTED | flow: S6-FL3, S6-FL9; input: S7-IN5; render: S7-IN5 | |
-| CTL-8 | OWNER-OBSERVED | input: S7-IN6; render: S7-IN6 | Tests show every mapped key is passed to `preventDefault`. That the window did not scroll in a real browser was not separately recorded: NOT_CHECKED. |
+| CTL-8 | NOT_CHECKED | input: S7-IN6; render: S7-IN6 | Automated tests with test doubles show every mapped key is handled and passed to `preventDefault`. That the window did not scroll in a real browser was not observed or recorded; the owner observation under DoD 7 does not mention scrolling. |
 | MOV-1 | IMPLEMENTED | movement: MOV-1 | |
 | MOV-2 | IMPLEMENTED | movement: MOV-2; collision: S4-C3 | |
 | MOV-3 | READING | movement: MOV-3 | Strict no-corner-cutting (D-5). |
@@ -273,7 +273,7 @@ Added at stage S8 (2026-11-25, documentation only). It does not change any rule 
 | PTH-2 | IMPLEMENTED | pathing: S5-M2, S5-M4 | Shortest path with a 10 percent random step (D-7). |
 | PTH-3 | IMPLEMENTED | pathing: S5-M3, S5-M5 | |
 | PTH-4 | READING | pathing: S5-M1; levels: S6-DF5 | One beat per 6 ticks, falling to 4 by level (D-7, D-8). |
-| PTH-5 | IMPLEMENTED | pathing: S5-M3, S5-M6 | No shared cells. No hunter fires: no such code exists; no test asserts its absence. |
+| PTH-5 | PARTIAL | pathing: S5-M3, S5-M6 | Tested: no shared cells (D-3, no sharing). Not tested: no hunter fires (D-3, no firing). That clause is supported by source inspection only: no hunter attack code exists, and no test asserts its absence. |
 | PTH-6 | N/A | | Second enemy type omitted, as recommended and accepted. |
 | COL-1 | IMPLEMENTED | collision: S4-H1 | |
 | COL-2 | IMPLEMENTED | collision: S4-H2 | |
