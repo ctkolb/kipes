@@ -1,6 +1,6 @@
 # Fidelity record (owner review OG-1 passed; see docs/decisions.md D-3)
 
-Purpose: list the keyboard controls, rules and game feel this project aims to reproduce from the 1982 DOS text-mode maze shooter, and the assumptions needed to test them. No game logic exists yet; none starts until the owner reviews this file (brief DoD 4, gate OG-1).
+Purpose: list the keyboard controls, rules and game feel this project aims to reproduce from the 1982 DOS text-mode maze shooter, and the assumptions needed to test them. Written before any game logic existed; none started until the owner reviewed this file (brief DoD 4, gate OG-1, passed: see D-3). The last section, "Closure reconciliation (S8)", maps every rule to the implementation and to the definition of done.
 
 ## How to read this file
 
@@ -136,7 +136,7 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 
 ## Numeric values
 
-Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`), plus the S4 shot values approved in decision D-6, the S5 hive and hunter values approved in decision D-7 and the S6 score, life and difficulty values approved in decision D-8. They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). Values for later stages stay `TBD` and are not in `RULES` yet (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
+Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`), plus the S4 shot values approved in decision D-6, the S5 hive and hunter values approved in decision D-7 and the S6 score, life and difficulty values approved in decision D-8. They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). The rule tables above keep the `TBD` text accepted at OG-1; every such value was set by decisions D-5 to D-8 and is listed here (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
 
 | Key | Value | Meaning | Rule | Tests |
 |---|---|---|---|---|
@@ -230,3 +230,93 @@ Each had a recommendation. All are now closed by D-3 (2026-11-24); the outcome f
 ## Review record
 
 OG-1 passed. Every rule above is marked `ACCEPT`; none is `CHANGE` or `REJECT`. OQ-1 to OQ-9 are closed as shown. The outcome is recorded in `docs/decisions.md`, entry D-3.
+
+## Closure reconciliation (S8)
+
+Added at stage S8 (2026-11-25, documentation only). It does not change any rule text, source tag or status above and reopens no owner decision. It records, for each of the 65 rules, whether the build at this point implements it and which tests exercise it. Nothing here claims how the game looks or feels in a browser beyond the owner observation described under DoD 7.
+
+**Results.** `IMPLEMENTED`: built as the rule says and tested. `READING`: built under a reading or owner value recorded in the notes above. `NOT ADOPTED`: accepted at OG-1 as a record of a recollection only; the project does something else by owner decision. `OWNER-OBSERVED`: Node cannot show it; see the note. `N/A`: no behavior to build or test.
+
+**Tests.** Each entry is `file: id, id` and names tests in `test/<file>.test.js` by the ID or phrase at the start of the test title. Run `node --test` from the repository root. `node --test` passed 347 of 347 at the S8 start, commit 7a2376b.
+
+### Rule reconciliation
+
+| ID | Result | Tests | Note |
+|---|---|---|---|
+| CTL-1 | READING | input: S7-IN1; movement: MOV-3 | Eight directions come from the CTL-2 keys; numeric-keypad digit keys are not mapped. |
+| CTL-2 | IMPLEMENTED | input: S7-IN1; render: S7-IN1 | |
+| CTL-3 | NOT ADOPTED | | Recollection record only (D-3). No separate fire-direction keys exist; CTL-4 governs. |
+| CTL-4 | IMPLEMENTED | input: S7-IN2; shooting: S4-F2; render: S7-IN2 | |
+| CTL-5 | IMPLEMENTED | input: S7-IN3; shooting: S4-F1 | |
+| CTL-6 | READING | input: S7-IN4; flow: S6-FL2, S6-FL5; render: S7-INT1 | Enter on game over returns to the title and a second Enter starts a game (S6 notes, D-8); it does not restart in one press. |
+| CTL-7 | IMPLEMENTED | flow: S6-FL3, S6-FL9; input: S7-IN5; render: S7-IN5 | |
+| CTL-8 | OWNER-OBSERVED | input: S7-IN6; render: S7-IN6 | Tests show every mapped key is passed to `preventDefault`. That the window did not scroll in a real browser was not separately recorded: NOT_CHECKED. |
+| MOV-1 | IMPLEMENTED | movement: MOV-1 | |
+| MOV-2 | IMPLEMENTED | movement: MOV-2; collision: S4-C3 | |
+| MOV-3 | READING | movement: MOV-3 | Strict no-corner-cutting (D-5). |
+| MOV-4 | READING | movement: MOV-4 | `playerMoveEvery` is 3 (D-5), not every tick. |
+| MOV-5 | IMPLEMENTED | movement: MOV-5 | |
+| SHT-1 | IMPLEMENTED | shooting: SHT-1 | |
+| SHT-2 | IMPLEMENTED | shooting: S4-F2, S4-F4 | |
+| SHT-3 | IMPLEMENTED | shooting: S4-T1 | |
+| SHT-4 | NOT ADOPTED | shooting: S4-T2 | Bouncing is not built (D-3, OQ-6). The test shows a shot never bounces. |
+| SHT-5 | IMPLEMENTED | shooting: S4-T2 | |
+| SHT-6 | READING | shooting: S4-F4, S4-C1 | Cap is 3 (D-6). |
+| SHT-7 | IMPLEMENTED | collision: S4-H1, S4-H2, S4-H4 | Shots pass over the player and hurt nothing. |
+| SHT-8 | READING | collision: S4-H2; hives: SHT-8 | A hive takes 3 hits (D-7). |
+| SPN-1 | READING | hives: S5-P2, S5-P7; levels: S6-LV7, S6-LV8 | Count per level from the difficulty table (D-7, D-8). |
+| SPN-2 | READING | hives: S5-S1, S5-S6 | 120 ticks plus 0 to 60 seeded jitter (D-7). |
+| SPN-3 | IMPLEMENTED | hives: S5-S2, S5-S4 | |
+| SPN-4 | READING | hives: S5-S3 | Cap 12, rising by level (D-7, D-8). |
+| SPN-5 | IMPLEMENTED | hives: S5-S5 | |
+| PTH-1 | IMPLEMENTED | pathing: S5-M2 | |
+| PTH-2 | IMPLEMENTED | pathing: S5-M2, S5-M4 | Shortest path with a 10 percent random step (D-7). |
+| PTH-3 | IMPLEMENTED | pathing: S5-M3, S5-M5 | |
+| PTH-4 | READING | pathing: S5-M1; levels: S6-DF5 | One beat per 6 ticks, falling to 4 by level (D-7, D-8). |
+| PTH-5 | IMPLEMENTED | pathing: S5-M3, S5-M6 | No shared cells. No hunter fires: no such code exists; no test asserts its absence. |
+| PTH-6 | N/A | | Second enemy type omitted, as recommended and accepted. |
+| COL-1 | IMPLEMENTED | collision: S4-H1 | |
+| COL-2 | IMPLEMENTED | collision: S4-H2 | |
+| COL-3 | IMPLEMENTED | collision: S5-C1, S5-C3; lives: S6-LF2 | |
+| COL-4 | IMPLEMENTED | collision: S4-C3, S5-C5 | |
+| COL-5 | READING | collision: S4-H3, S5-C4; hives: S5-S7 | The built order adds a second shot-hit pass after hunters move (S5 notes). |
+| COL-6 | IMPLEMENTED | collision: S4-C2; pathing: S5-M7 | |
+| SCR-1 | IMPLEMENTED | scoring: S6-SC1; screen: S7-HUD1 | |
+| SCR-2 | READING | scoring: S6-SC2 | 10 points (D-8). |
+| SCR-3 | READING | scoring: S6-SC3 | 100 points (D-8). |
+| SCR-4 | IMPLEMENTED | scoring: S6-SC4, S6-SC7 | |
+| SCR-5 | IMPLEMENTED | static: storage | The static scan finds no storage call in the script. |
+| LIV-1 | READING | lives: S6-LF1; screen: S7-HUD1 | 5 lives (D-8). |
+| LIV-2 | IMPLEMENTED | lives: S6-LF2, S6-LF3 | |
+| LIV-3 | IMPLEMENTED | lives: S6-LF4 | Radius 6 (D-8). |
+| LIV-4 | IMPLEMENTED | lives: S6-LF8, S6-LF10; flow: S6-GO1 | |
+| LIV-5 | IMPLEMENTED | lives: S6-LF3, S6-LF11 | |
+| LVL-1 | IMPLEMENTED | maze: LVL-1 | |
+| LVL-2 | IMPLEMENTED | levels: S6-LV1 | |
+| LVL-3 | READING | levels: S6-DF2, S6-DF3 | Parameters and caps in the Numeric values table (D-8). |
+| LVL-4 | IMPLEMENTED | levels: S6-LV4 | |
+| LVL-5 | IMPLEMENTED | maze: LVL-5, ASM-2; levels: S6-LV5 | |
+| LVL-6 | N/A | | Layouts come from this repository's own generator (LVL-5 tests). No test checks that nothing was copied. |
+| TIM-1 | IMPLEMENTED | arch: TIM-1 | 30 ticks per second (D-5). |
+| TIM-2 | N/A | | Historical statement; no behavior. |
+| TIM-3 | IMPLEMENTED | loop: S7-LP2; render: S7-LP2 | |
+| TIM-4 | OWNER-OBSERVED | shooting: TIM-4; pathing: S5-M1 | Tests pin the speed ratios (shots 3 times the player, hunters half). Feel is the owner's judgement: see DoD 3 and 7. |
+| TIM-5 | OWNER-OBSERVED | palette: palette is the 16 standard; render: no smoothing; static: no CSS effects | Tests show the grid, palette and rasterizer. How it looks is the owner's judgement: see DoD 2 and 7. |
+| TIM-6 | N/A | static: no network | No sound code exists. The static test covers media elements in the page only. |
+| ASM-1 | IMPLEMENTED | arch: ASM-1 | |
+| ASM-2 | IMPLEMENTED | rng: ASM-2; arch: ASM-2 | |
+| ASM-3 | IMPLEMENTED | arch: ASM-3 | |
+| ASM-4 | READING | maze: ASM-4; screen: S7-HUD1 | Playfield 79 by 23 under a HUD on row 0 (D-5, S7). |
+| ASM-5 | IMPLEMENTED | palette: every glyph; screen: S7-HUD1 | Only the glyph subset the game draws exists, embedded in `src/game.js` (D-4). |
+
+### Definition of done evidence
+
+| # | Statement | Status | Evidence | Remaining limit |
+|---|---|---|---|---|
+| 1 | `index.html` opened from disk starts the game with no server, build, network request or dependency. | MET by tests; OWNER-OBSERVED | `test/static.test.js`: one relative classic script, no network, dependency or media elements, runs as a classic script in a bare context, boots when the document is ready. Owner opened `index.html` from disk on 2026-11-25 and confirmed gameplay worked. | No screenshot. Browser name and version not recorded: NOT_CHECKED. Absence of network requests in a real browser was not inspected: NOT_CHECKED beyond the static scan. |
+| 2 | 80 by 25 text grid, CP437-style font, DOS 16 colors, no smoothing, CSS effects, sprites or images. | MET by tests; OWNER-OBSERVED | `test/palette.test.js` (palette, glyphs), `test/screen.test.js` (80 by 25 buffer, screens), `test/render.test.js` (pixel-exact rasterizer at integer scales, no smoothing), `test/static.test.js` (no CSS effects; `image-rendering: pixelated` for integer scaling, D-4). Owner saw the game and said it "seems great". | No screenshot. Closeness to the reference look is NOT_CHECKED: the reference was not consulted and its RECALLED rules are unverified. |
+| 3 | Maze level; shoot in the move direction; hives spawn hunters; all hives destroyed ends the level; next level harder; lives and score. | MET by tests; OWNER-OBSERVED | `test/maze.test.js`, `movement`, `shooting`, `hives`, `pathing`, `collision`, `scoring`, `lives`, `levels`, `flow`, `input`, `render` tests (see the table above). Owner play check on 2026-11-25. | The owner play check is a verbal confirmation: no session log. Difficulty feel and balance not measured. |
+| 4 | `docs/fidelity.md` lists controls, game feel, reference rules and assumptions; owner review before game logic. | MET | This file: 65 rules with source tags. OG-1 passed and recorded as D-3 (commit aae35da) before the first game-logic commit (S3, e9db6cf). `test/fidelity.test.js` checks the values table against code. | Source tags RECALLED (unverified) stay unverified. |
+| 5 | Logic separate from rendering and input, fixed tick, seeded RNG, headless in Node. | MET | `test/arch.test.js` (marked simulation section uses no browser, clock or random API; runs with `Math.random`, `Date`, `performance` poisoned; same seed and inputs give the same result; plain-data state), `test/rng.test.js`, `test/loop.test.js`. | None recorded. |
+| 6 | `node --test` passes and covers movement, shooting, hive spawning, hunter pathing, collision, scoring, lives, level progression. | MET | `node --test` from the repository root: 347 tests, 347 pass, 0 fail, at commit 7a2376b (builder run at S8 start; the orchestrator reruns after the S8 report). One test file per group: `movement`, `shooting`, `hives`, `pathing`, `collision`, `scoring`, `lives`, `levels`. | None recorded. |
+| 7 | Browser rendering shown working, with the method reported. | OWNER-OBSERVED | On 2026-11-25 the owner opened `index.html` directly from disk, confirmed gameplay worked and said the game "seems great". | No screenshot, browser, version or operating system recorded; no builder browser run at S8. No claim of visual correctness is made beyond this owner statement. Owner gate: supply a screenshot or accept the observation as is. |
