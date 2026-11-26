@@ -1278,7 +1278,15 @@
     const elapsed = now - loop.last;
     loop.last = now;
     if (elapsed <= 0) return 0;
-    loop.acc += elapsed * RULES.tickHz;
+    const total = loop.acc + elapsed * RULES.tickHz;
+    if (!Number.isFinite(total)) {
+      // The scaled gap overflowed: it is still a long pause, so run the cap
+      // and drop the whole backlog, keeping the accumulator finite.
+      loop.acc = 0;
+      for (let i = 0; i < LOOP.maxCatchUp; i++) onTick();
+      return LOOP.maxCatchUp;
+    }
+    loop.acc = total;
     let due = Math.floor(loop.acc / 1000);
     if (due > LOOP.maxCatchUp) {
       due = LOOP.maxCatchUp;
