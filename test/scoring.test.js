@@ -1,0 +1,238 @@
+'use strict';
+
+// S6 scoring: SCR-1..SCR-5 (S6-SC1..SC7). Points are awarded only inside step(),
+// once for each hunter or hive destroyed by a shot (D-8, D-6).
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const api = require('../src/game.js');
+
+function room(w, h) {
+  const rows = [];
+  for (let y = 0; y < h; y++) {
+    rows.push(y === 0 || y === h - 1 ? '#'.repeat(w) : '#' + '.'.repeat(w - 2) + '#');
+  }
+  return rows;
+}
+
+function build(rows, x, y) {
+  const state = api.newGame(1);
+  state.level = { number: 1, w: rows[0].length, h: rows.length, rows: rows.slice(), start: { x: x, y: y } };
+  state.player.x = x;
+  state.player.y = y;
+  state.player.facing = 2;
+  state.player.moveWait = 0;
+  return state;
+}
+
+const hunter = (x, y) => ({ x: x, y: y });
+const hive = (x, y, hp) => ({ x: x, y: y, hp: hp });
+const shot = (x, y, facing) => ({ x: x, y: y, facing: facing });
+
+// First seed whose first n wander rolls are all 10 or more, so hunters chase.
+function quietSeed(n) {
+  for (let seed = 0; seed < 100000; seed++) {
+    const r = api.createRng(seed);
+    let ok = true;
+    for (let i = 0; i < n; i++) if (api.rngInt(r, 100) < 10) ok = false;
+    if (ok) return seed;
+  }
+  throw new Error('no quiet seed');
+}
+
+test('S6-SC1, SCR-1, LIV-1: a new game has score 0, startLives lives and status play', () => {
+  assert.equal(api.RULES.scoreHunter, 10);
+  assert.equal(api.RULES.scoreHive, 100);
+  for (const seed of [0, 1, 4294967295]) {
+    const s = api.newGame(seed);
+    assert.equal(s.score, 0, 'seed ' + seed);
+    assert.equal(s.lives, api.RULES.startLives);
+    assert.equal(s.status, 'play');
+  }
+});
+
+test('S6-SC2, SCR-2: a shot that destroys a hunter awards scoreHunter once', () => {
+  const s = build(room(9, 3), 1, 1);
+  s.hunters.push(hunter(4, 1));
+  const seen = [];
+  api.step(s, { fire: true });
+  seen.push(s.score);
+  api.step(s, {});
+  seen.push(s.score);
+  api.step(s, {});
+  seen.push(s.score);
+  assert.deepEqual(seen, [0, 0, 10]);
+  assert.deepEqual(s.hunters, []);
+  assert.equal(s.lives, api.RULES.startLives, 'a shot-killed hunter costs no life');
+  assert.equal(s.contacts, 0);
+  for (let t = 0; t < 20; t++) api.step(s, {});
+  assert.equal(s.score, 10, 'no further award');
+});
+
+test('S6-SC2: boundaries: kill on tick 1, kill in the firing tick, hunter beside a wall', () => {
+  const a = build(room(9, 3), 1, 1);
+  a.hunters.push(hunter(3, 1));
+  api.step(a, { fire: true });
+  assert.equal(a.score, 0);
+  api.step(a, {});
+  assert.equal(a.score, 10);
+  const b = build(room(9, 3), 1, 1);
+  b.hunters.push(hunter(2, 1));
+  api.step(b, { fire: true });
+  assert.equal(b.score, 10, 'a hunter on the start cell is hit in the firing tick');
+  const c = build(room(9, 3), 5, 1);
+  c.hunters.push(hunter(7, 1));
+  api.step(c, { fire: true });
+  api.step(c, {});
+  assert.equal(c.score, 10);
+});
+
+test('S6-SC2: two shots entering one hunter in the same sub-step award once', () => {
+  const s = build(room(9, 3), 1, 1);
+  s.hunters.push(hunter(4, 1));
+  s.shots.push(shot(3, 1, 2), shot(3, 1, 2));
+  api.step(s, {});
+  assert.deepEqual(s.hunters, []);
+  assert.equal(s.score, 10);
+});
+
+test('S6-SC3, SCR-3: a hive hit but not destroyed scores nothing; the destroying shot awards scoreHive', () => {
+  const s = build(room(9, 3), 1, 1);
+  s.hives.push(hive(4, 1, 3));
+  s.shots.push(shot(3, 1, 2));
+  api.step(s, {});
+  assert.equal(s.hives[0].hp, 2);
+  assert.equal(s.score, 0);
+  s.shots.push(shot(3, 1, 2));
+  api.step(s, {});
+  assert.equal(s.hives[0].hp, 1);
+  assert.equal(s.score, 0);
+  s.shots.push(shot(3, 1, 2));
+  api.step(s, {});
+  assert.deepEqual(s.hives, []);
+  assert.equal(s.score, 100);
+});
+
+test('S6-SC3: several shots on a hive with fewer hit points award once', () => {
+  for (const [hp, shots] of [[1, 2], [2, 2], [1, 3]]) {
+    const s = build(room(9, 3), 1, 1);
+    s.hives.push(hive(4, 1, hp));
+    for (let i = 0; i < shots; i++) s.shots.push(shot(3, 1, 2));
+    api.step(s, {});
+    assert.deepEqual(s.hives, [], 'hp ' + hp + ' shots ' + shots);
+    assert.equal(s.score, 100, 'hp ' + hp + ' shots ' + shots);
+  }
+});
+
+test('S6-SC4, SCR-4: wall hits, misses, refused fire, moves, spawns and contact award nothing', () => {
+  const wall = build(room(9, 3), 1, 1);
+  wall.shots.push(shot(7, 1, 2));
+  api.step(wall, {});
+  assert.deepEqual(wall.shots, []);
+  assert.equal(wall.score, 0, 'wall hit');
+
+  const miss = build(room(9, 4), 1, 1);
+  miss.hunters.push(hunter(5, 2));
+  miss.shots.push(shot(3, 1, 2));
+  for (let t = 0; t < 3; t++) api.step(miss, {});
+  assert.equal(miss.score, 0, 'miss');
+
+  const capped = build(room(15, 3), 1, 1);
+  capped.shots.push(shot(5, 1, 2), shot(6, 1, 2), shot(7, 1, 2));
+  api.step(capped, { fire: true });
+  assert.equal(capped.shots.length, 3);
+  assert.equal(capped.score, 0, 'refused fire');
+
+  const walk = build(room(15, 3), 1, 1);
+  for (let t = 0; t < 20; t++) api.step(walk, { dx: 1, dy: 0 });
+  assert.equal(walk.score, 0, 'movement');
+
+  const spawn = build(room(9, 3), 1, 1);
+  spawn.hives.push({ x: 6, y: 1, hp: 3, wait: 0 });
+  api.step(spawn, {});
+  assert.equal(spawn.hunters.length, 1);
+  assert.equal(spawn.score, 0, 'spawn');
+
+  const touch = build(room(5, 3), 1, 1);
+  touch.rng = api.createRng(quietSeed(1));
+  touch.hunters.push(hunter(2, 1));
+  touch.tick = 5;
+  api.step(touch, {});
+  assert.equal(touch.contacts, 1);
+  assert.equal(touch.score, 0, 'contact');
+});
+
+test('S6-SC5, SCR-2, SCR-3: kills add up inside one tick', () => {
+  const one = build(room(9, 5), 1, 1);
+  one.hunters.push(hunter(4, 1));
+  one.hives.push(hive(4, 2, 1));
+  one.shots.push(shot(3, 1, 2), shot(3, 2, 2));
+  api.step(one, {});
+  assert.equal(one.score, 110);
+
+  const two = build(room(9, 5), 1, 1);
+  two.hives.push(hive(4, 2, 1), hive(4, 3, 1));
+  two.shots.push(shot(3, 2, 2), shot(3, 3, 2));
+  api.step(two, {});
+  assert.equal(two.score, 200);
+
+  const three = build(room(9, 5), 1, 1);
+  three.hunters.push(hunter(4, 1));
+  three.hives.push(hive(4, 2, 1), hive(4, 3, 1));
+  three.shots.push(shot(3, 1, 2), shot(3, 2, 2), shot(3, 3, 2));
+  api.step(three, {});
+  assert.equal(three.score, 210);
+});
+
+test('S6-SC5: a kill in each of the two hit resolutions of one tick scores both', () => {
+  const s = build(room(11, 3), 1, 1);
+  s.rng = api.createRng(quietSeed(1));
+  s.tick = 5;
+  s.hunters.push(hunter(4, 1), hunter(9, 1));
+  s.shots.push(shot(3, 1, 2), shot(7, 1, 2));
+  api.step(s, {});
+  assert.deepEqual(s.hunters, [], 'both hunters are gone');
+  assert.equal(s.contacts, 0);
+  assert.equal(s.score, 20);
+});
+
+test('S6-SC5: a hunter that steps onto a shot on a beat tick scores once', () => {
+  const s = build(room(9, 3), 1, 1);
+  s.rng = api.createRng(quietSeed(1));
+  s.tick = 5;
+  s.hunters.push(hunter(7, 1));
+  s.shots.push(shot(5, 1, 2));
+  api.step(s, {});
+  assert.deepEqual(s.hunters, []);
+  assert.equal(s.score, 10);
+});
+
+test('S6-SC6, SCR-4: resolveShotHits and advanceShots never change the score; advanceShots returns the totals', () => {
+  const s = build(room(9, 4), 1, 1);
+  s.hunters.push(hunter(4, 1));
+  s.hives.push(hive(5, 2, 1));
+  s.shots.push(shot(2, 1, 2), shot(4, 2, 2));
+  const out = api.advanceShots(s, 2, null);
+  assert.deepEqual(out, { hunters: 1, hives: 1 });
+  assert.equal(s.score, 0);
+  assert.deepEqual(api.advanceShots(s, 0, null), { hunters: 0, hives: 0 });
+  s.hunters.push(hunter(6, 1));
+  s.shots.push(shot(6, 1, 2));
+  assert.deepEqual(api.resolveShotHits(s), { hunters: 1, hives: 0 });
+  assert.equal(s.score, 0);
+});
+
+test('S6-SC7, SCR-4: over many seeded games the score is a non-negative multiple of 10 that never falls', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = api.newGame(seed);
+    api.placeHives(s, 3);
+    const pick = api.createRng(seed + 100);
+    let last = 0;
+    for (let t = 0; t < 1500; t++) {
+      api.step(s, { dx: api.rngInt(pick, 3) - 1, dy: api.rngInt(pick, 3) - 1, fire: api.rngInt(pick, 2) === 0 });
+      assert.ok(Number.isInteger(s.score) && s.score >= last && s.score % 10 === 0, 'seed ' + seed + ' tick ' + t);
+      last = s.score;
+    }
+  }
+});
