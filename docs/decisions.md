@@ -102,7 +102,13 @@ Skill levels (each a shift of the values above): EASY has 2 more lives, hives wi
 
 **Not checked.** No person has heard the sounds: the builder verified the sound code with a stand-in audio context only. Balance and feel on each difficulty are unmeasured. See `docs/fidelity.md`, section "v0.2.0 reconciliation", for what was and was not observed.
 
+## D-10 — 2026-11-28 — v0.2.0 owner playtest statement and release
+
+Asked how to finish the v0.2.0 release, and told that the builder's records showed nobody had played the build or heard its sounds, the owner answered: "I played it, release". v0.2.0 is released on that statement.
+
+**What the statement does not say.** It names no difficulty level, does not say whether the sound was heard, and does not say whether the page was opened from disk or in which browser. Those points stay as `docs/fidelity.md` records them. The statement approves no D-9 value one by one, and the rules marked OPEN in `docs/fidelity.md` stay OPEN.
+
 ## Pending
 
 - None for OG-1; see D-3.
-- v0.2.0 (D-9): owner review of the rules marked OPEN in `docs/fidelity.md`, a playtest of the three difficulty levels, and a listen to the sound effects.
+- v0.2.0 (D-9): owner review of the rules marked OPEN in `docs/fidelity.md`. The owner has played v0.2.0 (D-10); whether that covered all three difficulty levels and the sound effects is not recorded.

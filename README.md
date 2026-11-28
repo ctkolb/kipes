@@ -2,7 +2,7 @@
 
 A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
 
-Version 0.2.0. The rules new in this version, and the numbers behind them, are a first pass that the owner has not yet played or reviewed: see `docs/decisions.md`, entry D-9.
+Version 0.2.0. The owner played this version before its release (`docs/decisions.md`, entry D-10). The rules new in this version, and the numbers behind them, are a first set that the owner has not reviewed one by one: see entry D-9.
 
 ## Play
 

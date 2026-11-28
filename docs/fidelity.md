@@ -391,6 +391,8 @@ Added on 2026-11-27 with version 0.2.0. It uses the result words of the S8 secti
 
 **Test run.** `node --test` from the repository root: 474 tests, 474 pass, 0 fail (builder run, 2026-11-27, Node 26, on the tree committed as `cf6f754` on branch `feat/v0.2.0`; run again on that commit on 2026-11-28 with the same result). Of the 347 tests of v0.1.0, the ones that asserted a replaced rule or value were rewritten for the new rule; five new test files (`menus`, `moods`, `sound`, `store`, `view`) cover the new features.
 
+**Owner statement (D-10), 2026-11-28.** After this record was written the owner stated that they had played v0.2.0, and asked for the release. The statement names no difficulty level, sound or way of opening the page, so the rows below stand as the builder recorded them on 2026-11-27: where a row says that no person played the build or that the owner has not seen it, read it as true on that date.
+
 ### v0.2.0 rules
 
 | ID | Result | Tests | Note |
