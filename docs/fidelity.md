@@ -389,7 +389,7 @@ Added at stage S8 (2026-11-25, documentation only). It describes version 0.1.0 a
 
 Added on 2026-11-27 with version 0.2.0. It uses the result words of the S8 section. Each entry in the Tests column is `file: phrase` and names tests in `test/<file>.test.js` whose titles contain the phrase.
 
-**Test run.** `node --test` from the repository root: 474 tests, 474 pass, 0 fail (builder run, 2026-11-27, Node 26, uncommitted working tree on branch `feat/v0.2.0`). Of the 347 tests of v0.1.0, the ones that asserted a replaced rule or value were rewritten for the new rule; five new test files (`menus`, `moods`, `sound`, `store`, `view`) cover the new features.
+**Test run.** `node --test` from the repository root: 474 tests, 474 pass, 0 fail (builder run, 2026-11-27, Node 26, on the tree committed as `cf6f754` on branch `feat/v0.2.0`; run again on that commit on 2026-11-28 with the same result). Of the 347 tests of v0.1.0, the ones that asserted a replaced rule or value were rewritten for the new rule; five new test files (`menus`, `moods`, `sound`, `store`, `view`) cover the new features.
 
 ### v0.2.0 rules
 
