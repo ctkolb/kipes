@@ -1,6 +1,8 @@
 # Fidelity record (owner review OG-1 passed; see docs/decisions.md D-3)
 
-Purpose: list the keyboard controls, rules and game feel this project aims to reproduce from the 1982 DOS text-mode maze shooter, and the assumptions needed to test them. Written before any game logic existed; none started until the owner reviewed this file (brief DoD 4, gate OG-1, passed: see D-3). The last section, "Closure reconciliation (S8)", maps every rule to the implementation and to the definition of done.
+Purpose: list the keyboard controls, rules and game feel this project aims to reproduce from the 1982 DOS text-mode maze shooter, and the assumptions needed to test them. Written before any game logic existed; none started until the owner reviewed this file (brief DoD 4, gate OG-1, passed: see D-3). The section "Closure reconciliation (S8)" maps every rule to the v0.1.0 implementation and to the definition of done.
+
+Version 0.2.0 (decision D-9, 2026-11-27) adds a pause, sound, difficulty levels, a leaderboard, a scrolling maze of rooms, faces and a font size setting at the owner's request. Rules that D-9 replaces keep their accepted text and carry an annotation; the new rules are in "v0.2.0 rules (D-9)", and "v0.2.0 reconciliation" at the end says what was built, tested and observed.
 
 ## How to read this file
 
@@ -23,8 +25,8 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 | CTL-3 | The reference fired with separate fire-direction keys, not with the movement keys. | RECALLED (unverified) | ACCEPT | input |
 | CTL-4 | This project follows brief DoD 3 instead: one fire key (`Space`) fires in the player's facing direction, where facing = the last movement direction. See OQ-2. | ASSUMED | ACCEPT | shooting |
 | CTL-5 | A key is "held" while down; input is sampled once per tick, not per OS key-repeat event. | ASSUMED | ACCEPT | input |
-| CTL-6 | `Enter` starts a game from the title screen and restarts from the game-over screen. | ASSUMED | ACCEPT | flow |
-| CTL-7 | No pause key and no escape-to-title key in scope unless the owner adds them. See OQ-5. | ASSUMED | ACCEPT | flow |
+| CTL-6 | `Enter` starts a game from the title screen and restarts from the game-over screen. Annotation (D-9): on the title `Enter` acts on the highlighted menu row, and START GAME is the first row; on game over it returns to the title as before. | ASSUMED | ACCEPT | flow |
+| CTL-7 | No pause key and no escape-to-title key in scope unless the owner adds them. See OQ-5. Annotation (D-9): replaced from v0.2.0. The owner asked for a pause; see PAU-1 and PAU-2. | ASSUMED | ACCEPT | flow |
 | CTL-8 | The page prevents arrow keys and `Space` from scrolling the browser window while playing. | ASSUMED | ACCEPT | owner playtest |
 
 ## Movement
@@ -35,7 +37,7 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 | MOV-2 | Walls block movement. A blocked move changes nothing (position, facing, score). | ASSUMED | ACCEPT | movement |
 | MOV-3 | Diagonal moves are allowed (8-way). A diagonal step is blocked if the destination cell is a wall; whether it may cut a corner between two walls is open (recommend: not allowed). | ASSUMED | ACCEPT | movement |
 | MOV-4 | The player moves at most once per tick. Movement rate relative to tick rate: `TBD` (recommend every tick for the player). | ASSUMED | ACCEPT | movement |
-| MOV-5 | The player cannot leave the 80x25 grid; the maze border is solid. | ASSUMED | ACCEPT | movement |
+| MOV-5 | The player cannot leave the 80x25 grid; the maze border is solid. Annotation (D-9): the grid is now the level, 241 by 71 cells, larger than the screen; the border is still solid. | ASSUMED | ACCEPT | movement |
 
 ## Shooting
 
@@ -64,7 +66,7 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 
 | ID | Rule | Source | Status | Test group |
 |---|---|---|---|---|
-| PTH-1 | Hunters move toward the player to attack. | RECALLED (unverified) | ACCEPT | pathing |
+| PTH-1 | Hunters move toward the player to attack. Annotation (D-9): from v0.2.0 a hunter hunts only once it has noticed the player; see FCE-2. | RECALLED (unverified) | ACCEPT | pathing |
 | PTH-2 | Recommended AI: follow a shortest path (breadth-first search over free cells) toward the player, with a small chance per move to step randomly instead. The reference's exact method is unknown. | ASSUMED | ACCEPT | pathing |
 | PTH-3 | Hunters move through free cells only. They cannot pass through walls. | ASSUMED | ACCEPT | pathing |
 | PTH-4 | Hunters move more slowly than a player step, at a rate of `TBD` ticks per move that may rise with level. | RECALLED (unverified) | ACCEPT | pathing |
@@ -90,7 +92,7 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 | SCR-2 | Destroying a hunter awards points. Value: `TBD`. | RECALLED (unverified) | ACCEPT | scoring |
 | SCR-3 | Destroying a hive awards points. Value: `TBD` (higher than a hunter). | RECALLED (unverified) | ACCEPT | scoring |
 | SCR-4 | The score changes only for documented events. Wall hits, misses and lost lives award nothing. | ASSUMED | ACCEPT | scoring |
-| SCR-5 | No high-score table and no persistence (brief exclusion). | OWNER (brief exclusion) | ACCEPT | n/a |
+| SCR-5 | No high-score table and no persistence (brief exclusion). Annotation (D-9): replaced from v0.2.0. The owner asked for a leaderboard kept in a cookie; see SCO-2 and SCO-3. | OWNER (brief exclusion) | ACCEPT | n/a |
 
 ## Lives
 
@@ -99,7 +101,7 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 | LIV-1 | The player starts with a fixed number of lives: `TBD` (recommend 3) and the count is shown on screen. | RECALLED (unverified) | ACCEPT | lives |
 | LIV-2 | Lives drop only through COL-3. | ASSUMED | ACCEPT | lives |
 | LIV-3 | After losing a life the player respawns at the level's start cell. Whether nearby hunters are cleared: open (recommend: hunters in a small radius are removed so the player is not killed again at once). | ASSUMED | ACCEPT | lives |
-| LIV-4 | At zero lives the game ends and the game-over screen shows the final score and the level reached. | ASSUMED | ACCEPT | lives, flow |
+| LIV-4 | At zero lives the game ends and the game-over screen shows the final score and the level reached. Annotation (D-9): the game-over screen also shows the leaderboard, and asks for initials first when the score enters it; see SCO-2. | ASSUMED | ACCEPT | lives, flow |
 | LIV-5 | No extra lives from score in this version (recommend omitting). | ASSUMED | ACCEPT | lives |
 
 ## Level progression
@@ -121,8 +123,8 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 | TIM-2 | The original ran at a speed bound to the hardware of its time, so there is no authoritative reference tick rate. | RECALLED (unverified) | ACCEPT | n/a |
 | TIM-3 | The display loop accumulates real time and runs whole ticks, with a cap on catch-up ticks per frame so a hidden tab cannot cause a burst. | ASSUMED | ACCEPT | loop |
 | TIM-4 | Feel target: responsive, step-at-a-time grid movement; shots visibly faster than hunters; hunters slower than the player. Only the owner can judge this by playing. | ASSUMED | ACCEPT | owner playtest |
-| TIM-5 | Look: 80x25 text grid, 16-color DOS palette, bitmap glyphs, integer scaling, no smoothing (brief DoD 2). Feel and look are not shown by Node tests. | OWNER (brief DoD 2) | ACCEPT | owner playtest |
-| TIM-6 | No sound (brief exclusion). | OWNER (brief exclusion) | ACCEPT | n/a |
+| TIM-5 | Look: 80x25 text grid, 16-color DOS palette, bitmap glyphs, integer scaling, no smoothing (brief DoD 2). Feel and look are not shown by Node tests. Annotation (D-9): from v0.2.0 the menus are 80x25 and the playing view is as many cells as fit the window at the chosen font size; see FNT-1 and FNT-2. | OWNER (brief DoD 2) | ACCEPT | owner playtest |
+| TIM-6 | No sound (brief exclusion). Annotation (D-9): replaced from v0.2.0. The owner asked for sound effects; see SND-1 and SND-2. | OWNER (brief exclusion) | ACCEPT | n/a |
 
 ## Assumptions needed to test the rules
 
@@ -131,51 +133,67 @@ Purpose: list the keyboard controls, rules and game feel this project aims to re
 | ASM-1 | One `step(state, input)` call is exactly one tick. State is plain data that survives a JSON round trip. | ASSUMED | ACCEPT | architecture |
 | ASM-2 | All randomness comes from an injected, seeded RNG. The same seed and inputs give the same result. | OWNER (brief DoD 5) | ACCEPT | architecture |
 | ASM-3 | Game logic never touches browser globals, `Math.random`, or the clock. | OWNER (brief DoD 5) | ACCEPT | architecture |
-| ASM-4 | The grid is 80 columns by 25 rows; the playfield size within it, and the HUD position, are `TBD` (recommend the top row for score, lives and level). | ASSUMED | ACCEPT | maze |
+| ASM-4 | The grid is 80 columns by 25 rows; the playfield size within it, and the HUD position, are `TBD` (recommend the top row for score, lives and level). Annotation (D-9): from v0.2.0 the 80 by 25 grid is the size of the menus; the level is 241 by 71 cells and scrolls under a HUD that stays on row 0; see WLD-2 and WLD-4. | ASSUMED | ACCEPT | maze |
 | ASM-5 | Glyphs use a CP437-style code set; only the subset the game uses is drawn. | ASSUMED | ACCEPT | render |
 
 ## Numeric values
 
-Initial values for the S3 simulation (`RULES` in `src/game.js`), approved by the owner in decision D-5 (`docs/decisions.md`), plus the S4 shot values approved in decision D-6, the S5 hive and hunter values approved in decision D-7 and the S6 score, life and difficulty values approved in decision D-8. They are starting points to tune at playtest, not reference facts. Coordinates are playfield-local: x 0 to 78, y 0 to 22; the screen cell is (x + `playfieldX`, y + `playfieldY`). The rule tables above keep the `TBD` text accepted at OG-1; every such value was set by decisions D-5 to D-8 and is listed here (test group `fidelity` checks that this table and `RULES` list the same keys with the same values).
+Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `fidelity` checks that this table and `RULES` list the same keys with the same values. A row marked (D-5), (D-6), (D-7) or (D-8) holds a value the owner approved in that decision and that v0.2.0 did not change. A row marked (D-9) holds a value that v0.2.0 changed or added: these are the builder's first set under decision D-9, tried only in short builder checks, and are expected to change at playtest. None is a reference fact. Coordinates are level cells: x 0 to 240, y 0 to 70. The view shows part of the level, so a level cell has no fixed screen cell; the HUD is screen row 0 and the level is drawn from screen row `playfieldY` down. The rule tables above keep the `TBD` text accepted at OG-1.
 
 | Key | Value | Meaning | Rule | Tests |
 |---|---|---|---|---|
-| `playfieldW` | 79 | Playfield width in cells (odd, for the maze lattice). | ASM-4 | maze |
-| `playfieldH` | 23 | Playfield height in cells (odd); row 0 stays free for the HUD. | ASM-4 | maze |
-| `playfieldX` | 0 | Screen column of the playfield's left edge. | ASM-4 | maze |
-| `playfieldY` | 1 | Screen row of the playfield's top edge. | ASM-4 | maze |
-| `tickHz` | 30 | Fixed simulation ticks per second. | TIM-1 | architecture |
-| `playerMoveEvery` | 3 | Ticks between player steps (10 cells per second at 30 Hz). | MOV-4 | movement |
-| `playerStartX` | 39 | Start cell column (odd, so always on the maze lattice). | LVL-1 | maze, movement |
-| `playerStartY` | 11 | Start cell row (odd). | LVL-1 | maze, movement |
-| `initialFacing` | 2 | Facing at game start: index into the eight directions, clockwise from north (0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW); 2 is east. | CTL-4, MOV-3 | movement |
-| `mazeBraidPercent` | 50 | Percent chance that a dead-end lattice cell gets one extra opening. | LVL-5 | maze |
-| `mazeRoomCount` | 6 | Open rooms carved after the maze. | LVL-5, MOV-3 | maze, movement |
-| `mazeRoomMinSize` | 3 | Smallest room width and height (odd). | LVL-5 | maze |
-| `mazeRoomMaxSize` | 5 | Largest room width and height (odd). | LVL-5 | maze |
+| `playfieldW` | 241 | Level width in cells: `mazeCols` rooms of `roomW` cells, each behind a one-cell wall (D-9; was 79). | ASM-4, WLD-2 | maze |
+| `playfieldH` | 71 | Level height in cells: `mazeRows` rooms of `roomH` cells, each behind a one-cell wall (D-9; was 23). | ASM-4, WLD-2 | maze |
+| `playfieldX` | 0 | Screen column of the view's left edge (D-5). | ASM-4 | maze |
+| `playfieldY` | 1 | Screen row of the view's top edge; row 0 is the HUD (D-5). | ASM-4 | maze, view |
+| `tickHz` | 30 | Fixed simulation ticks per second (D-5). | TIM-1 | architecture |
+| `playerMoveEvery` | 3 | Ticks between player steps: 10 cells per second at 30 Hz (D-5). | MOV-4 | movement |
+| `playerStartX` | 125 | Start cell column: inside the room at the middle of the level (D-9; was 39). | LVL-1 | maze, movement |
+| `playerStartY` | 37 | Start cell row (D-9; was 11). | LVL-1 | maze, movement |
+| `initialFacing` | 2 | Facing at game start: index into the eight directions, clockwise from north (0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW); 2 is east (D-5). | CTL-4, MOV-3 | movement |
+| `mazeCols` | 24 | Rooms across the level (D-9). | WLD-2 | maze |
+| `mazeRows` | 14 | Rooms down the level (D-9). | WLD-2 | maze |
+| `roomW` | 9 | Free cells across one room (D-9). | WLD-1, WLD-2 | maze |
+| `roomH` | 4 | Free rows down one room (D-9). | WLD-1, WLD-2 | maze |
+| `mazeBraidPercent` | 50 | Percent chance that a dead-end room gets one more open side (D-5; the lattice is now of rooms). | LVL-5 | maze |
+| `mazeOpenPercent` | 10 | Percent chance that an inner wall side still standing after the maze is carved is removed (D-9). | WLD-2 | maze |
+| `mazeRoomCount` | 8 | Halls made after the maze: blocks of rooms with every wall between them removed (D-9; was 6 rooms measured in cells). | LVL-5, WLD-2 | maze |
+| `mazeRoomMinSize` | 2 | Smallest hall width and height, in rooms (D-9; was 3 cells). | LVL-5 | maze |
+| `mazeRoomMaxSize` | 3 | Largest hall width and height, in rooms (D-9; was 5 cells). | LVL-5 | maze |
 | `shotCap` | 3 | Most shots in flight at once; a fire at the cap is refused (D-6). | SHT-6 | shooting |
 | `shotSpeed` | 1 | Cells a shot advances per tick: 30 cells per second at 30 Hz, three times the player (D-6). | SHT-1, SHT-3, TIM-4 | shooting |
-| `hiveCount` | 3 | Hives a level-1 game is given; `placeHives(state, count)` takes the count as an argument, so later levels can pass more (D-7). | SPN-1 | spawning, fidelity |
-| `hiveHits` | 3 | Hit points of a new hive: three hits destroy it, and a full volley of `shotCap` shots does (D-7). | SHT-8 | spawning, collision |
-| `hiveMinStartDist` | 20 | Least Chebyshev distance in cells from the level start to a hive (D-7). | SPN-1 | spawning |
-| `hiveMinSpacing` | 8 | Least Chebyshev distance in cells between two hives (D-7). | SPN-1 | spawning |
-| `spawnEvery` | 120 | Base ticks between spawn attempts of one hive: 4.0 s at 30 Hz (D-7). | SPN-2 | spawning |
+| `hiveCount` | 4 | Hives of level 1 on NORMAL (D-9; was 3). | SPN-1 | spawning, levels |
+| `hiveHits` | 3 | Hit points of a new hive on NORMAL: three hits destroy it, and a full volley of `shotCap` shots does (D-7). | SHT-8 | spawning, collision |
+| `hiveMinStartDist` | 45 | Least Chebyshev distance in cells from the level start to a hive (D-9; was 20). | SPN-1 | spawning |
+| `hiveMinSpacing` | 24 | Least Chebyshev distance in cells between two hives (D-9; was 8). | SPN-1 | spawning |
+| `spawnEvery` | 90 | Base ticks between spawn attempts of one hive on level 1, NORMAL: 3.0 s at 30 Hz (D-9; was 120). | SPN-2 | spawning |
 | `spawnJitter` | 60 | Extra ticks, drawn from the seeded RNG from 0 to this value, added to each interval (D-7). | SPN-2 | spawning |
-| `hunterCap` | 12 | Most live hunters at once across all hives (D-7). | SPN-4 | spawning |
-| `hunterMoveEvery` | 6 | Ticks between hunter beats: 5 cells per second at 30 Hz, half the player's speed (D-7). | PTH-4, TIM-4 | pathing |
-| `hunterWanderPercent` | 10 | Percent chance per hunter step that it takes a random legal step instead of the chase step (D-7). | PTH-2 | pathing |
-| `startLives` | 5 | Lives of a new game; one is lost per hunter contact and none is ever added (D-8). | LIV-1, LIV-2, LIV-5 | lives |
-| `scoreHunter` | 10 | Points for each hunter a shot destroys (D-8). | SCR-2 | scoring |
-| `scoreHive` | 100 | Points for each hive a shot destroys; a hit that does not destroy it scores nothing (D-8). | SCR-3 | scoring |
-| `respawnClearRadius` | 6 | Chebyshev radius around the level start in which hunters are removed when the player respawns (D-8). | LIV-3 | lives |
+| `hunterCap` | 16 | Most live hunters at once across all hives on level 1, NORMAL (D-9; was 12). | SPN-4 | spawning |
+| `hunterMoveEvery` | 6 | Ticks between hunter beats on level 1, NORMAL: 5 cells per second at 30 Hz, half the player's speed (D-7). | PTH-4, TIM-4 | pathing |
+| `hunterWanderPercent` | 10 | Percent chance per step of a hunting hunter that it takes a random legal step instead of the chase step (D-7). | PTH-2 | pathing |
+| `startLives` | 5 | Lives of a new game on NORMAL; one is lost per hunter contact and none is ever added (D-8). | LIV-1, LIV-2, LIV-5 | lives |
+| `scoreHunter` | 10 | Points for each hunter a shot destroys, on NORMAL (D-8). | SCR-2 | scoring |
+| `scoreHive` | 100 | Points for each hive a shot destroys, on NORMAL; a hit that does not destroy it scores nothing (D-8). | SCR-3 | scoring |
+| `scoreLevel` | 250 | Points for clearing a level, times the level number, on NORMAL (D-9). | SCO-4 | scoring, levels |
+| `respawnClearRadius` | 12 | Chebyshev radius around the level start in which hunters are removed when the player respawns (D-9; was 6). | LIV-3 | lives |
 | `hiveCountEvery` | 2 | Levels per extra hive in `difficulty(level)` (D-8). | LVL-3 | levels |
-| `hiveCountMax` | 6 | Most hives a level is given (D-8). | LVL-3 | levels |
-| `spawnEveryStep` | 10 | Ticks taken off `spawnEvery` for each level after the first (D-8). | LVL-3 | levels |
-| `spawnEveryMin` | 60 | Shortest `spawnEvery` any level reaches: 2.0 s at 30 Hz (D-8). | LVL-3 | levels |
-| `hunterCapStep` | 1 | Hunters added to `hunterCap` for each level after the first (D-8). | LVL-3 | levels |
-| `hunterCapMax` | 18 | Largest `hunterCap` any level reaches (D-8). | LVL-3 | levels |
+| `hiveCountMax` | 8 | Most hives a level is given on NORMAL (D-9; was 6). | LVL-3 | levels |
+| `spawnEveryStep` | 8 | Ticks taken off `spawnEvery` for each level after the first (D-9; was 10). | LVL-3 | levels |
+| `spawnEveryMin` | 45 | Shortest `spawnEvery` any level reaches on NORMAL: 1.5 s at 30 Hz (D-9; was 60). | LVL-3 | levels |
+| `hunterCapStep` | 2 | Hunters added to `hunterCap` for each level after the first (D-9; was 1). | LVL-3 | levels |
+| `hunterCapMax` | 30 | Largest `hunterCap` any level reaches on NORMAL (D-9; was 18). | LVL-3 | levels |
 | `hunterMoveEveryLevels` | 3 | Levels per tick taken off `hunterMoveEvery` (D-8). | LVL-3 | levels |
 | `hunterMoveEveryMin` | 4 | Shortest `hunterMoveEvery` any level reaches: 7.5 cells per second at 30 Hz, still slower than the player's 10 (D-8). | LVL-3, TIM-4 | levels |
+| `noticeDist` | 24 | A calm hunter starts to hunt when its path to the player is this many steps or shorter, on NORMAL (D-9). | FCE-2 | moods |
+| `loseDist` | 40 | A hunting hunter turns calm when its path to the player is longer than this many steps, on NORMAL (D-9). | FCE-2 | moods |
+| `calmRestPercent` | 10 | Percent chance per beat that a calm hunter stands still (D-9). | FCE-2 | moods |
+| `calmTurnPercent` | 5 | Percent chance per beat that a calm hunter picks a new heading although its own is free (D-9). | FCE-2 | moods |
+| `scareRadius` | 8 | Chebyshev radius around a destroyed hunter in which the other hunters are scared (D-9). | FCE-2 | moods |
+| `scareBeats` | 8 | Hunter beats a scared hunter flees before it hunts again (D-9). | FCE-2 | moods |
+| `gloatTicks` | 45 | Ticks the hunters grin after the player loses a life: 1.5 s at 30 Hz (D-9). | FCE-2 | moods, view |
+| `bannerTicks` | 60 | Ticks a new level shows its banner: 2.0 s at 30 Hz (D-9). | WLD-4 | view |
+| `scoreSlots` | 10 | Entries the leaderboard holds (D-9). | SCO-3 | menus, store |
+| `nameLength` | 3 | Initials of a leaderboard entry (D-9). | SCO-3 | menus, store |
 
 Reading notes for S3 (test notes, not changes to the accepted rules above):
 
@@ -213,6 +231,52 @@ Reading notes for S6 (D-8; test notes, not changes to the accepted rules above; 
 - SIM-11, CTL-6, CTL-7: `createFlow(seed)` and `flowStep(flow, input)` are the title, playing, game over, title machine as plain data. The game of each start is seeded from the flow RNG. Enter on the title starts a game (no tick runs); while playing one flow step is one tick and Enter does nothing (no pause, no restart); the step that ends the game moves to game over and the step that clears the last hive starts the next level at once. Enter on game over returns to the title; another Enter starts a new game. CTL-6 says Enter "restarts" from the game-over screen; this reading takes it as game over, then title, then start. `enter` is a level in the pure flow; finding the key edge is S7.
 - `gameOverScreen({ score, level })` is a pure 80 by 25 screen that shows the score and level in decimal (digit glyphs 0 to 9 were added to the font) and the prompt `PRESS ENTER TO CONTINUE`. The score and level on the playing screen, the input mapping, the loop and every browser check are S7 and S8; S6 is headless.
 
+## v0.2.0 rules (D-9)
+
+Added for version 0.2.0. `OWNER (D-9)` rules restate what the owner asked for in the v0.2.0 request and are `ACCEPT`. `ASSUMED` rules are the builder's choice of how to build it; the owner has not reviewed them, so they are `OPEN`. No rule here is a claim about the reference: it was not consulted beyond the one screenshot the owner linked, and nothing was copied from it.
+
+| ID | Rule | Source | Status | Test group |
+|---|---|---|---|---|
+| PAU-1 | The game can be paused. | OWNER (D-9) | ACCEPT | menus |
+| PAU-2 | `P` or `Esc` pauses a running game and resumes a paused one. A paused game runs no tick. The pause menu offers RESUME, SETTINGS and END GAME. The game also pauses when the window loses focus, and a click on the HUD's `P=PAUSE` works as the key. | ASSUMED | OPEN | menus, render, view |
+| SND-1 | The game has sound effects in the style of 1982, and each can be switched off on its own. | OWNER (D-9) | ACCEPT | sound |
+| SND-2 | Sound is one square-wave voice, as a PC speaker of 1982 had: each effect is a short list of notes played one after another by one oscillator. No sound file is loaded. A sound that matters more cuts off one that matters less, never the other way round. | ASSUMED | OPEN | sound |
+| SND-3 | There are eleven switches (shot fired, hunter destroyed, hive hit, hive destroyed, hunter spawns, hunter alert, life lost, level clear, game over, high score, menu and pause), a master switch, and a volume from 1 to 5. `M` flips the master switch at any time except while initials are typed. Switching an effect on plays it once. | ASSUMED | OPEN | sound, menus |
+| DIF-1 | The difficulty can be chosen. | OWNER (D-9) | ACCEPT | menus, moods |
+| DIF-2 | There are three skill levels, EASY, NORMAL and HARD, chosen on the title screen or in the settings; the table below gives what each changes. A change made during a game applies from the next game. The skill is recorded with a leaderboard entry. | ASSUMED | OPEN | moods, levels |
+| SCO-1 | The score is shown on screen during play. | OWNER (D-9) | ACCEPT | screen, view |
+| SCO-2 | A leaderboard is shown when a game ends, and it is stored in a cookie. | OWNER (D-9) | ACCEPT | menus, store |
+| SCO-3 | The leaderboard holds the ten best games: three initials, score, level reached and skill. A score of 0 never enters; an equal score goes below the ones already there. A game whose score enters asks for initials (letters and digits) before the game-over screen; `Esc` skips the entry. The HUD and the title screen show the best score. The table and the settings are saved for a year as cookies named `mazearcade_scores` and `mazearcade_settings`, and also in local storage under the same names, because a browser may keep no cookie for a page opened from disk; the cookie is read first. Saved text that does not parse is ignored. | ASSUMED | OPEN | menus, store |
+| SCO-4 | Clearing a level adds `scoreLevel` times the level number. Every score is scaled by the skill: half on EASY, double on HARD. | ASSUMED | OPEN | scoring, moods |
+| WLD-1 | The maze gives multi-line room to maneuver: its passages are rooms several cells wide and several rows tall, not one-cell corridors. | OWNER (D-9) | ACCEPT | maze |
+| WLD-2 | A level is a lattice of `mazeCols` by `mazeRows` rooms, each `roomW` by `roomH` free cells behind one-cell walls. A passage is a whole wall side taken away. The generator carves a depth-first maze over the rooms, opens some dead ends and some further walls, merges blocks of rooms into halls and removes any wall post left standing alone. Walls are drawn as single lines that join their neighbours. | ASSUMED | OPEN | maze, view |
+| WLD-3 | The screen scrolls. | OWNER (D-9) | ACCEPT | view |
+| WLD-4 | The view follows the player, who stays in the middle; it stops at the level edges. The HUD stays on row 0. The HUD shows score, best score, lives, level, hives left with arrows that point to the nearest hive (not on HARD), the skill and a pause hint; a narrow view keeps the fields that matter most. A new level shows a banner with its number and hive count for `bannerTicks` ticks. | ASSUMED | OPEN | view, screen |
+| FCE-1 | The characters have personality: they are faces. | OWNER (D-9) | ACCEPT | view |
+| FCE-2 | The player is a solid face; a hunter is an outlined face that shows its mood. A new hunter is calm (green): it strolls on its heading, rests and turns now and then, and blinks. When its path to the player is `noticeDist` steps or shorter it hunts (red, frowning), as hunters did in v0.1.0, until the path is longer than `loseDist`. When a shot destroys a hunter, the hunters within `scareRadius` cells of it are scared (blue) and flee for `scareBeats` beats. After the player loses a life every hunter grins for `gloatTicks` ticks. A hive wears down as it is hit and flashes white just before it spawns. The face drawings are this repository's own. | ASSUMED | OPEN | moods, view |
+| FNT-1 | The font size can be changed in the settings, to choose how much of the maze is on screen at once. | OWNER (D-9) | ACCEPT | view |
+| FNT-2 | The font size is a whole pixel scale from 1 to 8, or AUTO (the largest scale at which 80 by 25 cells fit the window). The playing view is as many whole cells as fit the window at that scale, never fewer than 40 by 12; a scale too large for that is lowered. `+` and `-` change the size during play. The menus always use 80 by 25 cells. | ASSUMED | OPEN | view |
+
+Skill levels (`SKILLS` in `src/game.js`; test group `fidelity` checks this table against the code). Deltas are added to the NORMAL value; percentages scale it.
+
+| Skill | Lives | Hive hit points | Hives | Spawn interval % | Hunter cap | Hunter beat (ticks) | Hunter senses % | Score % | Hive compass |
+|---|---|---|---|---|---|---|---|---|---|
+| EASY | +2 | -1 | -1 | 150 | -4 | +2 | 60 | 50 | yes |
+| NORMAL | +0 | +0 | +0 | 100 | +0 | +0 | 100 | 100 | yes |
+| HARD | -2 | +1 | +1 | 70 | +4 | -1 | 150 | 200 | no |
+
+Reading notes for v0.2.0 (D-9; test notes for the rules above, and the list of earlier notes they replace):
+
+- Replaced notes. S6 note "There is no level bonus": there is one now (SCO-4). S6 note on `difficulty(level)`: level 1 is the `RULES` base set, the function takes a skill, and all four numbers are at their limits from level 9 on NORMAL. S6 note on the flow: it has seven modes, `title`, `settings`, `scores`, `playing`, `paused`, `entry` and `gameover`; Enter still does nothing while playing. S6 note on `gameOverScreen`: it also draws the score table. S5 note on spawning: a new hunter is `{ x, y, mood, dir, scared }`. S5 note on pathing: it describes a hunter that hunts; a calm or scared hunter moves as FCE-2 says. The S8 section below describes v0.1.0.
+- State: a game state gained `skill`, `events`, `gloat` and `since`; it is still plain data. `events` is replaced every tick by the names of what happened in it (`fire`, `kill`, `hiveHit`, `hiveDown`, `alert`, `lifeLost`, `spawn`, `levelClear`); the flow adds `start`, `pause`, `menu`, `gameOver` and `highScore`. `soundFor(events, settings)` picks the one sound of a step.
+- FCE-2: `moveHunters(state, wanderPercent, senses)` takes the two sense distances; a hunter without a `mood` always hunts, as in v0.1.0. Distances are path steps under the player's step rule, so a hunter behind a wall does not notice a player it could not reach quickly. When every hunter has a mood the path search stops at the larger sense distance; a scared hunter beyond it stands still.
+- DIF-2: `newGame(seed, skill)`, `difficulty(level, skill)` and `skillRules(skill)`; a missing skill is NORMAL and a bad one throws. The maze of a seed does not depend on the skill.
+- SCO-3: `scoreRank`, `addScore`, `encodeScores`, `decodeScores`, `encodeSettings`, `decodeSettings` and `createStore`. The store swallows every failure: a page that cannot save still plays.
+- SND-2: `SOUNDS` holds each effect as `[frequency in Hz, length in ms]` notes; `createSpeaker` makes the audio context on the first key press or click, because a page may not sound before the player acts.
+- FNT-2, WLD-4: `playView(width, height, pixelRatio, zoom)` gives the view size, `cameraFor` the scroll position and `hudLayout` the HUD fields for a width. The page repaints only the cells that changed (`paintCells`).
+- PAU-2: `flowStep` runs no tick on the step that pauses or resumes; `pauseFlow` is what the page calls on blur.
+- Keys: `sampleInput` also reports `pause`, `escape`, `mute`, the menu arrows, the zoom keys and typed characters. Every key-down that is not a held direction or fire is a press; presses wait in one list and reach the flow one per tick in the order made, so a late frame loses none and reorders none. A held arrow repeats with the keyboard, without a backlog, and stops repeating when `Enter`, `P` or `Esc` goes down, so an arrow held for the game does not run through the pause menu. The page drops waiting presses when a game ends, so a key meant for the game does not act on the game-over screen.
+
 ## Open questions for OG-1
 
 Each had a recommendation. All are now closed by D-3 (2026-11-24); the outcome follows each question.
@@ -233,7 +297,7 @@ OG-1 passed. Every rule above is marked `ACCEPT`; none is `CHANGE` or `REJECT`. 
 
 ## Closure reconciliation (S8)
 
-Added at stage S8 (2026-11-25, documentation only). It does not change any rule text, source tag or status above and reopens no owner decision. It records, for each of the 65 rules, whether the build at this point implements it and which tests exercise it. Nothing here claims how the game looks or feels in a browser beyond the owner observation described under DoD 7.
+Added at stage S8 (2026-11-25, documentation only). It describes version 0.1.0 and is kept as written; the test names, values and results in it are those of commit 7a2376b, and "v0.2.0 reconciliation" below lists the rows that v0.2.0 changed. It does not change any rule text, source tag or status above and reopens no owner decision. It records, for each of the 65 rules, whether the build at this point implements it and which tests exercise it. Nothing here claims how the game looks or feels in a browser beyond the owner observation described under DoD 7.
 
 **Results.** `IMPLEMENTED`: built as the rule says and tested. `READING`: built under a reading or owner value recorded in the notes above. `NOT ADOPTED`: accepted at OG-1 as a record of a recollection only; the project does something else by owner decision. `OWNER-OBSERVED`: Node cannot show it, and the owner observation recorded in the DoD evidence section covers it; see the note. `PARTIAL`: part of the rule is built and tested; the note names the part that is supported by source inspection only, with no specific test. `NOT_CHECKED`: automated evidence exists as the Tests column and note say, but the outcome in a real browser was not observed or recorded. `N/A`: no behavior to build or test.
 
@@ -320,3 +384,64 @@ Added at stage S8 (2026-11-25, documentation only). It does not change any rule 
 | 5 | Logic separate from rendering and input, fixed tick, seeded RNG, headless in Node. | MET | `test/arch.test.js` (marked simulation section uses no browser, clock or random API; runs with `Math.random`, `Date`, `performance` poisoned; same seed and inputs give the same result; plain-data state), `test/rng.test.js`, `test/loop.test.js`. | None recorded. |
 | 6 | `node --test` passes and covers movement, shooting, hive spawning, hunter pathing, collision, scoring, lives, level progression. | MET | `node --test` from the repository root: 347 tests, 347 pass, 0 fail, at commit 7a2376b (builder run at S8 start; the orchestrator reruns after the S8 report). One test file per group: `movement`, `shooting`, `hives`, `pathing`, `collision`, `scoring`, `lives`, `levels`. | None recorded. |
 | 7 | Browser rendering shown working, with the method reported. | OWNER-OBSERVED | On 2026-11-25 the owner opened `index.html` directly from disk, confirmed gameplay worked and said the game "seems great". | No screenshot, browser, version or operating system recorded; no builder browser run at S8. No claim of visual correctness is made beyond this owner statement. Owner gate: supply a screenshot or accept the observation as is. |
+
+## v0.2.0 reconciliation (D-9)
+
+Added on 2026-11-27 with version 0.2.0. It uses the result words of the S8 section. Each entry in the Tests column is `file: phrase` and names tests in `test/<file>.test.js` whose titles contain the phrase.
+
+**Test run.** `node --test` from the repository root: 474 tests, 474 pass, 0 fail (builder run, 2026-11-27, Node 26, on the tree committed as `cf6f754` on branch `feat/v0.2.0`; run again on that commit on 2026-11-28 with the same result). Of the 347 tests of v0.1.0, the ones that asserted a replaced rule or value were rewritten for the new rule; five new test files (`menus`, `moods`, `sound`, `store`, `view`) cover the new features.
+
+**Owner statement (D-10), 2026-11-28.** After this record was written the owner stated that they had played v0.2.0, and asked for the release. The statement names no difficulty level, sound or way of opening the page, so the rows below stand as the builder recorded them on 2026-11-27: where a row says that no person played the build or that the owner has not seen it, read it as true on that date.
+
+### v0.2.0 rules
+
+| ID | Result | Tests | Note |
+|---|---|---|---|
+| PAU-1, PAU-2 | IMPLEMENTED | menus: D-9 pause; render: D-9: P and Escape, losing window focus; view: click on the HUD | |
+| SND-1 | IMPLEMENTED | sound: switched-off effect; menus: every sound effect has its own switch | |
+| SND-2 | NOT_CHECKED | sound: D-9 sound, D-9 speaker; static: no sound file calls | Tests show the note tables, the choice of sound and the calls made on a stand-in audio context. No person has heard the sounds: whether they are audible, pleasant or "1982" is unobserved. |
+| SND-3 | IMPLEMENTED | menus: D-9 settings, M flips the sound switch | |
+| DIF-1, DIF-2 | IMPLEMENTED | moods: D-9 skills; menus: D-9 title; fidelity: skill table | Balance of the three levels is NOT_CHECKED: see the evidence table. |
+| SCO-1 | IMPLEMENTED | screen: S7-HUD1; view: D-9 HUD | |
+| SCO-2, SCO-3 | IMPLEMENTED | menus: D-9 scores, D-9 entry; store: D-9 store; view: game-over screen, scores screen | Cookie and local storage are exercised with stand-ins in tests; see the evidence table for the browser check. |
+| SCO-4 | IMPLEMENTED | scoring: SCR-5 (D-9); levels: S6-LV1; moods: every score is scaled | |
+| WLD-1, WLD-2 | IMPLEMENTED | maze: LVL-5, ASM-4; view: D-9 walls | |
+| WLD-3, WLD-4 | IMPLEMENTED | view: D-9 camera, D-9 HUD, D-9 banner; screen: S7-HUD1 | |
+| FCE-1, FCE-2 | IMPLEMENTED | moods: D-9 moods; view: D-9 faces, D-9 hives | Whether the faces read as personality is the owner's judgement. |
+| FNT-1, FNT-2 | IMPLEMENTED | view: D-9 font size, D-9 page; menus: + and - | |
+
+### S8 rows that v0.2.0 changed
+
+| ID | Result now | Tests now | Note |
+|---|---|---|---|
+| CTL-6 | READING | input: S7-IN4; flow: S6-FL2, S6-FL5; menus: D-9 title | Enter acts on the highlighted title row. |
+| CTL-7 | NOT ADOPTED | menus: D-9 pause | Replaced by PAU-1 (D-9). |
+| CTL-8 | NOT_CHECKED | input: S7-IN6; render: S7-IN6 | The new mapped keys (`Esc`, `P`, `M`, `+`, `-`) are prevented too. Scrolling in a real browser is still unobserved. |
+| MOV-5 | IMPLEMENTED | movement: MOV-5; maze: LVL-1 | The level, not the screen, is the bordered grid. |
+| SHT-8 | READING | hives: SHT-8; moods: D-9 skills | 3 hits on NORMAL, 2 on EASY, 4 on HARD. |
+| SPN-1, SPN-2, SPN-4 | READING | hives: S5-P2, S5-S1, S5-S3; levels: S6-DF2 | Values of D-9, by level and skill. |
+| PTH-1, PTH-2 | READING | pathing: S5-M2, S5-M4; moods: D-9 moods | A hunter hunts once it has noticed the player (FCE-2). |
+| PTH-4 | READING | pathing: S5-M1; levels: S6-DF5; moods: hunter beat | One beat per 6 ticks on NORMAL, falling to 4; 8 on EASY and 5 on HARD at level 1. |
+| SCR-1 | IMPLEMENTED | scoring: S6-SC1; screen: S7-HUD1; view: D-9 HUD | |
+| SCR-4 | READING | scoring: S6-SC4, S6-SC7, SCR-5 (D-9) | The level bonus is now a documented event. |
+| SCR-5 | NOT ADOPTED | store: D-9 store | Replaced by SCO-2 (D-9). Storage is touched only in `createStore` (static: sound file calls test). |
+| LIV-1 | READING | lives: S6-LF1; moods: D-9 skills | 5 lives on NORMAL, 7 on EASY, 3 on HARD. |
+| LIV-3 | IMPLEMENTED | lives: S6-LF4 | Radius 12 (D-9). |
+| LIV-4 | IMPLEMENTED | lives: S6-LF8, S6-LF10; flow: S6-GO1; view: game-over screen | |
+| LVL-3 | READING | levels: S6-DF2, S6-DF3; moods: D-9 skills | Limits reached at level 9 on NORMAL. |
+| TIM-5 | NOT_CHECKED | palette, render, static as at S8; view: D-9 font size | The playing view is no longer 80x25 (D-9). The owner has not yet seen v0.2.0. |
+| TIM-6 | NOT ADOPTED | sound: D-9 sound | Replaced by SND-1 (D-9). |
+| ASM-1 | IMPLEMENTED | arch: ASM-1; moods: plain data | The state has four more keys. |
+| ASM-4 | READING | maze: ASM-4; view: D-9 camera | A 241 by 71 level under a HUD on row 0. |
+
+### Evidence for v0.2.0
+
+| What | Status | Evidence | Remaining limit |
+|---|---|---|---|
+| Opens from disk with no server, build, network request or dependency. | MET by tests | `test/static.test.js`: one relative classic script, no network call, no module syntax, runs in a bare context. | The builder's browser check served the folder over a local web server, because the builder's browser pane shows a page opened from disk without running its script. A real `file://` launch of v0.2.0 is NOT_CHECKED. |
+| Each of the seven requested features works in a browser. | Builder-observed in part | On 2026-11-27 the builder drove the page in a desktop Chromium browser pane. Mid-build, with scripted key events: a scrolling game with line walls and faces in mood colours, the HUD score and compass, a destroyed hive scoring 100, and font sizes 1 to 4. On the final build, with real key presses: the title menu, every kind of settings row (difficulty, font size, sound, volume, two effect switches), a game filling the window at 85 by 32 cells, movement, `P` freezing the tick count and resuming it, END GAME from the pause menu, initials entry, the game-over table, and the same table on the HIGH SCORES screen after a reload. The final check found one defect, fixed before this record: keys typed faster than the page ticked were applied out of order. | No person played it. The score in the final check was set by hand to reach the initials entry; no hive was destroyed in that run. No screenshot is stored in the repository. Other browsers NOT_CHECKED. |
+| Sound. | NOT_CHECKED | Tests with a stand-in audio context; in the browser check the sound path ran without error. | Nobody has listened. |
+| The leaderboard is stored in a cookie. | MET by tests; builder-observed over HTTP | `test/store.test.js`. In the browser check both the cookie and the local storage entry were written and the table survived a reload. | On a page opened from disk Chrome keeps no cookies, so there the table lives in local storage only: by design (SCO-3), and NOT_CHECKED in a real `file://` launch. |
+| Difficulty and feel. | NOT_CHECKED | A scripted bot finished games on NORMAL in one to six minutes and met the hunter cap. | No human playtest of any difficulty. The D-9 values are a first set. |
+| Speed. | Builder-observed in part | The whole test suite runs in under fifteen seconds. The page ran 30 ticks per second in the mid-build browser check at the default size. | The builder's browser pane stalls frames at times, so a steady frame rate on the final build is NOT_CHECKED, as are large views (font size 1 on a large display). |
+

@@ -1,6 +1,6 @@
 'use strict';
 
-// LVL-1, LVL-5, ASM-4: seeded, bordered, connected maze generation.
+// LVL-1, LVL-5, ASM-4: seeded, bordered, connected maze generation (v0.2.0: a scrolling world of rooms, D-9).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -62,14 +62,12 @@ function deadEnds(level) {
   return n;
 }
 
-function hasFreeSquare(level, size) {
-  for (let y = 0; y + size <= level.h; y++) {
-    for (let x = 0; x + size <= level.w; x++) {
+function hasFreeBlock(level, bw, bh) {
+  for (let y = 0; y + bh <= level.h; y++) {
+    for (let x = 0; x + bw <= level.w; x++) {
       let all = true;
-      for (let j = 0; j < size && all; j++) {
-        for (let i = 0; i < size; i++) {
-          if (level.rows[y + j][x + i] !== '.') { all = false; break; }
-        }
+      for (let j = 0; j < bh && all; j++) {
+        if (level.rows[y + j].slice(x, x + bw) !== '.'.repeat(bw)) all = false;
       }
       if (all) return true;
     }
@@ -77,13 +75,50 @@ function hasFreeSquare(level, size) {
   return false;
 }
 
-test('ASM-4: the playfield sits inside the 80x25 grid below the HUD row', () => {
+// The wall sides of room (cx, cy), in the order up, right, down, left: each
+// is the list of its cells, read from the returned rows only.
+function sidesOf(level, cx, cy) {
+  const R = api.RULES;
+  const pw = R.roomW + 1;
+  const ph = R.roomH + 1;
+  const runs = [
+    [cx * pw + 1, cy * ph, 1, 0, R.roomW],
+    [(cx + 1) * pw, cy * ph + 1, 0, 1, R.roomH],
+    [cx * pw + 1, (cy + 1) * ph, 1, 0, R.roomW],
+    [cx * pw, cy * ph + 1, 0, 1, R.roomH],
+  ];
+  return runs.map(([x, y, dx, dy, n]) => {
+    let cells = '';
+    for (let i = 0; i < n; i++) cells += level.rows[y + dy * i][x + dx * i];
+    return cells;
+  });
+}
+
+// Rooms with exactly one open side, and inner wall sides still standing.
+function roomStats(level) {
+  const R = api.RULES;
+  let deadEndRooms = 0;
+  let standing = 0;
+  for (let cy = 0; cy < R.mazeRows; cy++) {
+    for (let cx = 0; cx < R.mazeCols; cx++) {
+      const sides = sidesOf(level, cx, cy);
+      if (sides.filter((c) => c[0] === '.').length === 1) deadEndRooms++;
+      if (cx < R.mazeCols - 1 && sides[1][0] === '#') standing++;
+      if (cy < R.mazeRows - 1 && sides[2][0] === '#') standing++;
+    }
+  }
+  return { deadEndRooms, standing };
+}
+
+test('ASM-4: the world is a lattice of rooms, larger than one 80x25 screen, below the HUD row', () => {
   need();
   const R = api.RULES;
-  assert.ok(R.playfieldX >= 0 && R.playfieldX + R.playfieldW <= 80, 'columns fit');
-  assert.ok(R.playfieldY >= 1, 'row 0 is not inside the playfield');
-  assert.ok(R.playfieldY + R.playfieldH <= 25, 'rows fit');
-  assert.ok(R.playfieldW % 2 === 1 && R.playfieldH % 2 === 1, 'odd size for the cell lattice');
+  assert.equal(R.playfieldW, R.mazeCols * (R.roomW + 1) + 1, 'width is the room lattice');
+  assert.equal(R.playfieldH, R.mazeRows * (R.roomH + 1) + 1, 'height is the room lattice');
+  assert.ok(R.playfieldX === 0 && R.playfieldY >= 1, 'row 0 is the HUD, not the playfield');
+  assert.ok(R.playfieldW > 80 && R.playfieldH > 24, 'the world is larger than the screen, so the view scrolls');
+  assert.ok(R.roomW >= 3 && R.roomH >= 3, 'rooms are several cells wide and several rows tall');
+  assert.ok(R.playerStartX % (R.roomW + 1) !== 0 && R.playerStartY % (R.roomH + 1) !== 0, 'the start cell is inside a room, not on a wall line');
 });
 
 test('LVL-5: the level has the playfield size and plain-string rows', () => {
@@ -127,43 +162,103 @@ test('LVL-1: over 200 seeds every free cell is connected to the start', () => {
 
 test('LVL-1: over 200 seeds the free area is a sane share of the playfield', () => {
   need();
+  // Rooms of roomW by roomH free cells behind one-cell walls: with every wall
+  // standing the free share is 9*4/(10*5) = 0.72, and it rises as sides open.
   for (let seed = 0; seed < 200; seed++) {
     const { level } = make(seed);
     const share = freeCount(level) / (level.w * level.h);
-    assert.ok(share > 0.4 && share < 0.65, 'seed ' + seed + ' share ' + share);
+    assert.ok(share > 0.75 && share < 0.95, 'seed ' + seed + ' share ' + share);
   }
 });
 
-test('LVL-5: rooms exist, so every level holds a free 3x3 block', () => {
+test('LVL-5: every room is open floor, roomW cells wide and roomH rows tall', () => {
+  need();
+  const R = api.RULES;
+  for (let seed = 0; seed < 20; seed++) {
+    const { level } = make(seed);
+    for (let cy = 0; cy < R.mazeRows; cy++) {
+      for (let cx = 0; cx < R.mazeCols; cx++) {
+        for (let y = 1; y <= R.roomH; y++) {
+          const row = level.rows[cy * (R.roomH + 1) + y];
+          assert.equal(row.slice(cx * (R.roomW + 1) + 1, (cx + 1) * (R.roomW + 1)), '.'.repeat(R.roomW), 'seed ' + seed + ' room ' + cx + ',' + cy);
+        }
+      }
+    }
+  }
+});
+
+test('LVL-5: a wall side is whole or gone, so every passage is as wide as the room', () => {
+  need();
+  const R = api.RULES;
+  for (let seed = 0; seed < 50; seed++) {
+    const { level } = make(seed);
+    for (let cy = 0; cy < R.mazeRows; cy++) {
+      for (let cx = 0; cx < R.mazeCols; cx++) {
+        for (const cells of sidesOf(level, cx, cy)) {
+          assert.match(cells, /^(#+|\.+)$/, 'seed ' + seed + ' room ' + cx + ',' + cy);
+        }
+      }
+    }
+  }
+});
+
+test('LVL-5: no wall post is left standing alone in open floor', () => {
   need();
   for (let seed = 0; seed < 50; seed++) {
-    assert.ok(hasFreeSquare(make(seed).level, 3), 'seed ' + seed);
+    const { level } = make(seed);
+    for (let y = 1; y < level.h - 1; y++) {
+      for (let x = 1; x < level.w - 1; x++) {
+        if (level.rows[y][x] !== '#') continue;
+        const alone = level.rows[y][x - 1] === '.' && level.rows[y][x + 1] === '.' && level.rows[y - 1][x] === '.' && level.rows[y + 1][x] === '.';
+        assert.equal(alone, false, 'seed ' + seed + ' post at ' + x + ',' + y);
+      }
+    }
   }
 });
 
-test('LVL-5: the largest room size is generated too (a free 5x5 block appears in the 200-seed corpus)', () => {
+test('LVL-5: halls exist, so every level holds a free block two rooms wide and two rooms tall', () => {
   need();
-  // Oracle: scan the returned rows for a free square of the largest odd room
-  // size the rules allow. It does not call or copy any generator code. A
-  // 3x3-only generator cannot form a 5x5 block in this corpus.
-  const max = api.RULES.mazeRoomMaxSize % 2 === 1 ? api.RULES.mazeRoomMaxSize : api.RULES.mazeRoomMaxSize - 1;
-  assert.ok(max > 3, 'the rules allow rooms larger than the smallest (max size ' + max + ')');
+  const R = api.RULES;
+  assert.ok(R.mazeRoomMinSize >= 2 && R.mazeRoomCount >= 1, 'the rules ask for at least one hall of 2 by 2 rooms');
+  for (let seed = 0; seed < 50; seed++) {
+    assert.ok(hasFreeBlock(make(seed).level, 2 * R.roomW + 1, 2 * R.roomH + 1), 'seed ' + seed);
+  }
+});
+
+test('LVL-5: the largest hall size is generated too (a free block of that many rooms appears in the corpus)', () => {
+  need();
+  // Oracle: scan the returned rows for a free block as large as a hall of the
+  // largest size the rules allow. It does not call or copy any generator code.
+  const R = api.RULES;
+  const max = R.mazeRoomMaxSize;
+  assert.ok(max > R.mazeRoomMinSize, 'the rules allow halls larger than the smallest (max size ' + max + ')');
+  const bw = max * (R.roomW + 1) - 1;
+  const bh = max * (R.roomH + 1) - 1;
   const withLargest = [];
-  for (let seed = 0; seed < 200; seed++) {
-    if (hasFreeSquare(make(seed).level, max)) withLargest.push(seed);
+  for (let seed = 0; seed < 60; seed++) {
+    if (hasFreeBlock(make(seed).level, bw, bh)) withLargest.push(seed);
   }
-  assert.ok(withLargest.length >= 1, 'no level in seeds 0 to 199 has a free ' + max + 'x' + max + ' block: the largest room size is never generated');
+  assert.ok(withLargest.length >= 1, 'no level in seeds 0 to 59 has a free ' + bw + 'x' + bh + ' block: the largest hall size is never generated');
 });
 
-test('LVL-5: braiding removes dead ends (fewer than a plain maze has)', () => {
+test('LVL-5: braiding removes dead-end rooms (fewer than a plain maze has), and walls remain', () => {
   need();
-  let total = 0;
-  for (let seed = 0; seed < 50; seed++) total += deadEnds(make(seed).level);
-  const average = total / 50;
-  // A plain 39x11 depth-first maze has about 45 dead ends; with half braided
-  // and some rooms the count is well below that.
-  assert.ok(average < 30, 'average dead ends ' + average);
-  assert.ok(average > 5, 'a maze, not an open field: ' + average);
+  const R = api.RULES;
+  let deadEnds = 0;
+  let standing = 0;
+  for (let seed = 0; seed < 50; seed++) {
+    const stats = roomStats(make(seed).level);
+    deadEnds += stats.deadEndRooms;
+    standing += stats.standing;
+  }
+  // A plain depth-first maze over 24x14 rooms has about a tenth of its rooms
+  // as dead ends (about 34); with half braided, some sides loosened and the
+  // halls, the count is well below that.
+  assert.ok(deadEnds / 50 < 25, 'average dead-end rooms ' + deadEnds / 50);
+  assert.ok(deadEnds / 50 > 2, 'some dead ends are left: ' + deadEnds / 50);
+  const inner = (R.mazeCols - 1) * R.mazeRows + (R.mazeRows - 1) * R.mazeCols;
+  const share = standing / 50 / inner;
+  assert.ok(share > 0.2 && share < 0.5, 'a maze, not an open field: share of inner wall sides standing ' + share);
 });
 
 test('ASM-2: the same seed gives a byte-identical level and RNG state', () => {

@@ -62,7 +62,7 @@ test('every glyph is exactly 16 rows of one byte', () => {
     assert.ok(c >= 0 && c <= 255);
     assert.equal(game.hasGlyph(c), true);
   }
-  assert.equal(game.hasGlyph(0x01), false);
+  assert.equal(game.hasGlyph(0x03), false);
   assert.equal(game.hasGlyph(300), false);
 });
 

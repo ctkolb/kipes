@@ -1,7 +1,7 @@
 'use strict';
 
 // S6 scoring: SCR-1..SCR-5 (S6-SC1..SC7). Points are awarded only inside step(),
-// once for each hunter or hive destroyed by a shot (D-8, D-6).
+// once for each hunter or hive destroyed by a shot (D-8, D-6), plus the level bonus of D-9.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -29,6 +29,9 @@ function build(rows, x, y) {
 const hunter = (x, y) => ({ x: x, y: y });
 const hive = (x, y, hp) => ({ x: x, y: y, hp: hp });
 const shot = (x, y, facing) => ({ x: x, y: y, facing: facing });
+// A hive out of the way that outlives the test, so the level is not cleared
+// and the level bonus (D-9) stays out of the sums.
+const spare = (x, y) => ({ x: x, y: y, hp: 99 });
 
 // First seed whose first n wander rolls are all 10 or more, so hunters chase.
 function quietSeed(n) {
@@ -99,7 +102,7 @@ test('S6-SC2: two shots entering one hunter in the same sub-step award once', ()
 
 test('S6-SC3, SCR-3: a hive hit but not destroyed scores nothing; the destroying shot awards scoreHive', () => {
   const s = build(room(9, 3), 1, 1);
-  s.hives.push(hive(4, 1, 3));
+  s.hives.push(hive(4, 1, 3), spare(7, 1));
   s.shots.push(shot(3, 1, 2));
   api.step(s, {});
   assert.equal(s.hives[0].hp, 2);
@@ -110,17 +113,17 @@ test('S6-SC3, SCR-3: a hive hit but not destroyed scores nothing; the destroying
   assert.equal(s.score, 0);
   s.shots.push(shot(3, 1, 2));
   api.step(s, {});
-  assert.deepEqual(s.hives, []);
+  assert.deepEqual(s.hives, [spare(7, 1)]);
   assert.equal(s.score, 100);
 });
 
 test('S6-SC3: several shots on a hive with fewer hit points award once', () => {
   for (const [hp, shots] of [[1, 2], [2, 2], [1, 3]]) {
     const s = build(room(9, 3), 1, 1);
-    s.hives.push(hive(4, 1, hp));
+    s.hives.push(hive(4, 1, hp), spare(7, 1));
     for (let i = 0; i < shots; i++) s.shots.push(shot(3, 1, 2));
     api.step(s, {});
-    assert.deepEqual(s.hives, [], 'hp ' + hp + ' shots ' + shots);
+    assert.deepEqual(s.hives, [spare(7, 1)], 'hp ' + hp + ' shots ' + shots);
     assert.equal(s.score, 100, 'hp ' + hp + ' shots ' + shots);
   }
 });
@@ -166,23 +169,39 @@ test('S6-SC4, SCR-4: wall hits, misses, refused fire, moves, spawns and contact 
 test('S6-SC5, SCR-2, SCR-3: kills add up inside one tick', () => {
   const one = build(room(9, 5), 1, 1);
   one.hunters.push(hunter(4, 1));
-  one.hives.push(hive(4, 2, 1));
+  one.hives.push(hive(4, 2, 1), spare(7, 3));
   one.shots.push(shot(3, 1, 2), shot(3, 2, 2));
   api.step(one, {});
   assert.equal(one.score, 110);
 
   const two = build(room(9, 5), 1, 1);
-  two.hives.push(hive(4, 2, 1), hive(4, 3, 1));
+  two.hives.push(hive(4, 2, 1), hive(4, 3, 1), spare(7, 1));
   two.shots.push(shot(3, 2, 2), shot(3, 3, 2));
   api.step(two, {});
   assert.equal(two.score, 200);
 
   const three = build(room(9, 5), 1, 1);
   three.hunters.push(hunter(4, 1));
-  three.hives.push(hive(4, 2, 1), hive(4, 3, 1));
+  three.hives.push(hive(4, 2, 1), hive(4, 3, 1), spare(7, 1));
   three.shots.push(shot(3, 1, 2), shot(3, 2, 2), shot(3, 3, 2));
   api.step(three, {});
   assert.equal(three.score, 210);
+});
+
+test('SCR-5 (D-9): the shot that clears the level adds scoreLevel times the level number, once', () => {
+  assert.equal(api.RULES.scoreLevel, 250);
+  for (const number of [1, 2, 7]) {
+    const s = build(room(9, 3), 1, 1);
+    s.level.number = number;
+    s.hives.push(hive(4, 1, 1));
+    s.shots.push(shot(3, 1, 2));
+    api.step(s, {});
+    assert.equal(s.status, 'clear');
+    assert.equal(s.score, api.RULES.scoreHive + api.RULES.scoreLevel * number, 'level ' + number);
+    assert.ok(s.events.includes('levelClear'));
+    for (let t = 0; t < 20; t++) api.step(s, {});
+    assert.equal(s.score, api.RULES.scoreHive + api.RULES.scoreLevel * number, 'the bonus is not added again');
+  }
 });
 
 test('S6-SC5: a kill in each of the two hit resolutions of one tick scores both', () => {

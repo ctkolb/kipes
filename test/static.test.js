@@ -2,6 +2,7 @@
 
 // ENV-2 no network/dependencies, ENV-3 classic script loads with and without CommonJS,
 // DSP-5 no CSS effects, sprites, images, text drawing or filters.
+// v0.2.0 (D-9): saved settings and scores (cookie and local storage) and oscillator sound are allowed.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -48,11 +49,12 @@ test('index.html uses no CSS effects and asks for pixelated integer scaling', ()
   assert.doesNotMatch(html, /image-rendering\s*:\s*(auto|smooth|high-quality)/i);
 });
 
-test('src/game.js has no module syntax, network access, storage, image or text drawing calls', () => {
+test('src/game.js has no module syntax, network access, image, text drawing or sound file calls', () => {
   const src = stripJsComments(read('src/game.js'));
   const banned = [
     /\bimport\b/, /\bexport\b/, /\bfetch\b/, /\bXMLHttpRequest\b/, /\bWebSocket\b/, /\bEventSource\b/,
-    /\bsendBeacon\b/, /\bimportScripts\b/, /\bWorker\b/, /\blocalStorage\b/, /\bsessionStorage\b/, /\bindexedDB\b/,
+    /\bsendBeacon\b/, /\bimportScripts\b/, /\bWorker\b/, /\bsessionStorage\b/, /\bindexedDB\b/, /\bcaches\b/,
+    /\bnew\s+Audio\b/, /\bdecodeAudioData\b/, /\bcreateBufferSource\b/, /\bcreateMediaElementSource\b/,
     /\bfillText\b/, /\bstrokeText\b/, /\bdrawImage\b/, /\bcreateImageBitmap\b/, /\bnew\s+Image\b/,
     /\bImage\s*\(/, /\bfilter\b/, /\bshadowBlur\b/, /\bshadowColor\b/, /\bglobalAlpha\b/,
     /\bglobalCompositeOperation\b/, /\beval\b/, /\bsetTimeout\b/, /\bsetInterval\b/,
@@ -60,12 +62,25 @@ test('src/game.js has no module syntax, network access, storage, image or text d
   ];
   for (const re of banned) assert.doesNotMatch(src, re, String(re));
   assert.doesNotMatch(read('src/game.js'), /https?:/i, 'no URL anywhere, comments included');
+  // D-9: the settings and the score table are saved, so the page may use a
+  // cookie and local storage, and only inside createStore.
+  const store = src.slice(src.indexOf('function createStore'), src.indexOf('function createSpeaker'));
+  const rest = src.replace(store, '');
+  assert.match(store, /\.cookie\b/);
+  assert.match(store, /\blocalStorage\b/);
+  assert.doesNotMatch(rest, /\blocalStorage\b|\.cookie\b/, 'storage is touched only in createStore');
+  // D-9: sound is made with one oscillator, never from a file.
+  assert.match(src, /createOscillator/);
   assert.match(src, /imageSmoothingEnabled\s*=\s*false/);
   assert.doesNotMatch(src, /imageSmoothingEnabled\s*=\s*true/);
 });
 
 const SURFACE = ['PALETTE', 'COLS', 'ROWS', 'CELL_W', 'CELL_H', 'attr', 'fgIndex', 'bgIndex', 'GLYPHS', 'hasGlyph',
-  'createBuffer', 'put', 'get', 'fill', 'text', 'box', 'rasterize', 'titleScreen', 'fitScale', 'paint', 'boot'];
+  'createBuffer', 'put', 'get', 'fill', 'text', 'box', 'rasterize', 'titleScreen', 'fitScale', 'paint', 'boot',
+  'VERSION', 'FACE', 'WALL_CODES', 'paintCells', 'playingScreen', 'pausedScreen', 'settingsScreen', 'scoresScreen',
+  'gameOverScreen', 'screenFor', 'wallCode', 'cameraFor', 'hudLayout', 'playView', 'createStore', 'createSpeaker',
+  'SKILLS', 'SFX', 'skillRules', 'difficulty', 'defaultSettings', 'scoreRank', 'addScore', 'createFlow', 'flowStep',
+  'pauseFlow', 'SOUNDS', 'soundFor', 'encodeSettings', 'decodeSettings', 'encodeScores', 'decodeScores'];
 
 test('require() exposes the CommonJS interface', () => {
   const api = require('../src/game.js');

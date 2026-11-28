@@ -1,26 +1,36 @@
 /*
- * Maze arcade: text-mode foundation, title screen and the headless simulation.
+ * Maze arcade: a text-mode maze shooter with a scrolling playfield.
  *
  * One classic script. It works as a plain <script> in the browser (exposes
  * the global MazeArcade and starts itself) and under Node (CommonJS export).
- * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, SIMULATION, INPUT, LOOP,
- * BROWSER. The simulation is headless: a seeded RNG, a generated maze,
- * player movement, shots, hives that spawn hunters, hunters that chase the
- * player, lives, score, levels and the title / playing / game over flow. INPUT
- * turns key events into the flow's input, LOOP is a fixed-tick accumulator
- * with an injected clock, and BROWSER wires them to the page.
+ * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, SIMULATION, INPUT, SOUND,
+ * STORE, LOOP, BROWSER. The simulation is headless: a seeded RNG, a generated
+ * maze of wide rooms, player movement, shots, hives that spawn hunters with
+ * moods, lives, score, levels, and the flow of title, settings, playing,
+ * paused, initials entry and game over. INPUT turns key events into the
+ * flow's input, SOUND holds the square-wave effect tables, STORE the text
+ * formats of the saved settings and score table, LOOP is a fixed-tick
+ * accumulator with an injected clock, and BROWSER wires them to the page.
  */
 (function (root) {
   'use strict';
+
+  const VERSION = '0.2.0';
 
   // ---- PALETTE -----------------------------------------------------------
   // The 16 standard DOS/VGA colours. An attribute byte is bg << 4 | fg;
   // all 16 background colours are usable (blink is not emulated).
 
+  // COLS x ROWS is the menu grid and the default buffer size. The playing
+  // view may be any size from MIN_COLS x MIN_ROWS to MAX_COLS x MAX_ROWS.
   const COLS = 80;
   const ROWS = 25;
   const CELL_W = 8;
   const CELL_H = 16;
+  const MIN_COLS = 40;
+  const MIN_ROWS = 12;
+  const MAX_COLS = 400;
+  const MAX_ROWS = 200;
 
   const PALETTE = [
     [0, 0, 0], [0, 0, 170], [0, 170, 0], [0, 170, 170],
@@ -129,6 +139,38 @@
   drawn(0x20, 0, '.......');
   drawn('-'.charCodeAt(0), 7, '.#####./.#####.');
   drawn('.'.charCodeAt(0), 11, '..###../..###..');
+  drawn(':'.charCodeAt(0), 5, '..###../..###../......./......./......./..###../..###..');
+  drawn('='.charCodeAt(0), 5, '.#####./.#####./......./......./.#####./.#####.');
+  drawn('+'.charCodeAt(0), 5, '...##.../...##.../.######./.######./...##.../...##...');
+  drawn('!'.charCodeAt(0), 3, '...##.../...##.../...##.../...##.../...##.../...##.../...##.../......../...##.../...##...');
+  drawn('_'.charCodeAt(0), 13, '#######/#######');
+  drawn('/'.charCodeAt(0), 3, '......#/.....##/.....#./....##./....#../...##../...#.../..##.../..#..../.##....');
+
+  // Arrows and pointers: 0x18 up, 0x19 down, 0x1a right, 0x1b left, 0x10 and
+  // 0x11 the solid right and left pointers of menus.
+  drawn(0x18, 3, '...##.../..####../.######./...##.../...##.../...##.../...##.../...##.../...##.../...##...');
+  drawn(0x19, 3, '...##.../...##.../...##.../...##.../...##.../...##.../...##.../.######./..####../...##...');
+  drawn(0x1a, 5, '.....#../.....##./########/########/.....##./.....#..');
+  drawn(0x1b, 5, '..#...../.##...../########/########/.##...../..#.....');
+  drawn(0x10, 4, '#....../###..../#####../#######/#######/#####../###..../#......');
+  drawn(0x11, 4, '......#/....###/..#####/#######/#######/..#####/....###/......#');
+
+  // Faces, one cell each, rows 3-12. 0x01 is the open face of a calm hunter
+  // and 0x02 the solid face of the player, as in the code page. The codes
+  // 0x80-0x83 hold accented letters in the code page; the game prints none,
+  // so they carry the other expressions: 0x80 eyes shut (a blink), 0x81
+  // angry, 0x82 scared, 0x83 a wide grin.
+  const FACE = Object.freeze({ calm: 0x01, player: 0x02, blink: 0x80, angry: 0x81, scared: 0x82, grin: 0x83 });
+  drawn(FACE.calm, 3, '..####../.#....#./#.#..#.#/#.#..#.#/#......#/#.#..#.#/#..##..#/#......#/.#....#./..####..');
+  drawn(FACE.blink, 3, '..####../.#....#./#......#/#.#..#.#/#......#/#.#..#.#/#..##..#/#......#/.#....#./..####..');
+  drawn(FACE.angry, 3, '..####../.#....#./##....##/#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/.#....#./..####..');
+  drawn(FACE.scared, 3, '..####../.#....#./#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/#..##..#/.#....#./..####..');
+  drawn(FACE.grin, 3, '..####../.#....#./#.#..#.#/#.#..#.#/#......#/#.####.#/#.#..#.#/#..##..#/.#....#./..####..');
+  drawn(FACE.player, 3, '..####../.######./########/##.##.##/##.##.##/########/##.##.##/###..###/.######./..####..');
+
+  // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
+  drawn(0xf9, 7, '...##.../...##...');
+  drawn(0xfe, 6, '..####../..####../..####../..####..');
 
   // Single-line box pieces: strokes are two pixels wide, centred on columns
   // 3-4 and rows 7-8, and reach the cell edge so neighbours join.
@@ -153,6 +195,18 @@
   GLYPHS[0xbf] = lineGlyph(false, true, true, false);
   GLYPHS[0xc0] = lineGlyph(true, false, false, true);
   GLYPHS[0xd9] = lineGlyph(true, false, true, false);
+  GLYPHS[0xc3] = lineGlyph(true, true, false, true);
+  GLYPHS[0xb4] = lineGlyph(true, true, true, false);
+  GLYPHS[0xc2] = lineGlyph(false, true, true, true);
+  GLYPHS[0xc1] = lineGlyph(true, false, true, true);
+  GLYPHS[0xc5] = lineGlyph(true, true, true, true);
+
+  // The line piece of a wall cell from which of its four neighbours are
+  // walls, indexed by up | down << 1 | left << 2 | right << 3.
+  const WALL_CODES = Object.freeze([
+    0xfe, 0xb3, 0xb3, 0xb3, 0xc4, 0xd9, 0xbf, 0xb4,
+    0xc4, 0xc0, 0xda, 0xc3, 0xc4, 0xc1, 0xc2, 0xc5,
+  ]);
 
   function patterned(even, odd) {
     const g = [];
@@ -178,14 +232,20 @@
   }
 
   // ---- BUFFER ------------------------------------------------------------
-  // An 80x25 grid of cells: a CP437 code (0-255) and an attribute byte each.
+  // A grid of cells: a CP437 code (0-255) and an attribute byte each. The
+  // default is the 80x25 menu grid; the playing view asks for its own size.
 
-  function createBuffer() {
-    const codes = new Uint8Array(COLS * ROWS);
-    const attrs = new Uint8Array(COLS * ROWS);
+  function createBuffer(cols, rows) {
+    const c = cols === undefined ? COLS : cols;
+    const r = rows === undefined ? ROWS : rows;
+    if (!Number.isInteger(c) || !Number.isInteger(r) || c < 1 || r < 1 || c > MAX_COLS || r > MAX_ROWS) {
+      throw new RangeError('buffer size must be whole numbers from 1x1 to ' + MAX_COLS + 'x' + MAX_ROWS);
+    }
+    const codes = new Uint8Array(c * r);
+    const attrs = new Uint8Array(c * r);
     codes.fill(0x20);
     attrs.fill(0x07);
-    return { cols: COLS, rows: ROWS, codes: codes, attrs: attrs };
+    return { cols: c, rows: r, codes: codes, attrs: attrs };
   }
 
   function checkByte(n, name) {
@@ -263,109 +323,355 @@
   // Pure conversion of a buffer into RGBA pixels. Every pixel is exactly a
   // palette colour; each source pixel becomes a scale x scale block.
 
-  function rasterize(b, scale) {
+  // The palette as whole RGBA pixels in this machine's byte order.
+  const PALETTE_WORDS = (function () {
+    const bytes = new Uint8ClampedArray(4);
+    const word = new Uint32Array(bytes.buffer);
+    const out = new Uint32Array(16);
+    for (let i = 0; i < 16; i++) {
+      bytes[0] = PALETTE[i][0];
+      bytes[1] = PALETTE[i][1];
+      bytes[2] = PALETTE[i][2];
+      bytes[3] = 255;
+      out[i] = word[0];
+    }
+    return out;
+  })();
+
+  const BLANK_GLYPH = Object.freeze(new Array(CELL_H).fill(0));
+
+  function checkScale(scale) {
     if (typeof scale !== 'number' || !Number.isInteger(scale) || scale < 1) {
       throw new RangeError('scale must be an integer of at least 1');
     }
-    const width = COLS * CELL_W * scale;
-    const height = ROWS * CELL_H * scale;
-    const data = new Uint8ClampedArray(width * height * 4);
-    const blank = new Array(16).fill(0);
-    for (let cy = 0; cy < ROWS; cy++) {
-      for (let cx = 0; cx < COLS; cx++) {
-        const i = cy * COLS + cx;
-        const glyph = hasGlyph(b.codes[i]) ? GLYPHS[b.codes[i]] : blank;
-        const fg = PALETTE[fgIndex(b.attrs[i])];
-        const bg = PALETTE[bgIndex(b.attrs[i])];
+  }
+
+  // Paints the cells of b into frame (made by rasterize for a buffer of the
+  // same size at the same scale). With prev, a buffer of the same size that
+  // the frame shows now, only cells that differ are painted. Returns the
+  // pixel rectangle { x, y, w, h } that holds every change, or null when
+  // nothing changed.
+  function paintCells(frame, b, scale, prev) {
+    checkScale(scale);
+    if (frame.width !== b.cols * CELL_W * scale || frame.height !== b.rows * CELL_H * scale) {
+      throw new RangeError('frame does not match the buffer at this scale');
+    }
+    const px = new Uint32Array(frame.data.buffer, frame.data.byteOffset, frame.data.length >> 2);
+    const width = frame.width;
+    const cellW = CELL_W * scale;
+    const diff = prev !== undefined && prev !== null && prev.cols === b.cols && prev.rows === b.rows;
+    let x0 = b.cols;
+    let y0 = b.rows;
+    let x1 = -1;
+    let y1 = -1;
+    for (let cy = 0; cy < b.rows; cy++) {
+      for (let cx = 0; cx < b.cols; cx++) {
+        const i = cy * b.cols + cx;
+        if (diff && prev.codes[i] === b.codes[i] && prev.attrs[i] === b.attrs[i]) continue;
+        if (cx < x0) x0 = cx;
+        if (cx > x1) x1 = cx;
+        if (cy < y0) y0 = cy;
+        if (cy > y1) y1 = cy;
+        const glyph = hasGlyph(b.codes[i]) ? GLYPHS[b.codes[i]] : BLANK_GLYPH;
+        const fg = PALETTE_WORDS[fgIndex(b.attrs[i])];
+        const bg = PALETTE_WORDS[bgIndex(b.attrs[i])];
+        const left = cx * cellW;
         for (let gy = 0; gy < CELL_H; gy++) {
           const bits = glyph[gy];
-          for (let sy = 0; sy < scale; sy++) {
-            const py = (cy * CELL_H + gy) * scale + sy;
-            for (let gx = 0; gx < CELL_W; gx++) {
-              const rgb = (bits >> (7 - gx)) & 1 ? fg : bg;
-              for (let sx = 0; sx < scale; sx++) {
-                const o = (py * width + (cx * CELL_W + gx) * scale + sx) * 4;
-                data[o] = rgb[0];
-                data[o + 1] = rgb[1];
-                data[o + 2] = rgb[2];
-                data[o + 3] = 255;
-              }
-            }
+          const first = (cy * CELL_H + gy) * scale * width + left;
+          let o = first;
+          for (let gx = 0; gx < CELL_W; gx++) {
+            const word = (bits >> (7 - gx)) & 1 ? fg : bg;
+            for (let sx = 0; sx < scale; sx++) px[o++] = word;
           }
+          for (let sy = 1; sy < scale; sy++) px.copyWithin(first + sy * width, first, first + cellW);
         }
       }
     }
-    return { width: width, height: height, data: data };
+    if (x1 < 0) return null;
+    return { x: x0 * cellW, y: y0 * CELL_H * scale, w: (x1 - x0 + 1) * cellW, h: (y1 - y0 + 1) * CELL_H * scale };
+  }
+
+  function rasterize(b, scale) {
+    checkScale(scale);
+    const width = b.cols * CELL_W * scale;
+    const height = b.rows * CELL_H * scale;
+    const frame = { width: width, height: height, data: new Uint8ClampedArray(width * height * 4) };
+    paintCells(frame, b, scale, null);
+    return frame;
   }
 
   // ---- SCREENS -----------------------------------------------------------
-  // Screens are pure functions that return a fresh buffer.
+  // Screens are pure functions that return a fresh buffer. The menus are
+  // 80x25; the playing screen is whatever size the view asks for.
 
-  function centred(str) {
-    return Math.floor((COLS - str.length) / 2);
+  function centredIn(b, str) {
+    return Math.floor((b.cols - str.length) / 2);
   }
 
-  function titleScreen() {
+  function centreText(b, y, str, at) {
+    text(b, centredIn(b, str), y, str, at);
+  }
+
+  function framed() {
     const b = createBuffer();
     fill(b, 0x20, attr(7, 0));
     box(b, 1, 1, 78, 23, attr(11, 0));
-
-    const title = 'M A Z E   A R C A D E';
-    text(b, centred(title), 5, title, attr(14, 0));
-
-    let bar = '';
-    for (let i = 0; i < 5; i++) bar += String.fromCharCode(0xb0, 0xb1, 0xb2, 0xdb, 0xb2, 0xb1, 0xb0);
-    text(b, centred(bar), 7, bar, attr(12, 0));
-
-    const premise = 'DESTROY THE HIVES - OUTRUN THE HUNTERS';
-    text(b, centred(premise), 10, premise, attr(10, 0));
-
-    const keys = 'ARROWS MOVE   SPACE FIRES';
-    text(b, centred(keys), 13, keys, attr(7, 0));
-
-    const prompt = 'PRESS ENTER TO START';
-    text(b, centred(prompt), 15, prompt, attr(15, 0));
-
-    // All sixteen palette colours as solid two-cell swatches inside a frame.
-    box(b, 23, 18, 34, 3, attr(8, 0));
-    for (let c = 0; c < 16; c++) {
-      put(b, 24 + c * 2, 19, 0xdb, attr(c, 0));
-      put(b, 25 + c * 2, 19, 0xdb, attr(c, 0));
-    }
     return b;
   }
 
-  // A whole count shown on the game-over screen: a safe integer of at least min.
+  // A score as at least six digits.
+  function sixDigits(n) {
+    let s = String(n);
+    while (s.length < 6) s = '0' + s;
+    return s;
+  }
+
+  const TITLE_LABELS = Object.freeze(['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES']);
+
+  // The title screen. view is { cursor, skill, top }: the highlighted menu
+  // row (0), the skill index shown beside DIFFICULTY (NORMAL) and the best
+  // score-table entry or null (none). A bad view throws a RangeError.
+  function titleScreen(view) {
+    const v = view === undefined ? {} : view;
+    if (typeof v !== 'object' || v === null) throw new RangeError('view must be an object');
+    const cursor = v.cursor === undefined ? 0 : v.cursor;
+    if (!Number.isInteger(cursor) || cursor < 0 || cursor >= TITLE_LABELS.length) throw new RangeError('cursor must be a menu row');
+    const skill = SKILLS[skillIndex(v.skill)];
+    const b = framed();
+
+    centreText(b, 3, 'M A Z E   A R C A D E', attr(14, 0));
+
+    let bar = '';
+    for (let i = 0; i < 5; i++) bar += String.fromCharCode(0xb0, 0xb1, 0xb2, 0xdb, 0xb2, 0xb1, 0xb0);
+    centreText(b, 5, bar, attr(12, 0));
+
+    centreText(b, 7, 'DESTROY THE HIVES - OUTRUN THE HUNTERS', attr(10, 0));
+
+    const legend = [
+      [FACE.calm, 10, 'CALM'], [FACE.angry, 12, 'HUNTING'], [FACE.scared, 9, 'SCARED'],
+      [0xdb, 13, 'HIVE'], [FACE.player, 15, 'YOU'],
+    ];
+    let x = 17;
+    for (const [code, colour, word] of legend) {
+      put(b, x, 9, code, attr(colour, 0));
+      text(b, x + 2, 9, word, attr(7, 0));
+      x += word.length + 5;
+    }
+
+    for (let i = 0; i < TITLE_LABELS.length; i++) {
+      const on = i === cursor;
+      if (on) put(b, 29, 11 + i, 0x10, attr(14, 0));
+      text(b, 31, 11 + i, TITLE_LABELS[i], attr(on ? 15 : 7, 0));
+      if (i === 1) {
+        if (on) put(b, 44, 11 + i, 0x11, attr(14, 0));
+        text(b, 46, 11 + i, skill.name, attr(on ? 15 : 7, 0));
+        if (on) put(b, 47 + skill.name.length, 11 + i, 0x10, attr(14, 0));
+      }
+    }
+
+    centreText(b, 16, 'ARROWS MOVE   SPACE FIRES   P PAUSES   M MUTES', attr(7, 0));
+    centreText(b, 17, '+ AND - CHANGE THE FONT SIZE WHILE PLAYING', attr(7, 0));
+
+    // All sixteen palette colours as solid two-cell swatches inside a frame.
+    box(b, 23, 19, 34, 3, attr(8, 0));
+    for (let c = 0; c < 16; c++) {
+      put(b, 24 + c * 2, 20, 0xdb, attr(c, 0));
+      put(b, 25 + c * 2, 20, 0xdb, attr(c, 0));
+    }
+
+    if (typeof v.top === 'object' && v.top !== null) {
+      text(b, 3, 22, 'TOP ' + sixDigits(v.top.score) + ' ' + v.top.name, attr(11, 0));
+    }
+    const version = 'V' + VERSION;
+    text(b, 77 - version.length, 22, version, attr(8, 0));
+    return b;
+  }
+
+  // A whole count shown on a screen: a safe integer of at least min.
   function checkTally(v, name, min) {
     if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < min) {
       throw new RangeError(name + ' must be a whole number of at least ' + min);
     }
   }
 
-  // The screen shown when the game ends: { score, level } in decimal. A bad
-  // argument throws a RangeError before anything is drawn.
+  // The score table from row y on: scoreSlots rows, each rank, initials,
+  // score, level and skill; an empty slot is dashes. Row `rank` is
+  // highlighted.
+  function drawScores(b, y, scores, rank) {
+    for (let i = 0; i < RULES.scoreSlots; i++) {
+      const e = i < scores.length ? scores[i] : null;
+      let line = (i < 9 ? ' ' : '') + (i + 1) + '  ';
+      if (e === null) {
+        line += '---  ------';
+      } else {
+        let name = String(e.name);
+        while (name.length < RULES.nameLength) name += ' ';
+        line += name + '  ' + sixDigits(e.score) + '  LEVEL ' + (e.level < 10 ? ' ' : '') + e.level + '  ' + SKILLS[skillIndex(e.skill)].name;
+      }
+      while (line.length < 33) line += ' ';
+      text(b, 23, y + i, line, i === rank ? attr(15, 1) : attr(e === null ? 8 : 7, 0));
+    }
+  }
+
+  function checkScores(scores) {
+    if (!Array.isArray(scores)) throw new RangeError('scores must be an array');
+    for (let i = 0; i < scores.length; i++) {
+      const e = scores[i];
+      if (typeof e !== 'object' || e === null || typeof e.name !== 'string') throw new RangeError('score entry ' + i + ' is malformed');
+      checkTally(e.score, 'entry score', 0);
+      checkTally(e.level, 'entry level', 1);
+      skillIndex(e.skill);
+    }
+  }
+
+  // The screen shown when the game ends: { score, level } in decimal over the
+  // score table. Optional fields: scores (the table, empty when left out),
+  // rank (the row this game took, highlighted), skill, and entry (the
+  // initials typed so far: the screen then shows where the score will go
+  // and asks for the initials). A bad argument throws a RangeError before
+  // anything is drawn.
   function gameOverScreen(result) {
     if (typeof result !== 'object' || result === null) throw new RangeError('result must be an object');
     checkTally(result.score, 'score', 0);
     checkTally(result.level, 'level', 1);
-    const b = createBuffer();
-    fill(b, 0x20, attr(7, 0));
-    box(b, 1, 1, 78, 23, attr(11, 0));
-    const lines = [
-      [7, 'GAME OVER', 12],
-      [11, 'SCORE ' + result.score, 14],
-      [13, 'LEVEL ' + result.level, 10],
-      [17, 'PRESS ENTER TO CONTINUE', 15],
-    ];
-    for (const [y, str, colour] of lines) text(b, centred(str), y, str, attr(colour, 0));
+    const scores = result.scores === undefined ? [] : result.scores;
+    checkScores(scores);
+    const entering = typeof result.entry === 'string';
+    let shown = scores;
+    let rank = Number.isInteger(result.rank) ? result.rank : -1;
+    if (entering) {
+      rank = scoreRank(scores, result.score);
+      if (rank >= 0) {
+        let name = result.entry;
+        if (name.length < RULES.nameLength) name += '_';
+        shown = scores.slice();
+        shown.splice(rank, 0, { name: name, score: result.score, level: result.level, skill: skillIndex(result.skill) });
+        if (shown.length > RULES.scoreSlots) shown.length = RULES.scoreSlots;
+      }
+    }
+    const b = framed();
+    centreText(b, 3, 'GAME OVER', attr(12, 0));
+    centreText(b, 5, 'SCORE ' + result.score, attr(14, 0));
+    centreText(b, 6, 'LEVEL ' + result.level, attr(10, 0));
+    centreText(b, 8, 'HIGH SCORES', attr(11, 0));
+    drawScores(b, 10, shown, rank);
+    if (entering) centreText(b, 21, 'NEW HIGH SCORE - TYPE YOUR INITIALS AND PRESS ENTER', attr(14, 0));
+    else centreText(b, 21, 'PRESS ENTER TO CONTINUE', attr(15, 0));
     return b;
   }
 
-  // The screen shown while playing: the HUD on row 0 (score, lives, level)
-  // and the playfield below it, drawn from the game state without changing it.
-  // Only glyphs the font already has are used. A game that is not shaped like
-  // a game state throws a RangeError before anything is drawn.
-  function playingScreen(g) {
+  // The score table on its own, reached from the title.
+  function scoresScreen(scores) {
+    const list = scores === undefined ? [] : scores;
+    checkScores(list);
+    const b = framed();
+    centreText(b, 3, 'H I G H   S C O R E S', attr(14, 0));
+    drawScores(b, 7, list, -1);
+    centreText(b, 20, 'PRESS ENTER TO RETURN', attr(15, 0));
+    return b;
+  }
+
+  const SFX_LABELS = Object.freeze({
+    fire: 'SHOT FIRED', kill: 'HUNTER DESTROYED', hiveHit: 'HIVE HIT', hiveDown: 'HIVE DESTROYED',
+    spawn: 'HUNTER SPAWNS', alert: 'HUNTER ALERT', lifeLost: 'LIFE LOST', levelClear: 'LEVEL CLEAR',
+    gameOver: 'GAME OVER', highScore: 'HIGH SCORE', menu: 'MENU AND PAUSE',
+  });
+
+  // The settings screen for settings `st` with row `cursor` highlighted.
+  // view is the size of the playing view at the current font size, shown
+  // beside the font size when given. inGame adds a note that the difficulty
+  // applies from the next game.
+  function settingsScreen(st, cursor, view, inGame) {
+    if (typeof st !== 'object' || st === null || typeof st.sfx !== 'object' || st.sfx === null) throw new RangeError('settings must be an object');
+    if (!Number.isInteger(cursor) || cursor < 0 || cursor >= SETTINGS_ITEMS) throw new RangeError('cursor must be a settings row');
+    const b = framed();
+    centreText(b, 2, 'S E T T I N G S', attr(14, 0));
+    function row(i, y, label, value) {
+      const on = i === cursor;
+      if (on) put(b, 20, y, 0x10, attr(14, 0));
+      text(b, 22, y, label, attr(on ? 15 : 7, 0));
+      if (value === null) return;
+      if (on) put(b, 44, y, 0x11, attr(14, 0));
+      text(b, 46, y, value, attr(on ? 15 : (value === 'OFF' ? 8 : 10), 0));
+      if (on) put(b, 47 + value.length, y, 0x10, attr(14, 0));
+    }
+    row(0, 4, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
+    if (inGame === true) text(b, 58, 4, 'FROM THE NEXT GAME', attr(8, 0));
+    row(1, 5, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
+    if (typeof view === 'object' && view !== null && Number.isInteger(view.cols) && Number.isInteger(view.rows)) {
+      text(b, 58, 5, 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
+    }
+    row(2, 6, 'SOUND', st.sound ? 'ON' : 'OFF');
+    row(3, 7, 'VOLUME', String(st.volume));
+    text(b, 22, 9, 'SOUND EFFECTS', attr(11, 0));
+    for (let i = 0; i < SFX.length; i++) {
+      row(SETTINGS_FIXED + i, 10 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
+    }
+    row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
+    centreText(b, 24, 'UP AND DOWN SELECT   LEFT AND RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
+    return b;
+  }
+
+  // The line piece for the wall cell (x, y) of a level: it joins the walls
+  // beside it.
+  function wallCode(level, x, y) {
+    function wall(wx, wy) {
+      return wx >= 0 && wy >= 0 && wx < level.w && wy < level.h && level.rows[wy].charAt(wx) === '#';
+    }
+    return WALL_CODES[(wall(x, y - 1) ? 1 : 0) | (wall(x, y + 1) ? 2 : 0) | (wall(x - 1, y) ? 4 : 0) | (wall(x + 1, y) ? 8 : 0)];
+  }
+
+  // The level cell shown in the top-left cell of a vw x vh window that
+  // follows the player: the player sits in the middle, the window stops at
+  // the level edges, and a level smaller than the window is centred in it
+  // (the result is then negative on that axis).
+  function cameraFor(level, player, vw, vh) {
+    function axis(pos, size, span) {
+      if (size <= span) return 0 - Math.floor((span - size) / 2);
+      return Math.max(0, Math.min(size - span, pos - Math.floor(span / 2)));
+    }
+    return { x: axis(player.x, level.w, vw), y: axis(player.y, level.h, vh) };
+  }
+
+  // Up to two arrows that point from the player to the nearest hive, or ''
+  // when no hive is left. A text cell is twice as tall as it is wide, so a
+  // row counts as two columns.
+  function hiveCompass(g) {
+    let best = null;
+    let bestD = Infinity;
+    for (let i = 0; i < g.hives.length; i++) {
+      const dx = g.hives[i].x - g.player.x;
+      const dy = (g.hives[i].y - g.player.y) * 2;
+      const d = Math.max(Math.abs(dx), Math.abs(dy));
+      if (d < bestD) {
+        bestD = d;
+        best = { dx: dx, dy: dy };
+      }
+    }
+    if (best === null) return '';
+    const ax = Math.abs(best.dx);
+    const ay = Math.abs(best.dy);
+    let out = '';
+    if (ay > 0 && ay * 2 >= ax) out += String.fromCharCode(best.dy < 0 ? 0x18 : 0x19);
+    if (ax > 0 && ax * 2 >= ay) out += String.fromCharCode(best.dx < 0 ? 0x1b : 0x1a);
+    return out;
+  }
+
+  function viewOf(opts) {
+    const o = opts === undefined ? {} : opts;
+    if (typeof o !== 'object' || o === null) throw new RangeError('view must be an object');
+    const cols = o.cols === undefined ? COLS : o.cols;
+    const rows = o.rows === undefined ? ROWS : o.rows;
+    if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < MIN_COLS || rows < MIN_ROWS || cols > MAX_COLS || rows > MAX_ROWS) {
+      throw new RangeError('view must be from ' + MIN_COLS + 'x' + MIN_ROWS + ' to ' + MAX_COLS + 'x' + MAX_ROWS + ' cells');
+    }
+    const hi = o.hi === undefined ? 0 : o.hi;
+    checkTally(hi, 'hi', 0);
+    return { cols: cols, rows: rows, hi: hi };
+  }
+
+  function checkGame(g) {
     if (typeof g !== 'object' || g === null) throw new RangeError('game must be an object');
     if (typeof g.level !== 'object' || g.level === null || !Array.isArray(g.level.rows)) throw new RangeError('game.level must have rows');
     if (typeof g.player !== 'object' || g.player === null) throw new RangeError('game.player must be an object');
@@ -373,32 +679,162 @@
     checkTally(g.score, 'score', 0);
     checkTally(g.lives, 'lives', 0);
     checkTally(g.level.number, 'level', 1);
-    const b = createBuffer();
+    skillIndex(g.skill);
+  }
+
+  // The HUD of row 0 for a game in a view `cols` wide, as a list of
+  // { key, x, str, attr } in screen order. From left to right: score, best
+  // score, lives, level, hives left (with the hive compass when the skill
+  // has one) and skill; the pause hint sits at the right edge. In a view too
+  // narrow for all of them each field is kept, in order of importance, only
+  // when it still fits: score, lives, level, hives, best score, pause hint,
+  // skill. Below NARROW_COLS columns the fields sit one space apart and
+  // LEVEL is written LVL, so the four that matter fit the smallest view.
+  const NARROW_COLS = 56;
+
+  function hudLayout(g, opts) {
+    checkGame(g);
+    const v = viewOf(opts);
+    const skill = skillRules(g.skill);
+    const narrow = v.cols < NARROW_COLS;
+    const gap = narrow ? 1 : 2;
+    let hives = 'HIVES ' + g.hives.length;
+    if (skill.compass) hives += ' ' + hiveCompass(g);
+    while (hives.length < 10) hives += ' ';
+    const all = [
+      { key: 'score', str: 'SCORE ' + sixDigits(g.score), attr: attr(14, 0), rank: 0 },
+      { key: 'hi', str: 'HI ' + sixDigits(Math.max(v.hi, g.score)), attr: attr(7, 0), rank: 4 },
+      { key: 'lives', str: 'LIVES ' + g.lives, attr: attr(10, 0), rank: 1 },
+      { key: 'level', str: (narrow ? 'LVL ' : 'LEVEL ') + g.level.number, attr: attr(11, 0), rank: 2 },
+      { key: 'hives', str: hives, attr: attr(13, 0), rank: 3 },
+      { key: 'skill', str: skill.name, attr: attr(9, 0), rank: 6 },
+      { key: 'pause', str: 'P=PAUSE', attr: attr(7, 0), rank: 5 },
+    ];
+    const kept = {};
+    let used = 1;
+    for (let rank = 0; rank < all.length; rank++) {
+      let seg = all[0];
+      for (let i = 0; i < all.length; i++) {
+        if (all[i].rank === rank) seg = all[i];
+      }
+      const need = seg.str.length + (used > 1 ? gap : 0);
+      if (used + need > v.cols - 1) continue;
+      used += need;
+      kept[seg.key] = true;
+    }
+    const out = [];
+    let x = 1;
+    for (let i = 0; i < all.length; i++) {
+      const seg = all[i];
+      if (kept[seg.key] !== true) continue;
+      const at = seg.key === 'pause' ? v.cols - 1 - seg.str.length : x;
+      out.push({ key: seg.key, x: at, str: seg.str, attr: seg.attr });
+      x += seg.str.length + gap;
+    }
+    return out;
+  }
+
+  // How a hunter looks: its mood picks the face and the colour. A calm
+  // hunter blinks now and then, and every hunter grins while the game's
+  // gloat runs. A hunter without a mood looks like one that hunts.
+  function hunterLook(g, i) {
+    const mood = g.hunters[i].mood;
+    const colour = mood === 'calm' ? 10 : (mood === 'scared' ? 9 : 12);
+    let code = mood === 'calm' ? FACE.calm : (mood === 'scared' ? FACE.scared : FACE.angry);
+    if (g.gloat > 0) code = FACE.grin;
+    else if (mood === 'calm' && Number.isInteger(g.tick) && (g.tick + i * 11) % 48 < 3) code = FACE.blink;
+    return { code: code, attr: attr(colour, 0) };
+  }
+
+  // The screen shown while playing: the HUD on row 0 and, below it, the part
+  // of the level around the player (cameraFor), drawn from the game state
+  // without changing it. opts is { cols, rows, hi }: the size of the view in
+  // cells (80x25) and the best score so far (0). Walls are line pieces; a
+  // hive wears down with its hit points and flashes just before it spawns.
+  // For the first bannerTicks ticks of a level a banner names it. Only
+  // glyphs the font has are used. A game that is not shaped like a game
+  // state, or a bad view, throws a RangeError before anything is drawn.
+  function playingScreen(g, opts) {
+    const hud = hudLayout(g, opts);
+    const v = viewOf(opts);
+    const b = createBuffer(v.cols, v.rows);
     fill(b, 0x20, attr(7, 0));
-    text(b, 1, 0, 'SCORE ' + g.score, attr(14, 0));
-    text(b, 30, 0, 'LIVES ' + g.lives, attr(10, 0));
-    text(b, 60, 0, 'LEVEL ' + g.level.number, attr(11, 0));
-    const ox = RULES.playfieldX;
-    const oy = RULES.playfieldY;
-    for (let y = 0; y < g.level.rows.length; y++) {
-      for (let x = 0; x < g.level.rows[y].length; x++) {
-        if (g.level.rows[y].charAt(x) === '#') put(b, ox + x, oy + y, 0xb1, attr(3, 0));
+    for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
+    const top = RULES.playfieldY;
+    const vh = v.rows - top;
+    const cam = cameraFor(g.level, g.player, v.cols, vh);
+    for (let sy = 0; sy < vh; sy++) {
+      const y = cam.y + sy;
+      if (y < 0 || y >= g.level.rows.length) continue;
+      const row = g.level.rows[y];
+      for (let sx = 0; sx < v.cols; sx++) {
+        const x = cam.x + sx;
+        if (x >= 0 && x < row.length && row.charAt(x) === '#') put(b, sx, top + sy, wallCode(g.level, x, y), attr(3, 0));
       }
     }
-    g.shots.forEach(function (s) { put(b, ox + s.x, oy + s.y, 0x2e, attr(15, 0)); });
-    g.hunters.forEach(function (h) { put(b, ox + h.x, oy + h.y, 0x58, attr(12, 0)); });
-    g.hives.forEach(function (h) { put(b, ox + h.x, oy + h.y, 0x48, attr(13, 0)); });
-    put(b, ox + g.player.x, oy + g.player.y, 0x4f, attr(14, 0));
+    function place(x, y, code, at) {
+      const sx = x - cam.x;
+      const sy = y - cam.y;
+      if (sx >= 0 && sy >= 0 && sx < v.cols && sy < vh) put(b, sx, top + sy, code, at);
+    }
+    g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
+    g.hives.forEach(function (h) {
+      const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
+      const about = typeof h.wait === 'number' && h.wait < 8;
+      place(h.x, h.y, code, attr(about ? 15 : 13, 0));
+    });
+    g.hunters.forEach(function (h, i) {
+      const look = hunterLook(g, i);
+      place(h.x, h.y, look.code, look.attr);
+    });
+    place(g.player.x, g.player.y, FACE.player, attr(15, 0));
+    if (Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
+      const banner = ' LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE ' : ' HIVES ');
+      centreText(b, 2, banner, attr(15, 1));
+    }
     return b;
   }
 
-  // The screen for the flow's mode: title, playing or game over.
-  function screenFor(flow) {
+  const PAUSE_LABELS = Object.freeze(['RESUME', 'SETTINGS', 'END GAME']);
+
+  // The playing screen with the pause menu boxed over its middle; row
+  // `cursor` of the menu is highlighted.
+  function pausedScreen(g, opts, cursor) {
+    const at = cursor === undefined ? 0 : cursor;
+    if (!Number.isInteger(at) || at < 0 || at >= PAUSE_LABELS.length) throw new RangeError('cursor must be a pause menu row');
+    const b = playingScreen(g, opts);
+    const w = 24;
+    const h = 7;
+    const x0 = Math.floor((b.cols - w) / 2);
+    const y0 = Math.floor((b.rows - h) / 2);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) put(b, x0 + x, y0 + y, 0x20, attr(7, 1));
+    }
+    box(b, x0, y0, w, h, attr(11, 1));
+    text(b, x0 + 9, y0 + 1, 'PAUSED', attr(14, 1));
+    for (let i = 0; i < PAUSE_LABELS.length; i++) {
+      if (i === at) put(b, x0 + 6, y0 + 3 + i, 0x10, attr(14, 1));
+      text(b, x0 + 8, y0 + 3 + i, PAUSE_LABELS[i], attr(i === at ? 15 : 7, 1));
+    }
+    return b;
+  }
+
+  // The screen for the flow's mode. view is the size of the playing view,
+  // { cols, rows }; the menus are always 80x25.
+  function screenFor(flow, view) {
     if (typeof flow !== 'object' || flow === null) throw new RangeError('flow must be an object');
-    if (flow.mode === 'title') return titleScreen();
-    if (flow.mode === 'playing') return playingScreen(flow.game);
-    if (flow.mode === 'gameover') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number });
-    throw new RangeError('flow mode must be title, playing or gameover');
+    const scores = Array.isArray(flow.scores) ? flow.scores : [];
+    const st = typeof flow.settings === 'object' && flow.settings !== null ? flow.settings : defaultSettings();
+    const top = scores.length > 0 ? scores[0] : null;
+    const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score };
+    if (flow.mode === 'title') return titleScreen({ cursor: flow.cursor, skill: st.skill, top: top });
+    if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
+    if (flow.mode === 'scores') return scoresScreen(scores);
+    if (flow.mode === 'playing') return playingScreen(flow.game, play);
+    if (flow.mode === 'paused') return pausedScreen(flow.game, play, flow.cursor);
+    if (flow.mode === 'entry') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill, scores: scores, entry: flow.entry });
+    if (flow.mode === 'gameover') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill, scores: scores, rank: flow.rank });
+    throw new RangeError('flow mode must be one of title, settings, scores, playing, paused, entry, gameover');
   }
 
   // ---- SIMULATION --------------------------------------------------------
@@ -408,63 +844,116 @@
   // BEGIN SIMULATION
 
   // Every tunable number. docs/fidelity.md lists each key (test group
-  // fidelity); the values are the owner-approved initial set (decisions D-5
-  // D-6, D-7 and D-8) and may be retuned at playtest. Later stages add their
-  // keys when their values are approved.
+  // fidelity). The v0.1.0 values were approved in decisions D-5 to D-8; the
+  // v0.2.0 world, mood, score and table values are the builder's first set
+  // under decision D-9 and may be retuned at playtest.
   const RULES = Object.freeze({
-    playfieldW: 79,
-    playfieldH: 23,
+    playfieldW: 241,
+    playfieldH: 71,
     playfieldX: 0,
     playfieldY: 1,
     tickHz: 30,
     playerMoveEvery: 3,
-    playerStartX: 39,
-    playerStartY: 11,
+    playerStartX: 125,
+    playerStartY: 37,
     initialFacing: 2,
+    mazeCols: 24,
+    mazeRows: 14,
+    roomW: 9,
+    roomH: 4,
     mazeBraidPercent: 50,
-    mazeRoomCount: 6,
-    mazeRoomMinSize: 3,
-    mazeRoomMaxSize: 5,
+    mazeOpenPercent: 10,
+    mazeRoomCount: 8,
+    mazeRoomMinSize: 2,
+    mazeRoomMaxSize: 3,
     shotCap: 3,
     shotSpeed: 1,
-    hiveCount: 3,
+    hiveCount: 4,
     hiveHits: 3,
-    hiveMinStartDist: 20,
-    hiveMinSpacing: 8,
-    spawnEvery: 120,
+    hiveMinStartDist: 45,
+    hiveMinSpacing: 24,
+    spawnEvery: 90,
     spawnJitter: 60,
-    hunterCap: 12,
+    hunterCap: 16,
     hunterMoveEvery: 6,
     hunterWanderPercent: 10,
     startLives: 5,
     scoreHunter: 10,
     scoreHive: 100,
-    respawnClearRadius: 6,
+    scoreLevel: 250,
+    respawnClearRadius: 12,
     hiveCountEvery: 2,
-    hiveCountMax: 6,
-    spawnEveryStep: 10,
-    spawnEveryMin: 60,
-    hunterCapStep: 1,
-    hunterCapMax: 18,
+    hiveCountMax: 8,
+    spawnEveryStep: 8,
+    spawnEveryMin: 45,
+    hunterCapStep: 2,
+    hunterCapMax: 30,
     hunterMoveEveryLevels: 3,
     hunterMoveEveryMin: 4,
+    noticeDist: 24,
+    loseDist: 40,
+    calmRestPercent: 10,
+    calmTurnPercent: 5,
+    scareRadius: 8,
+    scareBeats: 8,
+    gloatTicks: 45,
+    bannerTicks: 60,
+    scoreSlots: 10,
+    nameLength: 3,
   });
 
-  // The four level-sensitive numbers for level n (an integer of at least 1),
-  // as a fresh plain object. Level 1 is the D-7 base set; each later level
-  // adds hives, shortens the spawn interval and the hunter beat, and raises
-  // the hunter cap, each to its limit. All four sit at their limits from level
-  // 7 on, so levels 7 and up are alike.
-  function difficulty(level) {
+  // The skill levels a game can be started on, easiest first. Each entry
+  // shifts the RULES values: lives, hive hit points and hive count by a
+  // delta, the spawn interval and the distances at which hunters notice and
+  // lose the player by a percentage, the hunter cap and hunter beat by a
+  // delta, and every score by a percentage. compass says whether the HUD
+  // points at the nearest hive. NORMAL changes nothing.
+  const SKILLS = Object.freeze([
+    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, beatDelta: 2, sensePercent: 60, scorePercent: 50, compass: true }),
+    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, beatDelta: 0, sensePercent: 100, scorePercent: 100, compass: true }),
+    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, beatDelta: -1, sensePercent: 150, scorePercent: 200, compass: false }),
+  ]);
+  const DEFAULT_SKILL = 1;
+
+  // A skill index: a missing one is NORMAL, a bad one throws a RangeError.
+  function skillIndex(skill) {
+    if (skill === undefined) return DEFAULT_SKILL;
+    if (typeof skill !== 'number' || !Number.isInteger(skill) || skill < 0 || skill >= SKILLS.length) {
+      throw new RangeError('skill must be an integer from 0 to ' + (SKILLS.length - 1));
+    }
+    return skill;
+  }
+
+  // The numbers a skill sets for a whole game, as a fresh plain object.
+  function skillRules(skill) {
+    const s = SKILLS[skillIndex(skill)];
+    return {
+      name: s.name,
+      lives: RULES.startLives + s.livesDelta,
+      hiveHits: RULES.hiveHits + s.hiveHitsDelta,
+      noticeDist: Math.floor((RULES.noticeDist * s.sensePercent) / 100),
+      loseDist: Math.floor((RULES.loseDist * s.sensePercent) / 100),
+      scorePercent: s.scorePercent,
+      compass: s.compass,
+    };
+  }
+
+  // The four level-sensitive numbers for level n (an integer of at least 1)
+  // on a skill (NORMAL when left out), as a fresh plain object. Level 1 on
+  // NORMAL is the RULES base set; each later level adds hives, shortens the
+  // spawn interval and the hunter beat, and raises the hunter cap, each to
+  // its limit. All four sit at their limits from level 9 on.
+  function difficulty(level, skill) {
     if (typeof level !== 'number' || !Number.isInteger(level) || level < 1) {
       throw new RangeError('level must be an integer of at least 1');
     }
+    const s = SKILLS[skillIndex(skill)];
     const k = level - 1;
     return {
-      hiveCount: Math.min(RULES.hiveCountMax, RULES.hiveCount + Math.floor(k / RULES.hiveCountEvery)),
-      spawnEvery: Math.max(RULES.spawnEveryMin, RULES.spawnEvery - RULES.spawnEveryStep * k),
-      hunterCap: Math.min(RULES.hunterCapMax, RULES.hunterCap + RULES.hunterCapStep * k),
-      hunterMoveEvery: Math.max(RULES.hunterMoveEveryMin, RULES.hunterMoveEvery - Math.floor(k / RULES.hunterMoveEveryLevels)),
+      hiveCount: Math.max(1, Math.min(RULES.hiveCountMax, RULES.hiveCount + Math.floor(k / RULES.hiveCountEvery)) + s.hiveDelta),
+      spawnEvery: Math.floor((Math.max(RULES.spawnEveryMin, RULES.spawnEvery - RULES.spawnEveryStep * k) * s.spawnPercent) / 100),
+      hunterCap: Math.min(RULES.hunterCapMax, RULES.hunterCap + RULES.hunterCapStep * k) + s.capDelta,
+      hunterMoveEvery: Math.max(RULES.hunterMoveEveryMin + Math.max(0, s.beatDelta), RULES.hunterMoveEvery + s.beatDelta - Math.floor(k / RULES.hunterMoveEveryLevels)),
     };
   }
 
@@ -510,82 +999,125 @@
 
   const ORTHO = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
-  function openCount(cells, w, x, y) {
-    let n = 0;
-    for (let d = 0; d < 4; d++) {
-      if (cells[(y + ORTHO[d][1]) * w + x + ORTHO[d][0]] === 1) n++;
-    }
-    return n;
-  }
-
-  // Builds a bordered maze of '#' walls and '.' free cells from the rng.
-  // Walls are only ever opened, and never on the border, so every step below
-  // keeps the player's start cell connected to all free cells.
+  // Builds a bordered maze of '#' walls and '.' free cells from the rng. The
+  // maze is a grid of mazeCols x mazeRows rooms, each roomW x roomH free
+  // cells, with walls one cell thick between them; a passage is a whole wall
+  // side taken away, so every corridor is as wide as a room. Walls are only
+  // ever opened, and never on the border, so every step below keeps the
+  // player's start cell connected to all free cells.
   function generateLevel(rng, number) {
     if (typeof number !== 'number' || !Number.isInteger(number) || number < 1) {
       throw new RangeError('level number must be an integer of at least 1');
     }
-    const w = RULES.playfieldW;
-    const h = RULES.playfieldH;
+    const cols = RULES.mazeCols;
+    const rws = RULES.mazeRows;
+    const pw = RULES.roomW + 1;
+    const ph = RULES.roomH + 1;
+    const w = cols * pw + 1;
+    const h = rws * ph + 1;
     const cells = new Uint8Array(w * h);
-    const visited = new Uint8Array(w * h);
     const sx = RULES.playerStartX;
     const sy = RULES.playerStartY;
 
-    // 1. Randomised depth-first carve over the odd-odd lattice cells.
-    const stack = [sy * w + sx];
-    cells[sy * w + sx] = 1;
-    visited[sy * w + sx] = 1;
+    for (let cy = 0; cy < rws; cy++) {
+      for (let cx = 0; cx < cols; cx++) {
+        for (let y = 1; y < ph; y++) {
+          for (let x = 1; x < pw; x++) cells[(cy * ph + y) * w + cx * pw + x] = 1;
+        }
+      }
+    }
+
+    // The first cell of the wall side of room (cx, cy) in direction d, and
+    // the step from one cell of that side to the next.
+    function sideStart(cx, cy, d) {
+      if (d === 1 || d === 3) return (cy * ph + 1) * w + (d === 1 ? cx + 1 : cx) * pw;
+      return (d === 2 ? cy + 1 : cy) * ph * w + cx * pw + 1;
+    }
+    function isOpen(cx, cy, d) {
+      return cells[sideStart(cx, cy, d)] === 1;
+    }
+    function open(cx, cy, d) {
+      const from = sideStart(cx, cy, d);
+      const upright = d === 1 || d === 3;
+      const n = upright ? RULES.roomH : RULES.roomW;
+      for (let i = 0; i < n; i++) cells[from + i * (upright ? w : 1)] = 1;
+    }
+    function inMaze(cx, cy) {
+      return cx >= 0 && cy >= 0 && cx < cols && cy < rws;
+    }
+
+    // 1. Randomised depth-first carve over the rooms, from the start room.
+    const visited = new Uint8Array(cols * rws);
+    const first = Math.floor(sy / ph) * cols + Math.floor(sx / pw);
+    const stack = [first];
+    visited[first] = 1;
     while (stack.length > 0) {
       const at = stack[stack.length - 1];
-      const x = at % w;
-      const y = (at - x) / w;
+      const cx = at % cols;
+      const cy = (at - cx) / cols;
       const options = [];
       for (let d = 0; d < 4; d++) {
-        const nx = x + ORTHO[d][0] * 2;
-        const ny = y + ORTHO[d][1] * 2;
-        if (nx > 0 && ny > 0 && nx < w - 1 && ny < h - 1 && visited[ny * w + nx] === 0) options.push(d);
+        const nx = cx + ORTHO[d][0];
+        const ny = cy + ORTHO[d][1];
+        if (inMaze(nx, ny) && visited[ny * cols + nx] === 0) options.push(d);
       }
       if (options.length === 0) {
         stack.pop();
       } else {
         const d = options[rngInt(rng, options.length)];
-        cells[(y + ORTHO[d][1]) * w + x + ORTHO[d][0]] = 1;
-        const to = (y + ORTHO[d][1] * 2) * w + x + ORTHO[d][0] * 2;
-        cells[to] = 1;
+        open(cx, cy, d);
+        const to = (cy + ORTHO[d][1]) * cols + cx + ORTHO[d][0];
         visited[to] = 1;
         stack.push(to);
       }
     }
 
-    // 2. Braid: a lattice dead end may open one more wall, which makes loops.
-    for (let y = 1; y < h - 1; y += 2) {
-      for (let x = 1; x < w - 1; x += 2) {
-        if (openCount(cells, w, x, y) !== 1) continue;
-        if (rngInt(rng, 100) >= RULES.mazeBraidPercent) continue;
-        const options = [];
+    // 2. Braid: a dead-end room may open one more side, which makes loops.
+    for (let cy = 0; cy < rws; cy++) {
+      for (let cx = 0; cx < cols; cx++) {
+        const shut = [];
+        let openSides = 0;
         for (let d = 0; d < 4; d++) {
-          const nx = x + ORTHO[d][0] * 2;
-          const ny = y + ORTHO[d][1] * 2;
-          if (nx > 0 && ny > 0 && nx < w - 1 && ny < h - 1 && cells[(y + ORTHO[d][1]) * w + x + ORTHO[d][0]] === 0) options.push(d);
+          if (!inMaze(cx + ORTHO[d][0], cy + ORTHO[d][1])) continue;
+          if (isOpen(cx, cy, d)) openSides++;
+          else shut.push(d);
         }
-        if (options.length === 0) continue;
-        const d = options[rngInt(rng, options.length)];
-        cells[(y + ORTHO[d][1]) * w + x + ORTHO[d][0]] = 1;
+        if (openSides !== 1 || shut.length === 0) continue;
+        if (rngInt(rng, 100) >= RULES.mazeBraidPercent) continue;
+        open(cx, cy, shut[rngInt(rng, shut.length)]);
       }
     }
 
-    // 3. Rooms: open rectangles with odd size and odd origin, so each covers
-    // whole lattice cells and none touches the border.
-    const smallest = RULES.mazeRoomMinSize % 2 === 1 ? RULES.mazeRoomMinSize : RULES.mazeRoomMinSize + 1;
-    const sizeChoices = Math.floor((RULES.mazeRoomMaxSize - smallest) / 2) + 1;
+    // 3. Loosen: every inner wall side still standing may go, by chance.
+    for (let cy = 0; cy < rws; cy++) {
+      for (let cx = 0; cx < cols; cx++) {
+        for (let d = 1; d <= 2; d++) {
+          if (!inMaze(cx + ORTHO[d][0], cy + ORTHO[d][1]) || isOpen(cx, cy, d)) continue;
+          if (rngInt(rng, 100) < RULES.mazeOpenPercent) open(cx, cy, d);
+        }
+      }
+    }
+
+    // 4. Halls: blocks of rooms with every wall side between them taken away.
+    const sizeChoices = RULES.mazeRoomMaxSize - RULES.mazeRoomMinSize + 1;
     for (let r = 0; r < RULES.mazeRoomCount; r++) {
-      const rw = smallest + 2 * rngInt(rng, sizeChoices);
-      const rh = smallest + 2 * rngInt(rng, sizeChoices);
-      const ox = 1 + 2 * rngInt(rng, Math.floor((w - 2 - rw) / 2) + 1);
-      const oy = 1 + 2 * rngInt(rng, Math.floor((h - 2 - rh) / 2) + 1);
-      for (let y = oy; y < oy + rh; y++) {
-        for (let x = ox; x < ox + rw; x++) cells[y * w + x] = 1;
+      const rw = Math.min(cols, RULES.mazeRoomMinSize + rngInt(rng, sizeChoices));
+      const rh = Math.min(rws, RULES.mazeRoomMinSize + rngInt(rng, sizeChoices));
+      const ox = rngInt(rng, cols - rw + 1);
+      const oy = rngInt(rng, rws - rh + 1);
+      for (let cy = oy; cy < oy + rh; cy++) {
+        for (let cx = ox; cx < ox + rw; cx++) {
+          if (cx < ox + rw - 1) open(cx, cy, 1);
+          if (cy < oy + rh - 1) open(cx, cy, 2);
+        }
+      }
+    }
+
+    // 5. A wall post left standing alone between four open sides is removed.
+    for (let py = 1; py < rws; py++) {
+      for (let px = 1; px < cols; px++) {
+        const at = py * ph * w + px * pw;
+        if (cells[at - 1] === 1 && cells[at + 1] === 1 && cells[at - w] === 1 && cells[at + w] === 1) cells[at] = 1;
       }
     }
 
@@ -645,19 +1177,25 @@
     return { dx: axisOf(input.dx, 'dx'), dy: axisOf(input.dy, 'dy'), fire: flagOf(input.fire, 'fire') };
   }
 
-  // A new game from a seed: level 1, the player on the start cell, nothing
-  // else on the board yet. Hives are placed on request (placeHives) and make
-  // the hunters; `contacts` counts hunters that have touched the player.
-  // `score` and `lives` are the game's tally; `status` is 'play', 'clear' (the
-  // last hive is gone) or 'over' (no lives left).
-  function newGame(seed) {
+  // A new game from a seed on a skill (NORMAL when left out): level 1, the
+  // player on the start cell, nothing else on the board yet. Hives are placed
+  // on request (placeHives) and make the hunters; `contacts` counts hunters
+  // that have touched the player. `score` and `lives` are the game's tally;
+  // `status` is 'play', 'clear' (the last hive is gone) or 'over' (no lives
+  // left). `events` names what happened in the last tick, for the sounds;
+  // `gloat` counts down the ticks the hunters grin after a hit, and `since` is
+  // the tick the level began on. A bad skill throws before the seed is read.
+  function newGame(seed, skill) {
+    const sk = skillIndex(skill);
     const rng = createRng(seed);
     const normalised = rng.s;
     const level = generateLevel(rng, 1);
     return {
       seed: normalised,
+      skill: sk,
       rng: rng,
       tick: 0,
+      since: 0,
       level: level,
       player: { x: level.start.x, y: level.start.y, facing: RULES.initialFacing, moveWait: 0 },
       shots: [],
@@ -665,7 +1203,9 @@
       hives: [],
       contacts: 0,
       score: 0,
-      lives: RULES.startLives,
+      lives: skillRules(sk).lives,
+      gloat: 0,
+      events: [],
       status: 'play',
     };
   }
@@ -795,20 +1335,47 @@
     return mask;
   }
 
+  // 1 for every free cell of the level, row-major: the level's rows as
+  // numbers, made fresh for one search and never stored.
+  function freeGrid(level) {
+    const w = level.w;
+    const grid = new Uint8Array(w * level.h);
+    for (let y = 0; y < level.h; y++) {
+      const row = level.rows[y];
+      for (let x = 0; x < w; x++) {
+        if (row.charCodeAt(x) === 46) grid[y * w + x] = 1;
+      }
+    }
+    return grid;
+  }
+
+  // canStep on a freeGrid: from the cell `at` (row-major, x its column) by
+  // direction d. Returns the cell stepped to, or -1 when the step is refused.
+  function gridStep(grid, w, h, at, x, d) {
+    const dx = DIRS[d].dx;
+    const dy = DIRS[d].dy;
+    const nx = x + dx;
+    if (nx < 0 || nx >= w) return -1;
+    const to = at + dy * w + dx;
+    if (to < 0 || to >= w * h || grid[to] !== 1) return -1;
+    if (dx !== 0 && dy !== 0 && (grid[at + dx] !== 1 || grid[at + dy * w] !== 1)) return -1;
+    return to;
+  }
+
   // How many cells the player can reach from the level start by its own step
-  // rule when the cells marked in `blocked` cannot be entered.
-  function reachCount(level, blocked) {
+  // rule when the cells marked in `blocked` cannot be entered. grid is the
+  // level's freeGrid.
+  function reachCount(level, grid, blocked) {
     const w = level.w;
     const seen = new Uint8Array(w * level.h);
     const queue = [level.start.y * w + level.start.x];
     seen[queue[0]] = 1;
     for (let head = 0; head < queue.length; head++) {
-      const x = queue[head] % w;
-      const y = (queue[head] - x) / w;
+      const at = queue[head];
+      const x = at % w;
       for (let d = 0; d < 8; d++) {
-        if (!canStep(level, x, y, DIRS[d].dx, DIRS[d].dy)) continue;
-        const to = (y + DIRS[d].dy) * w + x + DIRS[d].dx;
-        if (seen[to] === 1 || blocked[to] === 1) continue;
+        const to = gridStep(grid, w, level.h, at, x, d);
+        if (to < 0 || seen[to] === 1 || blocked[to] === 1) continue;
         seen[to] = 1;
         queue.push(to);
       }
@@ -817,17 +1384,17 @@
   }
 
   // Would a hive on (cx, cy), next to the hives already placed, cut any free
-  // cell off from the level start?
-  function cutsLevel(state, cx, cy) {
+  // cell off from the level start? grid is the level's freeGrid.
+  function cutsLevel(state, grid, cx, cy) {
     const level = state.level;
     const w = level.w;
     const blocked = hiveMask(state);
     blocked[cy * w + cx] = 1;
     let open = 0;
     for (let i = 0; i < blocked.length; i++) {
-      if (blocked[i] === 0 && isFree(level, i % w, (i - (i % w)) / w)) open++;
+      if (blocked[i] === 0 && grid[i] === 1) open++;
     }
-    return reachCount(level, blocked) < open;
+    return reachCount(level, grid, blocked) < open;
   }
 
   // Free cells, in row-major order, where a new hive may stand: not on the
@@ -865,6 +1432,7 @@
       throw new RangeError('count must be an integer of at least 0');
     }
     let placed = 0;
+    const grid = count > 0 ? freeGrid(state.level) : null;
     for (let n = 0; n < count; n++) {
       const candidates = hiveCandidates(state);
       let found = null;
@@ -872,11 +1440,11 @@
         const i = rngInt(state.rng, candidates.length);
         const c = candidates[i];
         candidates.splice(i, 1);
-        if (!cutsLevel(state, c.x, c.y)) found = c;
+        if (!cutsLevel(state, grid, c.x, c.y)) found = c;
       }
       if (found === null) break;
-      const wait = difficulty(state.level.number).spawnEvery - 1 + rngInt(state.rng, RULES.spawnJitter + 1);
-      state.hives.push({ x: found.x, y: found.y, hp: RULES.hiveHits, wait: wait });
+      const wait = difficulty(state.level.number, state.skill).spawnEvery - 1 + rngInt(state.rng, RULES.spawnJitter + 1);
+      state.hives.push({ x: found.x, y: found.y, hp: skillRules(state.skill).hiveHits, wait: wait });
       placed++;
     }
     return placed;
@@ -896,24 +1464,40 @@
   }
 
   // Steps from every cell to the player's cell, as a table over the level
-  // (row-major): -1 where there is no path. Cells are linked by the player's
+  // (row-major): -1 where there is no path, or where the path is longer than
+  // `limit` steps when a limit is given. Cells are linked by the player's
   // step rule with hives solid (hiveStepOpen). It is local to one call and
   // never stored.
-  function playerDistances(state, solid) {
+  function playerDistances(state, solid, limit) {
     const level = state.level;
     const w = level.w;
-    const dist = new Int32Array(w * level.h).fill(-1);
-    const queue = [state.player.y * w + state.player.x];
+    const n = w * level.h;
+    const most = limit === undefined ? n : limit;
+    const grid = freeGrid(level);
+    const dist = new Int32Array(n).fill(-1);
+    const queue = new Int32Array(n);
+    let tail = 0;
+    queue[tail++] = state.player.y * w + state.player.x;
     dist[queue[0]] = 0;
-    for (let head = 0; head < queue.length; head++) {
-      const x = queue[head] % w;
-      const y = (queue[head] - x) / w;
+    for (let head = 0; head < tail; head++) {
+      const at = queue[head];
+      const here = dist[at];
+      if (here >= most) break;
+      const x = at % w;
       for (let d = 0; d < 8; d++) {
-        if (!hiveStepOpen(level, solid, x, y, DIRS[d].dx, DIRS[d].dy)) continue;
-        const to = (y + DIRS[d].dy) * w + x + DIRS[d].dx;
-        if (dist[to] >= 0) continue;
-        dist[to] = dist[queue[head]] + 1;
-        queue.push(to);
+        const dx = DIRS[d].dx;
+        const dy = DIRS[d].dy;
+        const nx = x + dx;
+        if (nx < 0 || nx >= w) continue;
+        const to = at + dy * w + dx;
+        if (to < 0 || to >= n || grid[to] !== 1 || dist[to] >= 0 || solid[to] === 1) continue;
+        if (dx !== 0 && dy !== 0) {
+          const side = at + dx;
+          const upright = at + dy * w;
+          if (grid[side] !== 1 || grid[upright] !== 1 || solid[side] === 1 || solid[upright] === 1) continue;
+        }
+        dist[to] = here + 1;
+        queue[tail++] = to;
       }
     }
     return dist;
@@ -926,44 +1510,125 @@
     return indexAt(state.hunters, h.x + DIRS[d].dx, h.y + DIRS[d].dy) < 0;
   }
 
+  // Whether n is an integer of at least 0.
+  function isCount(n) {
+    return typeof n === 'number' && Number.isInteger(n) && n >= 0;
+  }
+
+  // The step of a hunter that hunts: one roll from 0 to 99; below
+  // wanderPercent a random legal step (one more draw when there is a legal
+  // cell), else the first direction, in DIRS order, that is one step nearer
+  // the player and not held by a hunter. Returns the direction or -1.
+  function chaseStep(state, solid, dist, hu, here, wanderPercent) {
+    const w = state.level.w;
+    if (rngInt(state.rng, 100) < wanderPercent) {
+      const legal = [];
+      for (let d = 0; d < 8; d++) {
+        if (hunterCanGo(state, solid, hu, d)) legal.push(d);
+      }
+      return legal.length > 0 ? legal[rngInt(state.rng, legal.length)] : -1;
+    }
+    for (let d = 0; d < 8; d++) {
+      if (hunterCanGo(state, solid, hu, d) && dist[(hu.y + DIRS[d].dy) * w + hu.x + DIRS[d].dx] === here - 1) return d;
+    }
+    return -1;
+  }
+
+  // The step of a calm hunter: one roll from 0 to 99. Below calmRestPercent
+  // it stands still. Otherwise it keeps its heading, unless the heading is
+  // blocked or the roll falls in the next calmTurnPercent, when it turns to a
+  // random legal direction (one more draw when there is one).
+  function calmStep(state, solid, hu) {
+    const roll = rngInt(state.rng, 100);
+    if (roll < RULES.calmRestPercent) return -1;
+    const keep = Number.isInteger(hu.dir) && hu.dir >= 0 && hu.dir < 8;
+    if (keep && roll >= RULES.calmRestPercent + RULES.calmTurnPercent && hunterCanGo(state, solid, hu, hu.dir)) return hu.dir;
+    const legal = [];
+    for (let d = 0; d < 8; d++) {
+      if (hunterCanGo(state, solid, hu, d)) legal.push(d);
+    }
+    return legal.length > 0 ? legal[rngInt(state.rng, legal.length)] : -1;
+  }
+
+  // The step of a scared hunter: the legal direction that ends farthest from
+  // the player, the first in DIRS order on a tie, and only one that does not
+  // end nearer. No draw.
+  function fleeStep(state, solid, dist, hu, here) {
+    const w = state.level.w;
+    let best = -1;
+    let far = here;
+    for (let d = 0; d < 8; d++) {
+      if (!hunterCanGo(state, solid, hu, d)) continue;
+      const there = dist[(hu.y + DIRS[d].dy) * w + hu.x + DIRS[d].dx];
+      if (there > far) {
+        far = there;
+        best = d;
+      }
+    }
+    return best;
+  }
+
   // One hunter beat: every hunter, in array order and against live positions,
-  // takes at most one step. A hunter on the player's cell, or with no path to
-  // the player, stays and draws nothing. Otherwise it draws a roll from 0 to
-  // 99: below wanderPercent it takes a random legal step (one more draw when
-  // there is a legal cell), else the first direction, in DIRS order, that is
-  // one step nearer the player and not held by a hunter. Returns how many
-  // hunters moved.
-  function moveHunters(state, wanderPercent) {
+  // takes at most one step. A hunter on the player's cell stays and draws
+  // nothing. A hunter without a mood always hunts: with no path to the
+  // player it stays and draws nothing, otherwise it takes a chaseStep. A
+  // hunter with a mood acts on it. 'calm': it wanders (calmStep) until its
+  // path to the player is senses.notice steps or shorter, then it turns to
+  // 'chase' and the event 'alert' is noted. 'chase': a chaseStep, until the
+  // path is longer than senses.lose or gone, then it is 'calm' again.
+  // 'scared': a fleeStep for each of its `scared` beats, then 'chase'.
+  // senses defaults to the RULES distances. When every hunter has a mood the
+  // paths are only searched as far as the senses reach, so a scared hunter
+  // beyond them stands still. Returns how many hunters moved.
+  function moveHunters(state, wanderPercent, senses) {
     if (typeof wanderPercent !== 'number' || !Number.isInteger(wanderPercent) || wanderPercent < 0 || wanderPercent > 100) {
       throw new RangeError('wanderPercent must be an integer from 0 to 100');
+    }
+    let notice = RULES.noticeDist;
+    let lose = RULES.loseDist;
+    if (senses !== undefined) {
+      if (typeof senses !== 'object' || senses === null || !isCount(senses.notice) || !isCount(senses.lose)) {
+        throw new RangeError('senses must be { notice, lose } with integers of at least 0');
+      }
+      notice = senses.notice;
+      lose = senses.lose;
     }
     const hunters = state.hunters;
     if (hunters.length === 0) return 0;
     const w = state.level.w;
     const p = state.player;
     const solid = hiveMask(state);
-    const dist = playerDistances(state, solid);
+    let moody = true;
+    for (let i = 0; i < hunters.length; i++) {
+      if (hunters[i].mood === undefined) moody = false;
+    }
+    const dist = playerDistances(state, solid, moody ? Math.max(notice, lose) : undefined);
     let moved = 0;
     for (let i = 0; i < hunters.length; i++) {
       const hu = hunters[i];
       if (hu.x === p.x && hu.y === p.y) continue;
       const here = dist[hu.y * w + hu.x];
-      if (here < 0) continue;
       let to = -1;
-      if (rngInt(state.rng, 100) < wanderPercent) {
-        const legal = [];
-        for (let d = 0; d < 8; d++) {
-          if (hunterCanGo(state, solid, hu, d)) legal.push(d);
-        }
-        if (legal.length > 0) to = legal[rngInt(state.rng, legal.length)];
+      if (hu.mood === undefined) {
+        if (here < 0) continue;
+        to = chaseStep(state, solid, dist, hu, here, wanderPercent);
+      } else if (hu.mood === 'scared') {
+        to = here < 0 ? -1 : fleeStep(state, solid, dist, hu, here);
+        hu.scared = isCount(hu.scared) && hu.scared > 1 ? hu.scared - 1 : 0;
+        if (hu.scared === 0) hu.mood = 'chase';
       } else {
-        for (let d = 0; d < 8 && to < 0; d++) {
-          if (hunterCanGo(state, solid, hu, d) && dist[(hu.y + DIRS[d].dy) * w + hu.x + DIRS[d].dx] === here - 1) to = d;
+        if (hu.mood === 'calm' && here >= 0 && here <= notice) {
+          hu.mood = 'chase';
+          if (Array.isArray(state.events)) state.events.push('alert');
+        } else if (hu.mood === 'chase' && (here < 0 || here > lose)) {
+          hu.mood = 'calm';
         }
+        to = hu.mood === 'chase' ? chaseStep(state, solid, dist, hu, here, wanderPercent) : calmStep(state, solid, hu);
       }
       if (to >= 0) {
         hu.x += DIRS[to].dx;
         hu.y += DIRS[to].dy;
+        if (hu.mood !== undefined) hu.dir = to;
         moved++;
       }
     }
@@ -1019,7 +1684,8 @@
   // it down by one. A hive whose wait is 0 makes an attempt: when fewer than
   // cap hunters are alive it picks, with one draw, among the cells next to it
   // that it could step to and that hold no hive, hunter, shot or the player,
-  // and a hunter appears there; then, made or not, its wait becomes
+  // and a calm hunter appears there, heading away from the hive; then, made
+  // or not, its wait becomes
   // every - 1 plus a draw from 0 to jitter. A hive without a numeric wait is
   // inert. Returns how many hunters were made. A bad limit throws first.
   function spawnHunters(state, limits) {
@@ -1048,7 +1714,7 @@
         }
         if (open.length > 0) {
           const d = open[rngInt(state.rng, open.length)];
-          state.hunters.push({ x: hv.x + DIRS[d].dx, y: hv.y + DIRS[d].dy });
+          state.hunters.push({ x: hv.x + DIRS[d].dx, y: hv.y + DIRS[d].dy, mood: 'calm', dir: d, scared: 0 });
           made++;
         }
       }
@@ -1057,26 +1723,49 @@
     return made;
   }
 
+  // Every hunter with a mood within scareRadius (Chebyshev) of the cell
+  // (x, y) turns 'scared' for scareBeats hunter beats.
+  function scareNear(state, x, y) {
+    for (let i = 0; i < state.hunters.length; i++) {
+      const hu = state.hunters[i];
+      if (hu.mood === undefined) continue;
+      if (Math.max(Math.abs(hu.x - x), Math.abs(hu.y - y)) > RULES.scareRadius) continue;
+      hu.mood = 'scared';
+      hu.scared = RULES.scareBeats;
+    }
+  }
+
   // Exactly one tick, in place. A bad input throws before anything changes.
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
-  // wall, and a diagonal step past one cuts its corner. Order: move, fire, shots move, hits resolve, hunters move (only on
-  // a beat tick), hits resolve again, score, contact, hives spawn, level clear. Each hunter
-  // or hive a shot destroys adds scoreHunter or scoreHive to the score, once.
-  // Each contact costs one life (never below 0): with lives left the player
-  // respawns, at zero the status becomes 'over', nothing respawns and no hive
-  // spawns that tick. A state whose status is 'over' only counts the tick,
-  // after its input is checked. A tick that destroys the last hive of a 'play'
-  // state sets the status to 'clear' and changes nothing else; nextLevel moves on.
-  // The level number sets the hunter beat, the hunter cap and the spawn interval.
+  // wall, and a diagonal step past one cuts its corner. Order: move, fire,
+  // shots move, hits resolve, hunters move (only on a beat tick), hits resolve
+  // again, score, scare, contact, hives spawn, level clear. Each hunter or
+  // hive a shot destroys adds scoreHunter or scoreHive to the score, once,
+  // scaled by the skill; hunters near a destroyed hunter are scared. Each
+  // contact costs one life (never below 0): with lives left the player
+  // respawns and the hunters gloat, at zero the status becomes 'over',
+  // nothing respawns and no hive spawns that tick. A state whose status is
+  // 'over' only counts the tick, after its input is checked. A tick that
+  // destroys the last hive of a 'play' state sets the status to 'clear' and
+  // adds the level bonus (scoreLevel times the level number, scaled by the
+  // skill); nextLevel moves on. The level number and the skill set the hunter
+  // beat, the hunter cap, the spawn interval and the hunters' senses.
+  // state.events is replaced each tick by the names of what happened in it:
+  // 'fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn',
+  // 'levelClear'.
   function step(state, input) {
     const move = readInput(input);
-    const level = difficulty(state.level.number);
+    const level = difficulty(state.level.number, state.skill);
+    const skill = skillRules(state.skill);
+    const events = [];
+    state.events = events;
     if (state.status === 'over') {
       state.tick += 1;
       return state;
     }
+    if (state.gloat > 0) state.gloat -= 1;
     const p = state.player;
     if (p.moveWait > 0) {
       p.moveWait -= 1;
@@ -1088,19 +1777,52 @@
     }
     let fresh = null;
     if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
-    if (fresh !== null) state.shots.push(fresh);
+    if (fresh !== null) {
+      state.shots.push(fresh);
+      events.push('fire');
+    }
+    const huntersBefore = state.hunters.slice();
+    const hivesBefore = state.hives.slice();
+    const hpBefore = hivesBefore.map(function (hv) { return hv.hp; });
     const first = advanceShots(state, RULES.shotSpeed, fresh);
-    if ((state.tick + 1) % level.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent);
+    if ((state.tick + 1) % level.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent, { notice: skill.noticeDist, lose: skill.loseDist });
     const second = resolveShotHits(state);
-    state.score += (first.hunters + second.hunters) * RULES.scoreHunter + (first.hives + second.hives) * RULES.scoreHive;
+    const kills = first.hunters + second.hunters;
+    const downed = first.hives + second.hives;
+    state.score += ((kills * RULES.scoreHunter + downed * RULES.scoreHive) * skill.scorePercent) / 100;
+    if (kills > 0) {
+      events.push('kill');
+      for (let i = 0; i < huntersBefore.length; i++) {
+        if (state.hunters.indexOf(huntersBefore[i]) < 0) scareNear(state, huntersBefore[i].x, huntersBefore[i].y);
+      }
+    }
+    if (downed > 0) {
+      events.push('hiveDown');
+    } else {
+      for (let i = 0; i < hivesBefore.length; i++) {
+        if (hivesBefore[i].hp < hpBefore[i]) {
+          events.push('hiveHit');
+          break;
+        }
+      }
+    }
     const touched = resolveContact(state);
     if (touched > 0) {
       state.lives = Math.max(0, state.lives - touched);
-      if (state.lives > 0) respawn(state);
-      else state.status = 'over';
+      events.push('lifeLost');
+      if (state.lives > 0) {
+        respawn(state);
+        state.gloat = RULES.gloatTicks;
+      } else {
+        state.status = 'over';
+      }
     }
-    if (state.status !== 'over') spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter });
-    if (first.hives + second.hives > 0 && state.hives.length === 0 && state.status === 'play') state.status = 'clear';
+    if (state.status !== 'over' && spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter }) > 0) events.push('spawn');
+    if (downed > 0 && state.hives.length === 0 && state.status === 'play') {
+      state.status = 'clear';
+      state.score += (RULES.scoreLevel * state.level.number * skill.scorePercent) / 100;
+      events.push('levelClear');
+    }
     state.tick += 1;
     return state;
   }
@@ -1110,66 +1832,322 @@
   // A level that got none is already won, so the status becomes 'clear' and the
   // flow moves on instead of stalling.
   function beginLevel(state) {
-    const placed = placeHives(state, difficulty(state.level.number).hiveCount);
+    const placed = placeHives(state, difficulty(state.level.number, state.skill).hiveCount);
     if (placed === 0) state.status = 'clear';
     return placed;
   }
 
   // The step after a clear: a new maze from the running RNG (no reseed), the
   // player back on its start, shots, hunters and hives replaced, then the
-  // hives of the new level. Score, lives, contacts, tick and seed carry over.
+  // hives of the new level. Score, lives, contacts, tick, seed and skill
+  // carry over; `since` becomes the tick now and the gloat ends.
   // Anything but a 'clear' state throws a RangeError and is left untouched.
   function nextLevel(state) {
     if (state.status !== 'clear') throw new RangeError("nextLevel needs a state whose status is 'clear'");
     const number = state.level.number + 1;
-    difficulty(number);
+    difficulty(number, state.skill);
     const level = generateLevel(state.rng, number);
     state.level = level;
     state.player = { x: level.start.x, y: level.start.y, facing: RULES.initialFacing, moveWait: 0 };
     state.shots = [];
     state.hunters = [];
     state.hives = [];
+    state.since = state.tick;
+    state.gloat = 0;
     state.status = 'play';
     beginLevel(state);
     return state;
   }
 
-  // -- flow: title, playing, game over, title --
+  // -- settings and the score table --
 
-  // A flow is plain data: { mode: 'title' | 'playing' | 'gameover', game, rng }.
-  // game is null on the title. rng makes the seed of each new game, so one
-  // seed fixes a whole run of games.
-  function createFlow(seed) {
-    return { mode: 'title', game: null, rng: createRng(seed) };
+  // The switchable sound effects, in the order of the settings screen and of
+  // the saved settings. Each name is also an event name.
+  const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu']);
+  const ZOOM_MAX = 8;
+  const VOLUME_MAX = 5;
+
+  // Fresh settings: skill is an index into SKILLS; zoom is the pixel scale of
+  // the playing view, 0 for automatic; sound is the master switch and sfx has
+  // one switch for each SFX name; name is the last initials entered.
+  function defaultSettings() {
+    const sfx = {};
+    for (let i = 0; i < SFX.length; i++) sfx[SFX[i]] = true;
+    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '' };
   }
 
-  // One flow step, in place. The input is { enter, dx, dy, fire }; enter means
-  // pressed in this step (finding the key edge is the caller's job). A bad
-  // input or a corrupt mode throws a RangeError before anything changes.
-  // title: enter starts a new game (no tick runs); anything else does nothing.
-  // playing: exactly one step of the game, enter ignored; then game over moves
-  // to 'gameover' and a cleared level starts the next one. gameover: enter
-  // returns to the title and drops the game; anything else does nothing.
-  function flowStep(flow, input) {
+  // Where a score would enter the table (0 is the top), or -1 when it would
+  // not: a score of 0 never does, and a full table needs a higher score than
+  // its last entry. An equal score goes below the entries already there.
+  function scoreRank(scores, score) {
+    if (!Array.isArray(scores)) throw new RangeError('scores must be an array');
+    if (typeof score !== 'number' || !Number.isSafeInteger(score) || score < 0) throw new RangeError('score must be a whole number of at least 0');
+    if (score === 0) return -1;
+    let at = 0;
+    while (at < scores.length && scores[at].score >= score) at++;
+    return at < RULES.scoreSlots ? at : -1;
+  }
+
+  // Inserts { name, score, level, skill } into the table and trims it to
+  // scoreSlots entries. Returns the rank it took, or -1 when it did not enter.
+  function addScore(scores, entry) {
+    const at = scoreRank(scores, entry.score);
+    if (at < 0) return -1;
+    scores.splice(at, 0, { name: entry.name, score: entry.score, level: entry.level, skill: entry.skill });
+    if (scores.length > RULES.scoreSlots) scores.length = RULES.scoreSlots;
+    return at;
+  }
+
+  // -- flow: title, settings, scores, playing, paused, entry, game over --
+
+  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'playing', 'paused', 'entry', 'gameover']);
+  const TITLE_ITEMS = 4;
+  const PAUSE_ITEMS = 3;
+  const SETTINGS_FIXED = 4;
+  const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
+
+  // A flow is plain data. mode is one of FLOW_MODES. game is null until a
+  // game starts. rng makes the seed of each new game, so one seed fixes a
+  // whole run of games. settings and scores are the saved data. cursor is
+  // the highlighted menu row; back is the mode the settings screen returns
+  // to; entry is the initials typed so far; rank is the table row the last
+  // game took, or -1; events names what the last step did, for the sounds;
+  // autoZoom is the pixel scale that automatic zoom stands for (the page
+  // sets it).
+  function createFlow(seed) {
+    return {
+      mode: 'title',
+      game: null,
+      rng: createRng(seed),
+      settings: defaultSettings(),
+      scores: [],
+      cursor: 0,
+      back: 'title',
+      entry: '',
+      rank: -1,
+      events: [],
+      autoZoom: 2,
+    };
+  }
+
+  function clampInt(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  // The flow input beyond the game's own { dx, dy, fire }: enter, pause,
+  // escape and mute are presses made in this step; menuX, menuY and zoom are
+  // -1, 0 or 1; typed is a list of characters and 'Backspace'. A missing
+  // field means no press. A bad field throws a RangeError.
+  function readFlowInput(input) {
     const move = readInput(input);
-    const enter = input === undefined ? false : flagOf(input.enter, 'enter');
-    if (flow.mode === 'title') {
-      if (!enter) return flow;
-      const game = newGame(rngNext(flow.rng));
-      beginLevel(game);
-      flow.game = game;
-      flow.mode = 'playing';
-    } else if (flow.mode === 'playing') {
-      step(flow.game, { dx: move.dx, dy: move.dy, fire: move.fire });
-      if (flow.game.status === 'over') flow.mode = 'gameover';
-      else if (flow.game.status === 'clear') nextLevel(flow.game);
-    } else if (flow.mode === 'gameover') {
-      if (enter) {
-        flow.game = null;
-        flow.mode = 'title';
+    const out = { dx: move.dx, dy: move.dy, fire: move.fire, enter: false, pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0, typed: [] };
+    if (input === undefined) return out;
+    out.enter = flagOf(input.enter, 'enter');
+    out.pause = flagOf(input.pause, 'pause');
+    out.escape = flagOf(input.escape, 'escape');
+    out.mute = flagOf(input.mute, 'mute');
+    out.menuX = axisOf(input.menuX, 'menuX');
+    out.menuY = axisOf(input.menuY, 'menuY');
+    out.zoom = axisOf(input.zoom, 'zoom');
+    if (input.typed !== undefined) {
+      if (!Array.isArray(input.typed)) throw new RangeError('typed must be an array');
+      for (let i = 0; i < input.typed.length; i++) {
+        if (typeof input.typed[i] !== 'string') throw new RangeError('typed must hold strings');
       }
+      out.typed = input.typed;
+    }
+    return out;
+  }
+
+  // Moves the menu cursor by dy over n rows, wrapping, and notes the blip.
+  function moveCursor(flow, dy, n) {
+    if (dy === 0) return;
+    flow.cursor = (((flow.cursor + dy) % n) + n) % n;
+    flow.events.push('menu');
+  }
+
+  function changeSkill(flow, delta, wrap) {
+    const n = SKILLS.length;
+    const next = wrap ? (flow.settings.skill + delta + n) % n : clampInt(flow.settings.skill + delta, 0, n - 1);
+    if (next === flow.settings.skill) return;
+    flow.settings.skill = next;
+    flow.events.push('menu');
+  }
+
+  // Zoom in or out by one pixel scale. Automatic zoom first becomes the scale
+  // it stands for.
+  function changeZoom(flow, delta) {
+    const now = flow.settings.zoom > 0 ? flow.settings.zoom : clampInt(flow.autoZoom, 1, ZOOM_MAX);
+    const next = clampInt(now + delta, 1, ZOOM_MAX);
+    if (next === flow.settings.zoom) return;
+    flow.settings.zoom = next;
+    flow.events.push('menu');
+  }
+
+  // Changes row `row` of the settings screen by delta (-1 or 1; Enter counts
+  // as 1). Switching a sound effect on plays it once as a sample.
+  function changeSetting(flow, row, delta) {
+    const st = flow.settings;
+    if (row === 0) {
+      changeSkill(flow, delta, false);
+    } else if (row === 1) {
+      const next = clampInt(st.zoom + delta, 0, ZOOM_MAX);
+      if (next !== st.zoom) {
+        st.zoom = next;
+        flow.events.push('menu');
+      }
+    } else if (row === 2) {
+      st.sound = !st.sound;
+      flow.events.push('menu');
+    } else if (row === 3) {
+      const next = clampInt(st.volume + delta, 1, VOLUME_MAX);
+      if (next !== st.volume) {
+        st.volume = next;
+        flow.events.push('menu');
+      }
+    } else if (row < SETTINGS_FIXED + SFX.length) {
+      const name = SFX[row - SETTINGS_FIXED];
+      st.sfx[name] = !st.sfx[name];
+      if (st.sfx[name]) flow.events.push(name);
+    }
+  }
+
+  function startGame(flow) {
+    const game = newGame(rngNext(flow.rng), flow.settings.skill);
+    beginLevel(game);
+    flow.game = game;
+    flow.mode = 'playing';
+    flow.rank = -1;
+    flow.entry = '';
+    flow.events.push('start');
+  }
+
+  // The game is finished: a score that enters the table asks for initials
+  // first, any other goes straight to game over.
+  function finishGame(flow) {
+    flow.events.push('gameOver');
+    flow.rank = -1;
+    if (scoreRank(flow.scores, flow.game.score) >= 0) {
+      flow.mode = 'entry';
+      flow.entry = flow.settings.name;
     } else {
-      throw new RangeError('flow mode must be title, playing or gameover');
+      flow.mode = 'gameover';
+    }
+  }
+
+  // Pauses a running game; anything else is left alone. Returns whether it
+  // paused. The page calls this when the window loses focus.
+  function pauseFlow(flow) {
+    if (flow.mode !== 'playing') return false;
+    flow.mode = 'paused';
+    flow.cursor = 0;
+    return true;
+  }
+
+  function nameChar(ch) {
+    return ch.length === 1 && ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'));
+  }
+
+  // One flow step, in place. The input is the game's { dx, dy, fire } plus the
+  // fields of readFlowInput; a press means pressed in this step (finding the
+  // key edge is the caller's job). A bad input or a corrupt mode throws a
+  // RangeError before anything changes. flow.events is replaced each step.
+  // title: a four-row menu (start, difficulty, settings, high scores); enter
+  // on the first row starts a new game (no tick runs). settings: one row per
+  // setting; left, right and enter change the row, escape goes back.
+  // scores: enter or escape returns to the title. playing: pause or escape
+  // pauses (no tick runs); otherwise exactly one step of the game, enter
+  // ignored; then game over ends the game and a cleared level starts the
+  // next one. paused: a three-row menu (resume, settings, end game); pause or
+  // escape resumes. entry: typed letters and digits make the initials, enter
+  // records the score, escape skips. gameover: enter returns to the title
+  // and drops the game. mute flips the master sound switch anywhere but in
+  // entry; zoom changes the playing view while playing or paused.
+  function flowStep(flow, input) {
+    const inp = readFlowInput(input);
+    if (FLOW_MODES.indexOf(flow.mode) < 0) throw new RangeError('flow mode must be one of ' + FLOW_MODES.join(', '));
+    flow.events = [];
+    if (inp.mute && flow.mode !== 'entry') flow.settings.sound = !flow.settings.sound;
+    if (flow.mode === 'title') {
+      moveCursor(flow, inp.menuY, TITLE_ITEMS);
+      if (flow.cursor === 1 && inp.menuX !== 0) changeSkill(flow, inp.menuX, false);
+      if (inp.enter) {
+        if (flow.cursor === 0) {
+          startGame(flow);
+        } else if (flow.cursor === 1) {
+          changeSkill(flow, 1, true);
+        } else if (flow.cursor === 2) {
+          flow.mode = 'settings';
+          flow.back = 'title';
+          flow.cursor = 0;
+          flow.events.push('menu');
+        } else {
+          flow.mode = 'scores';
+          flow.events.push('menu');
+        }
+      }
+    } else if (flow.mode === 'settings') {
+      moveCursor(flow, inp.menuY, SETTINGS_ITEMS);
+      const last = flow.cursor === SETTINGS_ITEMS - 1;
+      if (inp.escape || (inp.enter && last)) {
+        flow.mode = flow.back === 'paused' ? 'paused' : 'title';
+        flow.cursor = flow.mode === 'paused' ? 1 : 2;
+        flow.events.push('menu');
+      } else if (inp.menuX !== 0) {
+        changeSetting(flow, flow.cursor, inp.menuX);
+      } else if (inp.enter) {
+        changeSetting(flow, flow.cursor, 1);
+      }
+    } else if (flow.mode === 'scores') {
+      if (inp.enter || inp.escape) {
+        flow.mode = 'title';
+        flow.cursor = 3;
+        flow.events.push('menu');
+      }
+    } else if (flow.mode === 'playing') {
+      if (inp.zoom !== 0) changeZoom(flow, inp.zoom);
+      if (inp.pause || inp.escape) {
+        pauseFlow(flow);
+        flow.events.push('pause');
+      } else {
+        step(flow.game, { dx: inp.dx, dy: inp.dy, fire: inp.fire });
+        for (let i = 0; i < flow.game.events.length; i++) flow.events.push(flow.game.events[i]);
+        if (flow.game.status === 'over') finishGame(flow);
+        else if (flow.game.status === 'clear') nextLevel(flow.game);
+      }
+    } else if (flow.mode === 'paused') {
+      if (inp.zoom !== 0) changeZoom(flow, inp.zoom);
+      moveCursor(flow, inp.menuY, PAUSE_ITEMS);
+      if (inp.pause || inp.escape || (inp.enter && flow.cursor === 0)) {
+        flow.mode = 'playing';
+        flow.events.push('pause');
+      } else if (inp.enter && flow.cursor === 1) {
+        flow.mode = 'settings';
+        flow.back = 'paused';
+        flow.cursor = 0;
+        flow.events.push('menu');
+      } else if (inp.enter) {
+        finishGame(flow);
+      }
+    } else if (flow.mode === 'entry') {
+      for (let i = 0; i < inp.typed.length; i++) {
+        const ch = inp.typed[i];
+        if (ch === 'Backspace') flow.entry = flow.entry.slice(0, -1);
+        else if (nameChar(ch) && flow.entry.length < RULES.nameLength) flow.entry += ch;
+      }
+      if (inp.escape) {
+        flow.mode = 'gameover';
+      } else if (inp.enter && flow.entry.length > 0) {
+        flow.settings.name = flow.entry;
+        flow.rank = addScore(flow.scores, { name: flow.entry, score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill });
+        flow.mode = 'gameover';
+        flow.events.push('highScore');
+      }
+    } else if (inp.enter) {
+      flow.game = null;
+      flow.mode = 'title';
+      flow.cursor = 0;
+      flow.events.push('menu');
     }
     return flow;
   }
@@ -1178,15 +2156,32 @@
 
   // ---- INPUT -------------------------------------------------------------
   // Pure key handling: events in, plain data out. No page access. Held keys
-  // are kept as a set and sampled once per tick (CTL-5); Enter is a press edge
-  // (CTL-6), so a held Enter cannot skip the game-over screen.
+  // are kept as a set and sampled once per tick (CTL-5). Every other use of a
+  // key is a press: Enter, pause, escape and mute once per key-down (CTL-6),
+  // the menu arrows and the zoom keys also on the keyboard's own repeat.
+  // Presses wait in one list and reach the flow one per tick in the order
+  // they were made, so a late frame loses none and reorders none.
 
-  // Direction contributed by each mapped key (CTL-1, CTL-2). Space and Enter
-  // are mapped too but carry no direction.
+  // Direction contributed by each mapped key (CTL-1, CTL-2).
   const KEY_VECTORS = Object.freeze({
     ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
     Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1],
     q: [-1, -1], e: [1, -1], z: [-1, 1], c: [1, 1],
+  });
+
+  // Keys that make one press per key-down, and keys that also repeat.
+  const EDGE_KEYS = Object.freeze({ Enter: true, Pause: true, Escape: true, Mute: true });
+  const PRESS_KEYS = Object.freeze({ ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true, ZoomIn: true, ZoomOut: true });
+  // Keys that change the screen: a held arrow stops repeating when one goes down.
+  const SCREEN_KEYS = Object.freeze({ Enter: true, Pause: true, Escape: true });
+  const TYPED_MAX = 16;
+  const PRESSED_MAX = 32;
+
+  // The sample field each press sets, and the value it sets it to.
+  const PRESS_FIELDS = Object.freeze({
+    Enter: ['enter', true], Pause: ['pause', true], Escape: ['escape', true], Mute: ['mute', true],
+    ArrowUp: ['menuY', -1], ArrowDown: ['menuY', 1], ArrowLeft: ['menuX', -1], ArrowRight: ['menuX', 1],
+    ZoomIn: ['zoom', 1], ZoomOut: ['zoom', -1],
   });
 
   // The mapped name of a key event, or null for any key the game ignores.
@@ -1196,24 +2191,63 @@
     if (typeof k !== 'string') return null;
     if (k === ' ' || k === 'Spacebar') return 'Space';
     if (k === 'Enter') return 'Enter';
+    if (k === 'Escape' || k === 'Esc') return 'Escape';
+    if (k === 'p' || k === 'P') return 'Pause';
+    if (k === 'm' || k === 'M') return 'Mute';
+    if (k === '+' || k === '=') return 'ZoomIn';
+    if (k === '-' || k === '_') return 'ZoomOut';
     if (Object.prototype.hasOwnProperty.call(KEY_VECTORS, k)) return k;
     if (k.length === 1 && Object.prototype.hasOwnProperty.call(KEY_VECTORS, k.toLowerCase())) return k.toLowerCase();
     return null;
   }
 
-  // The keys held now and whether an Enter press is waiting to be sampled.
+  // The keys held now, the presses that wait (in the order made), whether
+  // an Enter is among them, the characters typed since the last sample, and
+  // the repeating keys that may still repeat (those that went down after the
+  // last screen key).
   function createKeys() {
-    return { held: {}, edge: false };
+    return { held: {}, edge: false, pressed: [], typed: [], fresh: {} };
+  }
+
+  // The character a key types into the initials, or null: a letter (made
+  // upper case), a digit or 'Backspace'.
+  function typedChar(event) {
+    const k = event.key;
+    if (typeof k !== 'string') return null;
+    if (k === 'Backspace') return k;
+    if (k.length !== 1) return null;
+    const up = k.toUpperCase();
+    return (up >= 'A' && up <= 'Z') || (up >= '0' && up <= '9') ? up : null;
   }
 
   // A key went down. Returns true when the key is one the game maps (the page
   // should then stop its default action). A key with ctrl, meta or alt held is
-  // left to the browser. Enter makes an edge only when it was not already
-  // held, so auto-repeat adds none.
+  // left to the browser. A key that was up makes one press; an Enter right
+  // behind a waiting Enter is the same press. The keyboard's repeat of a held arrow or zoom
+  // key makes a further press when none of that key is waiting, so a held key
+  // never builds a backlog, and only until Enter, pause or escape goes down:
+  // an arrow held for the game does not run through the menu that follows.
+  // Letters, digits and Backspace are also kept as typed characters, mapped
+  // or not.
   function pressKey(keys, event) {
+    if (typeof event !== 'object' || event === null) return false;
+    if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return false;
+    const ch = typedChar(event);
+    if (ch !== null && keys.typed.length < TYPED_MAX) keys.typed.push(ch);
     const name = keyName(event);
-    if (name === null || event.ctrlKey === true || event.metaKey === true || event.altKey === true) return false;
-    if (name === 'Enter' && keys.held.Enter !== true) keys.edge = true;
+    if (name === null) return false;
+    const down = keys.held[name] === true;
+    const waits = keys.pressed.indexOf(name) >= 0;
+    let press = false;
+    if (EDGE_KEYS[name] === true) {
+      press = !down && !(name === 'Enter' && keys.pressed[keys.pressed.length - 1] === 'Enter');
+      if (!down && SCREEN_KEYS[name] === true) keys.fresh = {};
+    } else if (PRESS_KEYS[name] === true) {
+      if (!down) keys.fresh[name] = true;
+      press = !down || (keys.fresh[name] === true && !waits);
+    }
+    if (press && keys.pressed.length < PRESSED_MAX) keys.pressed.push(name);
+    keys.edge = keys.pressed.indexOf('Enter') >= 0;
     keys.held[name] = true;
     return true;
   }
@@ -1223,18 +2257,33 @@
     const name = keyName(event);
     if (name === null) return false;
     delete keys.held[name];
+    delete keys.fresh[name];
     return true;
   }
 
-  // Forget every held key and any waiting Enter press (the window lost focus).
+  // Forget every held key and every waiting press (the window lost focus).
   function releaseAll(keys) {
     keys.held = {};
-    keys.edge = false;
+    clearPresses(keys);
   }
 
-  // One tick's input in the flow's shape { enter, dx, dy, fire }. The held
-  // directions add up and each axis is clamped, so two arrows make a diagonal
-  // and opposite keys cancel. A waiting Enter press is reported once and cleared.
+  // Forget the presses that wait to be sampled; held keys stay held, but a
+  // held arrow or zoom key repeats no more until it is pressed again. The
+  // page calls this when a game ends, so a press made in the game does not
+  // act on the screen that follows.
+  function clearPresses(keys) {
+    keys.edge = false;
+    keys.pressed = [];
+    keys.typed = [];
+    keys.fresh = {};
+  }
+
+  // One tick's input in the flow's shape. The held directions add up and each
+  // axis is clamped, so two arrows make a diagonal and opposite keys cancel.
+  // The oldest waiting press, if any, is taken and reported: enter, pause,
+  // escape or mute as a flag, a menu arrow as menuX or menuY, a zoom key as
+  // zoom (each -1, 0 or 1). The typed characters are reported as a list and
+  // cleared.
   function sampleInput(keys) {
     let dx = 0;
     let dy = 0;
@@ -1244,9 +2293,135 @@
         dy += KEY_VECTORS[name][1];
       }
     }
-    const enter = keys.edge;
-    keys.edge = false;
-    return { enter: enter, dx: Math.max(-1, Math.min(1, dx)), dy: Math.max(-1, Math.min(1, dy)), fire: keys.held.Space === true };
+    const out = {
+      enter: false,
+      dx: Math.max(-1, Math.min(1, dx)),
+      dy: Math.max(-1, Math.min(1, dy)),
+      fire: keys.held.Space === true,
+      pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0,
+      typed: keys.typed,
+    };
+    if (keys.pressed.length > 0) {
+      const field = PRESS_FIELDS[keys.pressed[0]];
+      if (field !== undefined) out[field[0]] = field[1];
+      keys.pressed = keys.pressed.slice(1);
+    }
+    keys.edge = keys.pressed.indexOf('Enter') >= 0;
+    keys.typed = [];
+    return out;
+  }
+
+  // ---- SOUND -------------------------------------------------------------
+  // The effects as data: one square-wave voice, as a 1982 PC speaker had.
+  // Each sound is a list of [frequency in Hz, length in ms] notes played one
+  // after another; frequency 0 is a rest. A sound with a higher priority cuts
+  // off one with a lower priority, never the other way round. group names
+  // the settings switch (an SFX name) that turns the sound off.
+
+  function sound(group, priority, notes) {
+    return Object.freeze({ group: group, priority: priority, notes: Object.freeze(notes.map(function (n) { return Object.freeze(n); })) });
+  }
+
+  const SOUNDS = Object.freeze({
+    fire: sound('fire', 1, [[1319, 14], [988, 14], [740, 14], [554, 18]]),
+    kill: sound('kill', 3, [[196, 18], [147, 18], [98, 22], [65, 40]]),
+    hiveHit: sound('hiveHit', 2, [[110, 30], [82, 40]]),
+    hiveDown: sound('hiveDown', 5, [[392, 45], [311, 45], [247, 45], [196, 45], [147, 60], [98, 80], [65, 120]]),
+    spawn: sound('spawn', 1, [[659, 22], [880, 22]]),
+    alert: sound('alert', 2, [[988, 35], [0, 20], [988, 35]]),
+    lifeLost: sound('lifeLost', 6, [[880, 55], [740, 55], [622, 55], [523, 55], [440, 55], [370, 55], [311, 55], [262, 140]]),
+    levelClear: sound('levelClear', 7, [[523, 80], [659, 80], [784, 80], [1047, 80], [784, 80], [1047, 200]]),
+    gameOver: sound('gameOver', 8, [[392, 180], [330, 180], [262, 180], [196, 420]]),
+    highScore: sound('highScore', 9, [[523, 90], [659, 90], [784, 90], [1047, 90], [0, 45], [784, 90], [1047, 280]]),
+    menu: sound('menu', 1, [[880, 18]]),
+    pause: sound('menu', 4, [[659, 50], [440, 70]]),
+    start: sound('menu', 4, [[262, 70], [330, 70], [392, 70], [523, 150]]),
+  });
+
+  // The one sound to play for a step's events under the settings: the
+  // loudest claim wins (highest priority; the first on a tie). Returns its
+  // name, or null when sound is off, nothing happened or every event's
+  // switch is off.
+  function soundFor(events, settings) {
+    if (!Array.isArray(events) || typeof settings !== 'object' || settings === null || settings.sound !== true) return null;
+    let best = null;
+    for (let i = 0; i < events.length; i++) {
+      const name = events[i];
+      if (!Object.prototype.hasOwnProperty.call(SOUNDS, name)) continue;
+      const s = SOUNDS[name];
+      if (typeof settings.sfx !== 'object' || settings.sfx === null || settings.sfx[s.group] !== true) continue;
+      if (best === null || s.priority > SOUNDS[best].priority) best = name;
+    }
+    return best;
+  }
+
+  // ---- STORE -------------------------------------------------------------
+  // The saved settings and score table as short text, safe in a cookie
+  // value. Decoding never throws: anything it does not recognise becomes the
+  // default, and a damaged score entry is dropped.
+
+  // 'v1.skill.zoom.sound.volume.sfx.name': sfx is one bit per SFX name.
+  function encodeSettings(st) {
+    let bits = 0;
+    for (let i = 0; i < SFX.length; i++) {
+      if (st.sfx[SFX[i]] === true) bits |= 1 << i;
+    }
+    return ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
+  }
+
+  function wholeIn(str, lo, hi) {
+    if (typeof str !== 'string' || !/^\d{1,15}$/.test(str)) return null;
+    const n = Number(str);
+    return n >= lo && n <= hi ? n : null;
+  }
+
+  function cleanName(str) {
+    return typeof str === 'string' && str.length <= RULES.nameLength && /^[A-Z0-9]*$/.test(str) ? str : null;
+  }
+
+  function decodeSettings(str) {
+    const st = defaultSettings();
+    if (typeof str !== 'string') return st;
+    const parts = str.split('.');
+    if (parts.length !== 7 || parts[0] !== 'v1') return st;
+    const skill = wholeIn(parts[1], 0, SKILLS.length - 1);
+    const zoom = wholeIn(parts[2], 0, ZOOM_MAX);
+    const on = wholeIn(parts[3], 0, 1);
+    const volume = wholeIn(parts[4], 1, VOLUME_MAX);
+    const bits = wholeIn(parts[5], 0, (1 << SFX.length) - 1);
+    const name = cleanName(parts[6]);
+    if (skill === null || zoom === null || on === null || volume === null || bits === null || name === null) return st;
+    st.skill = skill;
+    st.zoom = zoom;
+    st.sound = on === 1;
+    st.volume = volume;
+    for (let i = 0; i < SFX.length; i++) st.sfx[SFX[i]] = (bits & (1 << i)) !== 0;
+    st.name = name;
+    return st;
+  }
+
+  // 'NAME.score.level.skill' entries joined by '|', best first.
+  function encodeScores(scores) {
+    return scores.map(function (e) { return [e.name, e.score, e.level, e.skill].join('.'); }).join('|');
+  }
+
+  function decodeScores(str) {
+    const out = [];
+    if (typeof str !== 'string' || str === '') return out;
+    const entries = str.split('|');
+    for (let i = 0; i < entries.length; i++) {
+      const parts = entries[i].split('.');
+      if (parts.length !== 4) continue;
+      const name = cleanName(parts[0]);
+      const score = wholeIn(parts[1], 1, Number.MAX_SAFE_INTEGER);
+      const level = wholeIn(parts[2], 1, Number.MAX_SAFE_INTEGER);
+      const skill = wholeIn(parts[3], 0, SKILLS.length - 1);
+      if (name === null || name === '' || score === null || level === null || skill === null) continue;
+      out.push({ name: name, score: score, level: level, skill: skill });
+    }
+    out.sort(function (x, y) { return y.score - x.score; });
+    if (out.length > RULES.scoreSlots) out.length = RULES.scoreSlots;
+    return out;
   }
 
   // ---- LOOP --------------------------------------------------------------
@@ -1309,21 +2484,164 @@
     return s >= 1 ? s : 1;
   }
 
-  function paint(ctx, frame, ImageDataCtor) {
-    ctx.putImageData(new ImageDataCtor(frame.data, frame.width, frame.height), 0, 0);
+  // The playing view for a window: { scale, cols, rows }. zoom is the pixel
+  // scale asked for, or 0 for the scale at which 80x25 fits. The view is as
+  // many whole cells as fit the window at that scale; a scale too large to
+  // show MIN_COLS x MIN_ROWS cells is lowered until it does.
+  function playView(viewW, viewH, dpr, zoom) {
+    const ratio = dpr > 0 ? dpr : 1;
+    const devW = Math.floor(viewW * ratio);
+    const devH = Math.floor(viewH * ratio);
+    let scale = Number.isInteger(zoom) && zoom > 0 ? zoom : fitScale(viewW, viewH, dpr);
+    while (scale > 1 && (Math.floor(devW / (CELL_W * scale)) < MIN_COLS || Math.floor(devH / (CELL_H * scale)) < MIN_ROWS)) scale--;
+    return {
+      scale: scale,
+      cols: Math.max(MIN_COLS, Math.min(MAX_COLS, Math.floor(devW / (CELL_W * scale)))),
+      rows: Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.floor(devH / (CELL_H * scale)))),
+    };
   }
 
-  function sameBuffer(a, b) {
-    for (let i = 0; i < a.codes.length; i++) {
-      if (a.codes[i] !== b.codes[i] || a.attrs[i] !== b.attrs[i]) return false;
+  // Puts the frame on the context: all of it, or only the rectangle `dirty`.
+  function paint(ctx, frame, ImageDataCtor, dirty) {
+    const img = new ImageDataCtor(frame.data, frame.width, frame.height);
+    if (dirty === undefined || dirty === null) ctx.putImageData(img, 0, 0);
+    else ctx.putImageData(img, 0, 0, dirty.x, dirty.y, dirty.w, dirty.h);
+  }
+
+  // The saved data of the page. A value is written as a cookie and, because
+  // some browsers keep no cookies for a page opened from disk, to local
+  // storage as well; it is read from the cookie first. Every failure is
+  // swallowed: a page that cannot save still plays.
+  const STORE_PREFIX = 'mazearcade_';
+
+  function createStore(win) {
+    function cookieValue(name) {
+      try {
+        const all = win.document.cookie;
+        if (typeof all !== 'string') return null;
+        const parts = all.split(';');
+        for (let i = 0; i < parts.length; i++) {
+          const part = parts[i].trim();
+          if (part.indexOf(name + '=') === 0) return decodeURIComponent(part.slice(name.length + 1));
+        }
+      } catch (err) {
+        return null;
+      }
+      return null;
     }
-    return true;
+    function read(key) {
+      const name = STORE_PREFIX + key;
+      const fromCookie = cookieValue(name);
+      if (fromCookie !== null) return fromCookie;
+      try {
+        const box = win.localStorage;
+        if (box && typeof box.getItem === 'function') {
+          const v = box.getItem(name);
+          return typeof v === 'string' ? v : null;
+        }
+      } catch (err) {
+        return null;
+      }
+      return null;
+    }
+    function write(key, value) {
+      const name = STORE_PREFIX + key;
+      try {
+        win.document.cookie = name + '=' + encodeURIComponent(value) + '; max-age=31536000; path=/; samesite=lax';
+      } catch (err) {
+        // No cookies here: local storage below may still work.
+      }
+      try {
+        const box = win.localStorage;
+        if (box && typeof box.setItem === 'function') box.setItem(name, value);
+      } catch (err) {
+        // No local storage either: the page plays without saving.
+      }
+    }
+    return { read: read, write: write };
   }
 
-  // Starts the page: the canvas, the title screen, the key listeners and, when
-  // the window can animate, the fixed-tick loop that runs the flow. opts.seed
-  // seeds the run; without it the clock does (the only clock use outside the
-  // loop's injected time). Returns the live { flow, keys, loop } for tests.
+  // The speaker: one square-wave voice on the page's audio context, made on
+  // the first key press (a page may not sound before the player acts). A
+  // window without audio gives a speaker that stays silent.
+  function createSpeaker(win) {
+    let ctx = null;
+    let failed = false;
+    let current = null;
+    function wake() {
+      if (failed) return null;
+      if (ctx === null) {
+        try {
+          const Ctor = win.AudioContext || win.webkitAudioContext;
+          if (typeof Ctor !== 'function') {
+            failed = true;
+            return null;
+          }
+          ctx = new Ctor();
+        } catch (err) {
+          failed = true;
+          return null;
+        }
+      }
+      try {
+        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+          const p = ctx.resume();
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+      } catch (err) {
+        // A context that will not resume stays silent.
+      }
+      return ctx;
+    }
+    // Plays the named sound at volume 1 to 5. Returns whether it started.
+    function play(name, volume) {
+      if (!Object.prototype.hasOwnProperty.call(SOUNDS, name)) return false;
+      const s = SOUNDS[name];
+      const c = wake();
+      if (c === null) return false;
+      try {
+        const now = c.currentTime;
+        if (current !== null && now < current.end && s.priority < current.priority) return false;
+        if (current !== null) {
+          try {
+            current.osc.stop();
+          } catch (err) {
+            // Already stopped.
+          }
+        }
+        const level = 0.03 * Math.max(1, Math.min(VOLUME_MAX, volume));
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'square';
+        gain.gain.value = 0;
+        let t = now + 0.005;
+        for (let i = 0; i < s.notes.length; i++) {
+          const hz = s.notes[i][0];
+          if (hz > 0) osc.frequency.setValueAtTime(hz, t);
+          gain.gain.setValueAtTime(hz > 0 ? level : 0, t);
+          t += s.notes[i][1] / 1000;
+        }
+        gain.gain.setValueAtTime(0, t);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(t + 0.01);
+        current = { osc: osc, end: t, priority: s.priority };
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+    return { wake: wake, play: play };
+  }
+
+  // Starts the page: the canvas, the saved settings and scores, the title
+  // screen, the key listeners and, when the window can animate, the
+  // fixed-tick loop that runs the flow. opts.seed seeds the run; without it
+  // the clock does (the only clock use outside the loop's injected time).
+  // Menus are drawn 80x25 at the largest scale that fits; the playing view
+  // fills the window at the font size of the settings. Returns the live
+  // { flow, keys, loop } for tests.
   function boot(win, opts) {
     const doc = win.document;
     const host = doc.getElementById('screen') || doc.body;
@@ -1334,38 +2652,98 @@
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
     const loop = createLoop();
-    let buffer = screenFor(flow);
+    const store = createStore(win);
+    const speaker = createSpeaker(win);
+    flow.settings = decodeSettings(store.read('settings'));
+    flow.scores = decodeScores(store.read('scores'));
+    let savedSettings = encodeSettings(flow.settings);
+    let savedScores = encodeScores(flow.scores);
+    let frame = null;
+    let frameScale = 0;
+    let shown = null;
 
-    function draw() {
-      const dpr = win.devicePixelRatio > 0 ? win.devicePixelRatio : 1;
-      const frame = rasterize(buffer, fitScale(win.innerWidth, win.innerHeight, dpr));
-      canvas.width = frame.width;
-      canvas.height = frame.height;
-      canvas.style.width = frame.width / dpr + 'px';
-      canvas.style.height = frame.height / dpr + 'px';
-      ctx.imageSmoothingEnabled = false;
-      paint(ctx, frame, win.ImageData);
+    function ratio() {
+      return win.devicePixelRatio > 0 ? win.devicePixelRatio : 1;
     }
 
-    function show(next) {
-      if (sameBuffer(buffer, next)) return;
-      buffer = next;
-      draw();
+    function inPlay() {
+      return flow.mode === 'playing' || flow.mode === 'paused';
+    }
+
+    // Draws the flow's screen. Only the cells that changed are painted,
+    // unless the size or scale changed or `whole` asks for everything.
+    function draw(whole) {
+      const dpr = ratio();
+      const auto = fitScale(win.innerWidth, win.innerHeight, dpr);
+      const view = playView(win.innerWidth, win.innerHeight, dpr, flow.settings.zoom);
+      flow.autoZoom = auto;
+      const scale = inPlay() ? view.scale : auto;
+      const next = screenFor(flow, view);
+      const width = next.cols * CELL_W * scale;
+      const height = next.rows * CELL_H * scale;
+      if (whole === true || frame === null || frameScale !== scale || frame.width !== width || frame.height !== height) {
+        frame = rasterize(next, scale);
+        frameScale = scale;
+        canvas.width = frame.width;
+        canvas.height = frame.height;
+        canvas.style.width = frame.width / dpr + 'px';
+        canvas.style.height = frame.height / dpr + 'px';
+        ctx.imageSmoothingEnabled = false;
+        paint(ctx, frame, win.ImageData);
+      } else {
+        const dirty = paintCells(frame, next, scale, shown);
+        if (dirty !== null) paint(ctx, frame, win.ImageData, dirty);
+      }
+      shown = next;
+    }
+
+    function save() {
+      const st = encodeSettings(flow.settings);
+      if (st !== savedSettings) {
+        savedSettings = st;
+        store.write('settings', st);
+      }
+      const sc = encodeScores(flow.scores);
+      if (sc !== savedScores) {
+        savedScores = sc;
+        store.write('scores', sc);
+      }
     }
 
     function tick() {
+      const mode = flow.mode;
       flowStep(flow, sampleInput(keys));
+      if (mode === 'playing' && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
+      const name = soundFor(flow.events, flow.settings);
+      if (name !== null) speaker.play(name, flow.settings.volume);
+      save();
     }
 
-    function frame(now) {
-      if (advanceLoop(loop, now, tick) > 0) show(screenFor(flow));
-      win.requestAnimationFrame(frame);
+    function onFrame(now) {
+      if (advanceLoop(loop, now, tick) > 0) draw(false);
+      win.requestAnimationFrame(onFrame);
+    }
+
+    // A click on the HUD's pause hint works as the pause key.
+    function onClick(event) {
+      speaker.wake();
+      if (!inPlay() || shown === null || frameScale < 1) return;
+      if (typeof event !== 'object' || event === null || typeof event.offsetX !== 'number' || typeof event.offsetY !== 'number') return;
+      const dpr = ratio();
+      const cx = Math.floor((event.offsetX * dpr) / (CELL_W * frameScale));
+      const cy = Math.floor((event.offsetY * dpr) / (CELL_H * frameScale));
+      if (cy !== 0) return;
+      const hud = hudLayout(flow.game, { cols: shown.cols, rows: shown.rows });
+      for (let i = 0; i < hud.length; i++) {
+        if (hud[i].key === 'pause' && cx >= hud[i].x && cx < hud[i].x + hud[i].str.length) keys.pressed.push('Pause');
+      }
     }
 
     host.appendChild(canvas);
-    draw();
-    win.addEventListener('resize', draw);
+    draw(true);
+    win.addEventListener('resize', function () { draw(true); });
     win.addEventListener('keydown', function (event) {
+      speaker.wake();
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
     });
     win.addEventListener('keyup', function (event) {
@@ -1373,38 +2751,51 @@
     });
     win.addEventListener('blur', function () {
       releaseAll(keys);
+      if (pauseFlow(flow)) draw(false);
     });
-    if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(frame);
+    if (typeof canvas.addEventListener === 'function') canvas.addEventListener('click', onClick);
+    if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(onFrame);
     return { flow: flow, keys: keys, loop: loop };
   }
 
+  // Boots the page once its document is ready and keeps what boot returned
+  // as MazeArcade.live, so the running game can be inspected from the console.
   function start(win) {
     if (win.document.readyState === 'loading') {
-      win.document.addEventListener('DOMContentLoaded', function () { boot(win); });
+      win.document.addEventListener('DOMContentLoaded', function () { api.live = boot(win); });
     } else {
-      boot(win);
+      api.live = boot(win);
     }
   }
 
   const api = {
+    VERSION: VERSION, live: null,
     PALETTE: PALETTE, COLS: COLS, ROWS: ROWS, CELL_W: CELL_W, CELL_H: CELL_H,
+    MIN_COLS: MIN_COLS, MIN_ROWS: MIN_ROWS, MAX_COLS: MAX_COLS, MAX_ROWS: MAX_ROWS,
     attr: attr, fgIndex: fgIndex, bgIndex: bgIndex,
-    GLYPHS: GLYPHS, hasGlyph: hasGlyph,
+    GLYPHS: GLYPHS, hasGlyph: hasGlyph, FACE: FACE, WALL_CODES: WALL_CODES,
     createBuffer: createBuffer, put: put, get: get, fill: fill, text: text, box: box,
-    rasterize: rasterize, titleScreen: titleScreen, gameOverScreen: gameOverScreen,
-    fitScale: fitScale, paint: paint, boot: boot,
-    RULES: RULES, DIRS: DIRS,
-    difficulty: difficulty,
+    rasterize: rasterize, paintCells: paintCells,
+    titleScreen: titleScreen, gameOverScreen: gameOverScreen, scoresScreen: scoresScreen,
+    settingsScreen: settingsScreen, playingScreen: playingScreen, pausedScreen: pausedScreen,
+    screenFor: screenFor, wallCode: wallCode, cameraFor: cameraFor, hudLayout: hudLayout,
+    fitScale: fitScale, playView: playView, paint: paint, boot: boot,
+    createStore: createStore, createSpeaker: createSpeaker,
+    RULES: RULES, DIRS: DIRS, SKILLS: SKILLS, SFX: SFX,
+    difficulty: difficulty, skillRules: skillRules,
     createRng: createRng, rngNext: rngNext, rngInt: rngInt,
     generateLevel: generateLevel, isFree: isFree, canStep: canStep,
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
     placeHives: placeHives, moveHunters: moveHunters, resolveContact: resolveContact,
     spawnHunters: spawnHunters, beginLevel: beginLevel, nextLevel: nextLevel,
-    createFlow: createFlow, flowStep: flowStep,
+    defaultSettings: defaultSettings, scoreRank: scoreRank, addScore: addScore,
+    createFlow: createFlow, flowStep: flowStep, pauseFlow: pauseFlow,
     keyName: keyName, createKeys: createKeys, pressKey: pressKey, releaseKey: releaseKey,
-    releaseAll: releaseAll, sampleInput: sampleInput,
+    releaseAll: releaseAll, clearPresses: clearPresses, sampleInput: sampleInput,
+    SOUNDS: SOUNDS, soundFor: soundFor,
+    encodeSettings: encodeSettings, decodeSettings: decodeSettings,
+    encodeScores: encodeScores, decodeScores: decodeScores,
     LOOP: LOOP, createLoop: createLoop, advanceLoop: advanceLoop,
-    playingScreen: playingScreen, screenFor: screenFor,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

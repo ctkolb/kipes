@@ -74,6 +74,41 @@ For S5, hiveCount is 3, hiveHits is 3, hiveMinStartDist is 20 cells, hiveMinSpac
 
 For S6, startLives is 5, scoreHunter is 10 and scoreHive is 100, with no level-clear bonus and no extra lives. Each hunter contact costs one life; at zero lives the game ends, and if the last hive is destroyed on the same tick as the lethal contact, game over wins and the points scored that tick are kept. After a life loss the player respawns at the level start cell, facing east, with the move timer reset, and hunters within respawnClearRadius 6 cells (Chebyshev distance) of the start are removed; shots and hives stay. A cleared level starts the next one at once, with a new maze from the running seeded RNG, no life refill, score and contacts carried over, and old hunters and shots dropped. Difficulty by level n, with k = n - 1: hiveCount is 3 plus 1 per hiveCountEvery 2 levels up to hiveCountMax 6; spawnEvery is 120 minus spawnEveryStep 10 per level down to spawnEveryMin 60; hunterCap is 12 plus hunterCapStep 1 per level up to hunterCapMax 18; hunterMoveEvery is 6 minus 1 per hunterMoveEveryLevels 3 levels down to hunterMoveEveryMin 4; hiveHits, spawnJitter and hunterWanderPercent stay at the D-7 values; all four parameters are at their limits from level 7. The flow is title, playing, game over, title; Enter on game over returns to the title and another Enter starts a new game. Playing HUD wiring remains for S7.
 
+## D-9 — 2026-11-27 — v0.2.0 owner request and first values
+
+The owner asked for version 0.2.0 in one message on 2026-11-27. The request, in the owner's words (the link to a reference screenshot that it contained is left out):
+
+> I want you to work on v0.2.0 of this project. Here's what I want: pause button. sound effects that are appropriate for 1982, but able to be configured so that you can turn off certain ones you don't want. Configurable difficulty. Scoring system which shows on screen as you play, with a leaderboard when you finish a game which is stored in a cookie system. And finally - the big feature: Making it more like [the linked screenshot] with multi-line room for maneuvering, personality with the happy faces and screen-scrolling behavior. The size of the font should be adjustable in the settings so that you can play with how much of the screen should show at once.
+
+**What the owner decided.** Seven features are now in scope: a pause; sound effects in the style of 1982 that can be switched off one by one; a difficulty setting; a score shown during play; a leaderboard shown when a game ends and kept in a cookie; a scrolling maze of rooms several cells wide and several rows tall, with faces that give the characters personality; and a font size setting that changes how much of the maze is on screen.
+
+**What this replaces.** Earlier entries stay as written; where they disagree with this one, this one governs from v0.2.0 on.
+- D-1 scope: "sound unless the owner asks" (the owner has asked) and the exclusion of high-score persistence. D-1 definition of done 2: the 80x25 grid now holds for the menus only; the playing view is as many cells as fit the window at the chosen font size.
+- D-3: OQ-5 (no pause key and no escape key) and, with it, rule CTL-7; rules SCR-5 (no score table, no persistence) and TIM-6 (no sound).
+- D-5: the playfield size, the start cell, the room count and sizes, and the rule "six rooms of odd size, 3x3 or 5x5". The strict no-corner-cutting rule stays.
+- D-7 and D-8: the values listed under "First values" below; "no level-clear bonus"; and "the flow is title, playing, game over, title", which gains the settings, scores, paused and entry modes. Everything else in D-6, D-7 and D-8 stays: the shot rules, hive placement and spawning rules, one life per contact, respawn, and the level sequence.
+
+**What stays in force.** Every D-1 constraint: plain JavaScript in one classic script that runs from `file://`, no dependency, build step or network request, no copied code, assets or text, and the reference game's trademarked title appears nowhere in the repository. D-4 (embedded glyphs are not image assets). The faces, wall pieces, sounds, screens and maze generator of v0.2.0 are this repository's own work.
+
+**Builder readings (not yet reviewed by the owner).** The owner named the features; the builder chose how each works. `docs/fidelity.md`, section "v0.2.0 rules (D-9)", lists every such choice as a rule with status OPEN. In short: `P` or `Esc` pauses, with a RESUME, SETTINGS and END GAME menu, and losing window focus pauses; sound is one square-wave voice made by an oscillator, with eleven switches, a master switch and a volume; difficulty is EASY, NORMAL or HARD; the leaderboard holds ten entries of three initials, saved as a cookie and also in local storage because a browser may keep no cookie for a page opened from disk; the world is 24 by 14 rooms and the view follows the player; hunters are calm until they notice the player, hunt, give up at a distance, flee when a hunter near them is destroyed and grin when the player is hit; the font size is a whole pixel scale from 1 to 8, or automatic.
+
+**First values.** These are the builder's first set, played by the builder only in short browser checks and with a scripted bot. They are not owner-approved one by one and are expected to change at playtest.
+
+Changed from D-5, D-7 and D-8: playfieldW=241, playfieldH=71, playerStartX=125, playerStartY=37, mazeRoomCount=8, mazeRoomMinSize=2, mazeRoomMaxSize=3 (rooms are now counted in maze rooms, not cells), hiveCount=4, hiveMinStartDist=45, hiveMinSpacing=24, spawnEvery=90, hunterCap=16, respawnClearRadius=12, hiveCountMax=8, spawnEveryStep=8, spawnEveryMin=45, hunterCapStep=2, hunterCapMax=30.
+
+New: mazeCols=24, mazeRows=14, roomW=9, roomH=4, mazeOpenPercent=10, scoreLevel=250, noticeDist=24, loseDist=40, calmRestPercent=10, calmTurnPercent=5, scareRadius=8, scareBeats=8, gloatTicks=45, bannerTicks=60, scoreSlots=10, nameLength=3.
+
+Skill levels (each a shift of the values above): EASY has 2 more lives, hives with 1 hit point fewer, 1 hive fewer, spawn intervals at 150 percent, a hunter cap 4 lower, a hunter beat 2 ticks slower, hunter senses at 60 percent and scores at 50 percent. HARD has 2 fewer lives, hives with 1 hit point more, 1 hive more, spawn intervals at 70 percent, a hunter cap 4 higher, a hunter beat 1 tick faster, senses at 150 percent, scores at 200 percent and no hive compass. NORMAL changes nothing.
+
+**Not checked.** No person has heard the sounds: the builder verified the sound code with a stand-in audio context only. Balance and feel on each difficulty are unmeasured. See `docs/fidelity.md`, section "v0.2.0 reconciliation", for what was and was not observed.
+
+## D-10 — 2026-11-28 — v0.2.0 owner playtest statement and release
+
+Asked how to finish the v0.2.0 release, and told that the builder's records showed nobody had played the build or heard its sounds, the owner answered: "I played it, release". v0.2.0 is released on that statement.
+
+**What the statement does not say.** It names no difficulty level, does not say whether the sound was heard, and does not say whether the page was opened from disk or in which browser. Those points stay as `docs/fidelity.md` records them. The statement approves no D-9 value one by one, and the rules marked OPEN in `docs/fidelity.md` stay OPEN.
+
 ## Pending
 
 - None for OG-1; see D-3.
+- v0.2.0 (D-9): owner review of the rules marked OPEN in `docs/fidelity.md`. The owner has played v0.2.0 (D-10); whether that covered all three difficulty levels and the sound effects is not recorded.

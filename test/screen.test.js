@@ -149,7 +149,7 @@ test('titleScreen only uses codes that have a glyph', () => {
   for (const c of used) assert.equal(game.hasGlyph(c), true, 'code 0x' + c.toString(16));
 });
 
-test('titleScreen shows the title, a start prompt and a frame', () => {
+test('titleScreen shows the title, the menu, the premise and a frame', () => {
   const t = game.titleScreen();
   const rows = Array.from({ length: 25 }, (_, y) => rowText(t, y));
   const titleText = 'M A Z E   A R C A D E';
@@ -158,7 +158,13 @@ test('titleScreen shows the title, a start prompt and a frame', () => {
   const left = rows[titleRow].indexOf(titleText);
   const right = 80 - (left + titleText.length);
   assert.ok(Math.abs(left - right) <= 1, 'title is centred (left ' + left + ', right ' + right + ')');
-  assert.ok(rows.some((r) => r.includes('PRESS ENTER TO START')), 'start prompt');
+  const menu = ['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES'].map((label) => rows.findIndex((r) => r.includes(label)));
+  assert.ok(menu.every((y) => y > titleRow), 'the four menu rows, below the title');
+  assert.deepEqual(menu, [menu[0], menu[0] + 1, menu[0] + 2, menu[0] + 3], 'on four rows in that order');
+  assert.ok(rows[menu[1]].includes('NORMAL'), 'the difficulty row shows the skill');
+  assert.equal(game.get(t, rows[menu[0]].indexOf('START GAME') - 2, menu[0]).code, 0x10, 'a pointer marks the first row');
+  assert.ok(rows.some((r) => r.includes('V' + game.VERSION)), 'the version');
+  for (const word of ['CALM', 'HUNTING', 'SCARED', 'HIVE', 'YOU']) assert.ok(rows.some((r) => r.includes(word)), 'legend: ' + word);
   assert.ok(rows.some((r) => r.includes('HIVES')) && rows.some((r) => r.includes('HUNTERS')), 'premise line');
   assert.equal(game.get(t, 1, 1).code, 0xda, 'frame top-left corner');
   assert.equal(game.get(t, 78, 23).code, 0xd9, 'frame bottom-right corner');
@@ -185,7 +191,10 @@ test('titleScreen uses a spread of colours and never sets blink-range junk', () 
   assert.ok(t.attrs.every((a) => a >= 0 && a <= 255));
 });
 
-// ---- S7: the playing screen and its HUD (ASM-4, SCR-1, LIV-1) ----
+// ---- S7: the playing screen and its HUD (ASM-4, SCR-1, LIV-1); HUD fields and scrolling view per D-9 ----
+
+// Row 0 of an 80-column view on NORMAL: score, best score, lives, level, hives left with the compass, skill, pause hint.
+const HUD = /^ SCORE (\d{6,})  HI (\d{6,})  LIVES (\d+)  LEVEL (\d+)  HIVES (\d+) [\x18-\x1b ]{2} +NORMAL +P=PAUSE $/;
 
 function needPlaying() {
   assert.equal(typeof game.playingScreen, 'function', 'playingScreen must be exported by src/game.js');
@@ -218,9 +227,11 @@ test('S7-HUD1: row 0 shows SCORE, LIVES and LEVEL in decimal, in that order', ()
   s.score = 1230;
   s.lives = 4;
   s.level.number = 7;
-  const m = rowText(game.playingScreen(s), 0).match(/^\s*SCORE (\d+)\s+LIVES (\d+)\s+LEVEL (\d+)\s*$/);
-  assert.ok(m, 'row 0 reads SCORE n, LIVES n, LEVEL n');
-  assert.deepEqual([m[1], m[2], m[3]], ['1230', '4', '7']);
+  const m = rowText(game.playingScreen(s), 0).match(HUD);
+  assert.ok(m, 'row 0 reads SCORE, HI, LIVES, LEVEL, HIVES, the skill and the pause hint');
+  assert.deepEqual([m[1], m[3], m[4], m[5]], ['001230', '4', '7', '1']);
+  assert.equal(m[2], '001230', 'with no better score saved, the best score is this one');
+  assert.equal(rowText(game.playingScreen(s, { hi: 5000 }), 0).match(HUD)[2], '005000', 'a saved best score shows until it is beaten');
 });
 
 test('S7-HUD1: the HUD follows the state: every score, lives and level digit comes from the game', () => {
@@ -230,9 +241,10 @@ test('S7-HUD1: the HUD follows the state: every score, lives and level digit com
     s.score = score;
     s.lives = lives;
     s.level.number = level;
-    const m = rowText(game.playingScreen(s), 0).match(/^\s*SCORE (\d+)\s+LIVES (\d+)\s+LEVEL (\d+)\s*$/);
+    const m = rowText(game.playingScreen(s), 0).match(HUD);
     assert.ok(m, 'row 0 for ' + [score, lives, level]);
-    assert.deepEqual([m[1], m[2], m[3]], [String(score), String(lives), String(level)]);
+    assert.deepEqual([Number(m[1]), m[3], m[4]], [score, String(lives), String(level)]);
+    assert.equal(m[1].length, Math.max(6, String(score).length), 'the score is padded to six digits');
   }
 });
 
@@ -247,19 +259,22 @@ test('S7-HUD1: the HUD labels and digits are drawable, in colour on black, and r
   }
 });
 
-test('S7-HUD1: the playfield is drawn from RULES.playfieldX/Y: walls where the level has walls, open floor blank', () => {
+test('S7-HUD1: the playfield is the part of the level around the player: wall pieces where the level has walls, open floor blank', () => {
   needPlaying();
   const s = game.newGame(9);
   const b = game.playingScreen(s);
-  const wall = at(b, 0, 0);
-  assert.notEqual(wall.code, 0x20, 'a wall cell is drawn');
+  const top = game.RULES.playfieldY;
+  const cam = game.cameraFor(s.level, s.player, 80, 25 - top);
+  assert.deepEqual(cam, { x: s.player.x - 40, y: s.player.y - 12 }, 'the player is in the middle of the view');
   let walls = 0;
   let floors = 0;
-  for (let y = 0; y < s.level.h; y++) {
-    for (let x = 0; x < s.level.w; x++) {
-      const cell = at(b, x, y);
+  for (let sy = 0; sy < 25 - top; sy++) {
+    for (let sx = 0; sx < 80; sx++) {
+      const x = cam.x + sx;
+      const y = cam.y + sy;
+      const cell = game.get(b, sx, top + sy);
       if (s.level.rows[y].charAt(x) === '#') {
-        assert.ok(same(cell, wall), 'wall at ' + x + ',' + y);
+        assert.deepEqual(cell, { code: game.wallCode(s.level, x, y), attr: game.attr(3, 0) }, 'wall at ' + x + ',' + y);
         walls++;
       } else if (!(x === s.player.x && y === s.player.y)) {
         assert.equal(cell.code, 0x20, 'floor at ' + x + ',' + y);
@@ -268,8 +283,7 @@ test('S7-HUD1: the playfield is drawn from RULES.playfieldX/Y: walls where the l
     }
   }
   assert.ok(walls > 100 && floors > 100, 'both kinds exist');
-  assert.equal(game.get(b, 79, 10).code, 0x20, 'column 79 is outside the 79-wide playfield');
-  for (let x = 0; x < 80; x++) assert.equal(game.get(b, x, 24).code, 0x20, 'row 24 is blank');
+  assert.equal(game.get(b, 40, top + 12).code, game.FACE.player, 'the player');
 });
 
 test('S7-HUD1: player, hunter, hive and shot are drawn at their cells and look different from each other and from floor and wall', () => {
@@ -380,7 +394,7 @@ test('S7-INT1: screenFor gives the title, the playing screen or the game-over sc
 test('S7-INT1: screenFor rejects a corrupt mode with a RangeError', () => {
   needPlaying();
   const flow = game.createFlow(4);
-  flow.mode = 'paused';
+  flow.mode = 'attract';
   assert.throws(() => game.screenFor(flow), RangeError);
   assert.throws(() => game.screenFor(undefined), RangeError);
 });

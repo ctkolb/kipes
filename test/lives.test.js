@@ -42,9 +42,11 @@ function quietSeed(n) {
   throw new Error('no quiet seed');
 }
 
+// The state without its tick and its per-tick event list.
 function withoutTick(state) {
   const copy = JSON.parse(JSON.stringify(state));
   delete copy.tick;
+  delete copy.events;
   return JSON.stringify(copy);
 }
 
@@ -93,11 +95,13 @@ test('S6-LF3, LIV-2, LIV-5: lives equal startLives minus contacts, never negativ
   let contacts = 0;
   let overs = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const s = api.newGame(seed);
-    api.placeHives(s, 3);
+    // A small arena, so the random walk meets the hunters its three hives make.
+    const s = build(room(40, 12), 5, 5);
+    s.rng = api.createRng(seed);
+    s.hives.push({ x: 30, y: 3, hp: 3, wait: 10 }, { x: 30, y: 8, hp: 3, wait: 20 }, { x: 20, y: 10, hp: 3, wait: 30 });
     const pick = api.createRng(seed + 50);
     let last = s.lives;
-    for (let t = 0; t < 1500; t++) {
+    for (let t = 0; t < 2500; t++) {
       api.step(s, { dx: api.rngInt(pick, 3) - 1, dy: api.rngInt(pick, 3) - 1, fire: api.rngInt(pick, 3) === 0 });
       assert.equal(s.lives, Math.max(0, R.startLives - s.contacts), 'seed ' + seed + ' tick ' + t);
       assert.ok(s.lives <= last, 'lives never rise');
@@ -112,23 +116,27 @@ test('S6-LF3, LIV-2, LIV-5: lives equal startLives minus contacts, never negativ
 });
 
 test('S6-LF4, S6-LF5, LIV-3: respawn clears hunters within respawnClearRadius (Chebyshev) of the level start and nothing else', () => {
-  assert.equal(R.respawnClearRadius, 6);
-  const s = build(room(50, 9), 40, 4, 20, 4);
-  s.hunters.push(hunter(40, 4), hunter(27, 4), hunter(26, 4), hunter(20, 4), hunter(13, 4), hunter(14, 1), hunter(27, 7), hunter(26, 7), hunter(24, 7));
-  s.shots.push(shot(45, 5, 6));
-  s.hives.push({ x: 45, y: 6, hp: 2, wait: 50 });
+  const r = R.respawnClearRadius;
+  assert.ok(r >= 3, 'the rows of this arena are within the radius');
+  const sx = r + 3;
+  const px = sx + r + 14;
+  const s = build(room(px + 10, 9), px, 4, sx, 4);
+  s.hunters.push(hunter(px, 4), hunter(sx + r + 1, 4), hunter(sx + r, 4), hunter(sx, 4), hunter(sx - r - 1, 4), hunter(sx - r, 1),
+    hunter(sx + r + 1, 7), hunter(sx + r, 7), hunter(sx + r - 2, 7));
+  s.shots.push(shot(px + 5, 5, 6));
+  s.hives.push({ x: px + 5, y: 6, hp: 2, wait: 50 });
   s.player.facing = 0;
   s.player.moveWait = 2;
   s.tick = 3;
   const rng = JSON.stringify(s.rng);
   api.step(s, {});
-  assert.deepEqual(s.hunters, [hunter(27, 4), hunter(13, 4), hunter(27, 7)], 'distance 6 goes, 7 stays, order kept');
-  assert.deepEqual(s.player, { x: 20, y: 4, facing: 2, moveWait: 0 });
+  assert.deepEqual(s.hunters, [hunter(sx + r + 1, 4), hunter(sx - r - 1, 4), hunter(sx + r + 1, 7)], 'the radius goes, one more stays, order kept');
+  assert.deepEqual(s.player, { x: sx, y: 4, facing: 2, moveWait: 0 });
   assert.equal(s.lives, 4);
   assert.equal(s.contacts, 1);
   assert.equal(s.score, 0, 'removed hunters are not kills');
-  assert.deepEqual(s.shots, [shot(44, 5, 6)], 'shots stay and fly on');
-  assert.deepEqual(s.hives, [{ x: 45, y: 6, hp: 2, wait: 49 }], 'hives and their timers stay');
+  assert.deepEqual(s.shots, [shot(px + 4, 5, 6)], 'shots stay and fly on');
+  assert.deepEqual(s.hives, [{ x: px + 5, y: 6, hp: 2, wait: 49 }], 'hives and their timers stay');
   assert.equal(JSON.stringify(s.rng), rng, 'respawn draws nothing');
   assert.equal(s.tick, 4);
 });
@@ -204,12 +212,14 @@ test('S6-LF9, LIV-4: stepping a finished game changes only the tick; its input i
   s.tick = 5;
   api.step(s, {});
   assert.equal(s.status, 'over');
+  assert.deepEqual(s.events, ['lifeLost'], 'the lethal tick names its event');
   const before = withoutTick(s);
   const tick = s.tick;
   for (let t = 1; t <= 100; t++) {
     api.step(s, t % 2 === 0 ? { dx: 1, dy: 0, fire: true } : undefined);
     assert.equal(s.tick, tick + t);
     assert.equal(withoutTick(s), before, 'step ' + t);
+    assert.deepEqual(s.events, [], 'a finished game has no events');
   }
   const frozen = JSON.stringify(s);
   for (const bad of [{ dx: 2 }, { fire: 1 }, 5, null]) {

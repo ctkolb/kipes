@@ -1,6 +1,6 @@
 'use strict';
 
-// ASM-1, ASM-3, ARC-1..4, TIM-1 (state keys grew for S4: shots, hunters, hives; for S6: lives, score, status): plain-data state, fixed tick, headless and clock-free simulation.
+// ASM-1, ASM-3, ARC-1..4, TIM-1 (state keys grew for S4: shots, hunters, hives; for S6: lives, score, status; for v0.2.0: skill, events, gloat, since): plain-data state, fixed tick, headless and clock-free simulation.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -55,11 +55,15 @@ test('TIM-1: RULES is frozen and the tick rate is one positive integer constant'
 test('ASM-1: the state has exactly the documented plain-data shape', () => {
   need();
   const s = api.newGame(11);
-  assert.deepEqual(Object.keys(s).sort(), ['contacts', 'hives', 'hunters', 'level', 'lives', 'player', 'rng', 'score', 'seed', 'shots', 'status', 'tick']);
+  assert.deepEqual(Object.keys(s).sort(), ['contacts', 'events', 'gloat', 'hives', 'hunters', 'level', 'lives', 'player', 'rng', 'score', 'seed', 'shots', 'since', 'skill', 'status', 'tick']);
   assert.equal(s.contacts, 0);
   assert.equal(s.score, 0);
   assert.equal(s.lives, api.RULES.startLives);
   assert.equal(s.status, 'play');
+  assert.equal(s.skill, 1, 'NORMAL unless a skill is given');
+  assert.equal(s.gloat, 0);
+  assert.equal(s.since, 0);
+  assert.deepEqual(s.events, []);
   assert.deepEqual(s.shots, []);
   assert.deepEqual(s.hunters, []);
   assert.deepEqual(s.hives, []);

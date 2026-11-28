@@ -1,8 +1,9 @@
 'use strict';
 
-// S6 flow and game-over screen: SIM-11, CTL-6, CTL-7 (S6-FL1..FL9, S6-GO1..GO5).
+// S6 flow and game-over screen: SIM-11, CTL-6 (S6-FL1..FL9, S6-GO1..GO5).
 // The flow is pure data: title -> playing -> gameover -> title. Key-edge detection and
 // the real input mapping are S7; here `enter` means "pressed in this step".
+// v0.2.0 (D-9) adds the settings, scores, paused and entry modes; test/menus.test.js covers those.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -67,17 +68,23 @@ function doomed(seed) {
 test('S6-FL1, SIM-11: createFlow makes plain data in the title mode and rejects a bad seed', () => {
   needFlow();
   const f = api.createFlow(5);
-  assert.deepEqual(Object.keys(f).sort(), ['game', 'mode', 'rng']);
+  assert.deepEqual(Object.keys(f).sort(), ['autoZoom', 'back', 'cursor', 'entry', 'events', 'game', 'mode', 'rank', 'rng', 'scores', 'settings']);
   assert.equal(f.mode, 'title');
   assert.equal(f.game, null);
   assert.deepEqual(f.rng, { s: 5 });
+  assert.equal(f.cursor, 0, 'the first title row, START GAME');
+  assert.deepEqual(f.settings, api.defaultSettings());
+  assert.deepEqual(f.scores, []);
+  assert.deepEqual(f.events, []);
+  assert.equal(f.entry, '');
+  assert.equal(f.rank, -1);
   assert.deepEqual(copy(f), f);
   assert.equal(api.createFlow(-1).rng.s, 4294967295);
   for (const bad of [NaN, 1.5, '3', null, undefined]) assert.throws(() => api.createFlow(bad), RangeError, String(bad));
   assert.notEqual(api.createFlow(5), api.createFlow(5));
 });
 
-test('S6-FL2, CTL-6: on the title only enter acts, and nothing else changes anything', () => {
+test('S6-FL2, CTL-6: on the title the game keys (direction and fire) change nothing', () => {
   needFlow();
   const f = api.createFlow(9);
   const before = json(f);
@@ -155,7 +162,9 @@ test('S6-FL4, LVL-1: the step that clears the last hive also starts the next lev
   assert.equal(f.mode, 'playing');
   assert.equal(f.game.status, 'play');
   assert.equal(f.game.level.number, 2);
-  assert.equal(f.game.score, R.scoreHive);
+  assert.equal(f.game.score, R.scoreHive + R.scoreLevel, 'the hive and the level 1 bonus');
+  assert.deepEqual(f.events, ['hiveDown', 'levelClear']);
+  assert.equal(f.game.since, 1, 'the new level began on this tick');
   assert.equal(f.game.lives, 3);
   assert.equal(f.game.contacts, 2);
   assert.equal(f.game.tick, 1);
@@ -172,18 +181,24 @@ test('S6-FL4: the last hive and the last life in one step is game over, not a ne
   f.game.hunters.push({ x: 2, y: 1 });
   f.game.shots.push({ x: 5, y: 1, facing: 2 });
   api.flowStep(f, { dx: 1, enter: true });
-  assert.equal(f.mode, 'gameover');
+  assert.equal(f.mode, 'entry', 'the game is over, and its score enters the empty table');
+  assert.equal(f.game.status, 'over');
   assert.equal(f.game.level.number, 1);
-  assert.equal(f.game.score, R.scoreHive);
+  assert.equal(f.game.score, R.scoreHive, 'the points of the tick are kept; no level bonus for a level not survived');
+  api.flowStep(f, { escape: true });
+  assert.equal(f.mode, 'gameover');
 });
 
 test('S6-FL5, CTL-6: on game over only enter acts; it returns to the title and drops the game', () => {
   needFlow();
   const f = doomed(6);
   api.flowStep(f, {});
-  assert.equal(f.mode, 'gameover');
+  assert.equal(f.mode, 'gameover', 'a score of 0 never asks for initials');
+  assert.deepEqual(f.events, ['lifeLost', 'gameOver']);
+  api.flowStep(f, {});
   const before = json(f);
-  for (const input of [undefined, {}, { enter: false }, { dx: 1, dy: 1, fire: true }, { dx: -1, fire: true, enter: false }]) {
+  for (const input of [undefined, {}, { enter: false }, { dx: 1, dy: 1, fire: true }, { dx: -1, fire: true, enter: false },
+    { pause: true }, { escape: true }, { menuX: 1, menuY: -1 }, { zoom: 1 }, { typed: ['A', 'Backspace'] }]) {
     api.flowStep(f, input);
     assert.equal(json(f), before, json(input));
   }
@@ -271,27 +286,27 @@ test('S6-FL8, ASM-1: a bad input or a corrupt mode throws a RangeError and chang
   assert.deepEqual(flows.map((f) => f.mode), ['title', 'playing', 'gameover']);
   for (const f of flows) {
     const before = json(f);
-    for (const bad of [{ dx: 2 }, { dy: -2 }, { fire: 'yes' }, { enter: 1 }, { enter: 'true' }, null, 5, 'enter']) {
+    for (const bad of [{ dx: 2 }, { dy: -2 }, { fire: 'yes' }, { enter: 1 }, { enter: 'true' }, null, 5, 'enter',
+      { pause: 1 }, { escape: 'x' }, { mute: 0 }, { menuX: 2 }, { menuY: 0.5 }, { zoom: 'in' }, { typed: 'A' }, { typed: [1] }]) {
       assert.throws(() => api.flowStep(f, bad), RangeError, f.mode + ' ' + json(bad));
       assert.equal(json(f), before, f.mode + ' ' + json(bad));
     }
   }
   const odd = copy(flows[0]);
-  odd.mode = 'paused';
+  odd.mode = 'attract';
   const before = json(odd);
   assert.throws(() => api.flowStep(odd, {}), RangeError);
   assert.equal(json(odd), before);
 });
 
-test('S6-FL9, CTL-7: there is no way back to the title from play: no key, input or step leaves a running game', () => {
+test('S6-FL9 (D-9): Enter, the directions and fire never leave a running game; only its end or the pause menu does', () => {
   needFlow();
   const f = started(8);
   for (let i = 0; i < 200; i++) {
-    api.flowStep(f, { enter: i % 2 === 0, dx: 1, fire: true });
-    if (f.mode !== 'playing') break;
+    api.flowStep(f, { enter: i % 2 === 0, dx: 1, fire: true, menuX: 1, menuY: 1, typed: ['A'] });
+    assert.equal(f.mode, 'playing', 'step ' + i);
   }
-  assert.ok(f.mode === 'playing' || f.mode === 'gameover');
-  assert.notEqual(f.mode, 'title');
+  assert.equal(f.game.tick, 200);
 });
 
 // ---- the game-over screen and the digit glyphs ----
@@ -331,7 +346,7 @@ test('S6-GO2: the score and level are written in decimal for small, large and bo
       const rows = rowsOf(b);
       assert.ok(rows.some((r) => r.includes('SCORE ' + score)), 'score ' + score);
       assert.ok(rows.some((r) => r.includes('LEVEL ' + level)), 'level ' + level);
-      assert.equal(rows.filter((r) => r.includes('SCORE')).length, 1);
+      assert.equal(rows.filter((r) => /SCORE \d/.test(r)).length, 1);
       seen.add(snap(b));
     }
   }
@@ -372,10 +387,10 @@ test('S6-GO4, SIM-11: the ten digit glyphs exist, are drawn like the capitals an
   }
 });
 
-test('S6-GO5: the title screen is byte-for-byte what S1 drew', () => {
-  const t = api.titleScreen();
-  let h = 2166136261;
-  for (const b of t.codes) { h ^= b; h = Math.imul(h, 16777619) >>> 0; }
-  for (const b of t.attrs) { h ^= b; h = Math.imul(h, 16777619) >>> 0; }
-  assert.equal(h, 638425495);
+test('S6-GO5 (D-9): the title screen is the same for the same view, and a plain call is the default view', () => {
+  assert.equal(snap(api.titleScreen()), snap(api.titleScreen()));
+  assert.equal(snap(api.titleScreen()), snap(api.titleScreen({ cursor: 0, skill: 1, top: null })));
+  assert.notEqual(snap(api.titleScreen()), snap(api.titleScreen({ cursor: 1, skill: 1, top: null })), 'the cursor shows');
+  assert.notEqual(snap(api.titleScreen()), snap(api.titleScreen({ cursor: 0, skill: 2, top: null })), 'the skill shows');
+  assert.notEqual(snap(api.titleScreen()), snap(api.titleScreen({ cursor: 0, skill: 1, top: { name: 'ABC', score: 500, level: 1, skill: 1 } })), 'the top score shows');
 });
