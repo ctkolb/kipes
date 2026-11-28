@@ -1,19 +1,49 @@
 # Maze arcade
 
-A text-mode maze shooter for the browser: an 80 by 25 character grid, DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
+A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
+
+Version 0.2.0. The rules new in this version, and the numbers behind them, are a first pass that the owner has not yet played or reviewed: see `docs/decisions.md`, entry D-9.
 
 ## Play
 
 Open `index.html` directly from disk (`file://`) in a current desktop browser. Nothing is downloaded or installed.
 
+Destroy every hive to clear the level; each level has more hives and faster, more numerous hunters. A hunter that touches you costs a life.
+
 | Key | Action |
 |---|---|
-| Arrow keys | Move in four directions; two arrows held give a diagonal |
+| Arrow keys | Move in four directions; two arrows held give a diagonal. In menus: select and change. |
 | `Home` `PgUp` `End` `PgDn` or `Q` `E` `Z` `C` | Move diagonally |
 | `Space` | Fire in the direction you last moved |
-| `Enter` | Start from the title screen; on game over, return to the title (press again to start) |
+| `P` or `Esc` | Pause and resume. The pause menu has RESUME, SETTINGS and END GAME. |
+| `+` and `-` | Larger or smaller font while playing |
+| `M` | Sound on or off |
+| `Enter` | Choose the highlighted menu row |
 
-Destroy every hive to clear the level; the next level is harder. Hunters that touch you cost a life. There is no pause key.
+The game also pauses when the window loses focus, and a click on `P=PAUSE` in the top row pauses too.
+
+### What is on screen
+
+- The top row shows the score, the best score, lives, the level, the hives left with arrows that point to the nearest hive, and the difficulty.
+- You are the solid white face. Hives are the magenta blocks; they fade as you hit them and flash white just before a hunter comes out.
+- Hunters are the outlined faces. A green one is calm and has not noticed you. A red one is hunting you. A blue one is scared and running away: that happens to hunters near one you destroy. They all grin when they catch you.
+- The maze is larger than the screen, and the view follows you.
+
+### Settings
+
+SETTINGS on the title screen, or in the pause menu:
+
+- **Difficulty**: EASY, NORMAL or HARD (also on the title screen). It changes your lives, how tough and how many the hives are, how fast and how many the hunters are, how far away they notice you, and what everything scores. HARD has no arrows to the nearest hive. A change made during a game applies from the next game.
+- **Font size**: AUTO, or 1X to 8X. A smaller font shows more of the maze at once; a larger font shows less. AUTO is the largest size at which 80 by 25 characters fit the window.
+- **Sound** and **volume**, and a separate switch for each of the eleven sound effects.
+
+### Scores and saved data
+
+Destroying a hunter scores 10, a hive 100, and clearing a level 250 times the level number; EASY scores half and HARD double. The ten best games are kept on a leaderboard, shown when a game ends; a score that makes the list asks for three initials.
+
+The leaderboard and the settings are saved in the browser as cookies (`mazearcade_scores`, `mazearcade_settings`) and, under the same names, in local storage. The second copy is there because some browsers, Chrome among them, keep no cookies for a page opened from disk. Nothing is sent anywhere. Clearing the site data of the page resets both.
+
+Sound starts after your first key press or click, because browsers do not let a page make sound before that.
 
 ## Test
 
@@ -23,12 +53,12 @@ Needs Node.js with the built-in test runner (developed with Node 26). From the r
 node --test
 ```
 
-Tests run headless: game logic uses a seeded random generator and a fixed tick, and never touches the page.
+Tests run headless: game logic uses a seeded random generator and a fixed tick, and never touches the page. Sound, storage and the canvas are tested against stand-ins, so the tests do not show how the game sounds or looks.
 
 ## Layout
 
 - `index.html`: the page; loads one classic script.
-- `src/game.js`: game logic, text-mode renderer, input, fixed-tick loop and page wiring in one classic script.
+- `src/game.js`: game logic, text-mode renderer, input, sound, saved data, fixed-tick loop and page wiring in one classic script.
 - `test/`: Node tests.
-- `docs/fidelity.md`: controls, rules, values, and the closure reconciliation with test references and definition-of-done evidence.
+- `docs/fidelity.md`: controls, rules and values, with test references and a record of what was and was not checked.
 - `docs/decisions.md`: dated owner decisions. `docs/accepted-limits.md`: accepted limits (none recorded).

@@ -1,6 +1,6 @@
 'use strict';
 
-// S7 input: CTL-1, CTL-2, CTL-4, CTL-5, CTL-6, CTL-7, CTL-8 (S7-IN1..IN7).
+// S7 input: CTL-1, CTL-2, CTL-4, CTL-5, CTL-6, CTL-8 (S7-IN1..IN7); CTL-7 is replaced by D-9 (pause, escape, mute, zoom, typed initials).
 // Keys become simulation intent: held keys are sampled once per tick, and Enter is a press edge.
 
 const test = require('node:test');
@@ -21,6 +21,12 @@ function holding(...keys) {
   for (const key of keys) api.pressKey(k, ev(key));
   return k;
 }
+
+// A sample with nothing pressed, and one with some fields set.
+const QUIET = { enter: false, dx: 0, dy: 0, fire: false, pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0, typed: [] };
+const sample = (extra) => Object.assign({}, QUIET, extra || {});
+// The held-key part of a sample.
+const held = (s) => ({ dx: s.dx, dy: s.dy, fire: s.fire });
 
 const dir = (k) => {
   const s = api.sampleInput(k);
@@ -61,7 +67,7 @@ test('S7-IN1: two arrows held give a diagonal, opposite arrows cancel, a diagona
 
 test('S7-IN1: no key held gives no direction and no fire', () => {
   need();
-  assert.deepEqual(api.sampleInput(api.createKeys()), { enter: false, dx: 0, dy: 0, fire: false });
+  assert.deepEqual(api.sampleInput(api.createKeys()), QUIET);
 });
 
 test('S7-IN2: Space held means fire, and Space released stops it; the legacy Spacebar name works', () => {
@@ -73,18 +79,21 @@ test('S7-IN2: Space held means fire, and Space released stops it; the legacy Spa
   assert.equal(api.sampleInput(k).fire, false);
   assert.equal(api.sampleInput(holding('Spacebar')).fire, true);
   const m = holding(' ', 'ArrowLeft');
-  assert.deepEqual(api.sampleInput(m), { enter: false, dx: -1, dy: 0, fire: true });
+  assert.deepEqual(api.sampleInput(m), sample({ dx: -1, fire: true, menuX: -1 }), 'the arrow press is also a menu press');
+  assert.deepEqual(api.sampleInput(m), sample({ dx: -1, fire: true }), 'held on: still a direction, no new menu press');
 });
 
 test('S7-IN3: sampling does not change held keys, and OS auto-repeat keydowns change nothing', () => {
   need();
   const k = holding('ArrowRight', ' ');
   const a = api.sampleInput(k);
+  for (let i = 0; i < 5; i++) api.pressKey(k, ev(' ', { repeat: true }));
   for (let i = 0; i < 5; i++) api.pressKey(k, ev('ArrowRight', { repeat: true }));
   const b = api.sampleInput(k);
-  assert.deepEqual(a, b);
+  assert.deepEqual(held(a), { dx: 1, dy: 0, fire: true });
+  assert.deepEqual(held(b), held(a));
   api.releaseKey(k, ev('ArrowRight'));
-  assert.deepEqual(api.sampleInput(k), { enter: false, dx: 0, dy: 0, fire: true });
+  assert.deepEqual(held(api.sampleInput(k)), { dx: 0, dy: 0, fire: true });
 });
 
 test('S7-IN3: a press and release that happen between two samples is seen as no direction (held-key sampling)', () => {
@@ -92,7 +101,8 @@ test('S7-IN3: a press and release that happen between two samples is seen as no 
   const k = api.createKeys();
   api.pressKey(k, ev('ArrowUp'));
   api.releaseKey(k, ev('ArrowUp'));
-  assert.deepEqual(api.sampleInput(k), { enter: false, dx: 0, dy: 0, fire: false });
+  assert.deepEqual(api.sampleInput(k), sample({ menuY: -1 }), 'no direction; the press itself is kept for the menus');
+  assert.deepEqual(api.sampleInput(k), QUIET);
 });
 
 test('S7-IN4: Enter is a press edge: one true sample per press', () => {
@@ -164,16 +174,88 @@ test('S7-IN4: a held Enter cannot skip the game-over screen or restart from the 
   assert.equal(flow.mode, 'playing');
 });
 
-test('S7-IN5: unmapped keys do nothing and are not handled (no pause, no escape; CTL-7)', () => {
+test('S7-IN5: unmapped keys do nothing and are not handled', () => {
   need();
-  for (const key of ['Escape', 'p', 'P', 'Tab', 'a', 'F5', 'Shift', 'Backspace', 'Delete', 'x', 'constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+  for (const key of ['Tab', 'F5', 'Shift', 'Delete', 'Control', '?', 'constructor', 'toString', '__proto__', 'hasOwnProperty']) {
     const k = api.createKeys();
     const e = ev(key);
     assert.equal(api.pressKey(k, e), false, key);
     assert.equal(e.prevented, false, key + ' is not prevented');
-    assert.deepEqual(api.sampleInput(k), { enter: false, dx: 0, dy: 0, fire: false }, key);
+    assert.deepEqual(api.sampleInput(k), QUIET, key);
     assert.equal(api.releaseKey(k, ev(key)), false, key + ' release');
   }
+});
+
+test('D-9: letters, digits and Backspace are kept as typed characters for the initials, mapped or not', () => {
+  need();
+  const k = api.createKeys();
+  for (const key of ['a', 'x', '7', 'Backspace', 'Q', 'p']) api.pressKey(k, ev(key));
+  const s = api.sampleInput(k);
+  assert.deepEqual(s.typed, ['A', 'X', '7', 'Backspace', 'Q', 'P'], 'upper case, in order');
+  assert.deepEqual(api.sampleInput(k).typed, [], 'reported once');
+  for (const key of ['a', 'x', '7', 'Backspace']) {
+    assert.equal(api.pressKey(api.createKeys(), ev(key)), false, key + ' is typed but not a mapped key');
+  }
+  const many = api.createKeys();
+  for (let i = 0; i < 100; i++) api.pressKey(many, ev('a'));
+  assert.equal(api.sampleInput(many).typed.length, 16, 'the typed list is bounded');
+});
+
+test('D-9: P, Escape and M are press edges: one true sample per press, none from auto-repeat', () => {
+  need();
+  const table = [['p', 'pause'], ['P', 'pause'], ['Escape', 'escape'], ['Esc', 'escape'], ['m', 'mute'], ['M', 'mute']];
+  for (const [key, field] of table) {
+    const k = api.createKeys();
+    assert.equal(api.pressKey(k, ev(key)), true, key);
+    for (let i = 0; i < 4; i++) api.pressKey(k, ev(key, { repeat: true }));
+    assert.equal(api.sampleInput(k)[field], true, key);
+    assert.equal(api.sampleInput(k)[field], false, key + ' still held, no second edge');
+    api.releaseKey(k, ev(key));
+    api.pressKey(k, ev(key));
+    assert.equal(api.sampleInput(k)[field], true, key + ' pressed again');
+  }
+  const quick = api.createKeys();
+  api.pressKey(quick, ev('p'));
+  api.releaseKey(quick, ev('p'));
+  assert.equal(api.sampleInput(quick).pause, true, 'a press and release between two samples is not lost');
+});
+
+test('D-9: the menu arrows and the zoom keys are presses that also follow the keyboard repeat, without a backlog', () => {
+  need();
+  const k = api.createKeys();
+  api.pressKey(k, ev('ArrowDown'));
+  assert.equal(api.sampleInput(k).menuY, 1, 'the key-down is a press');
+  assert.equal(api.sampleInput(k).menuY, 0, 'held: no press until the keyboard repeats');
+  api.pressKey(k, ev('ArrowDown', { repeat: true }));
+  assert.equal(api.sampleInput(k).menuY, 1, 'a repeat is a press');
+  for (let i = 0; i < 100; i++) api.pressKey(k, ev('ArrowDown', { repeat: true }));
+  assert.equal(api.sampleInput(k).menuY, 1);
+  assert.equal(api.sampleInput(k).menuY, 0, 'a hundred repeats before one sample are one press: a held key builds no backlog');
+  for (const [key, zoom] of [['+', 1], ['=', 1], ['-', -1], ['_', -1]]) {
+    const z = api.createKeys();
+    assert.equal(api.pressKey(z, ev(key)), true, key);
+    assert.equal(api.sampleInput(z).zoom, zoom, key);
+    assert.equal(api.sampleInput(z).zoom, 0, key);
+  }
+  const taps = api.createKeys();
+  for (let i = 0; i < 100; i++) {
+    api.pressKey(taps, ev('ArrowDown'));
+    api.releaseKey(taps, ev('ArrowDown'));
+  }
+  let seen = 0;
+  for (let i = 0; i < 100; i++) seen += api.sampleInput(taps).menuY;
+  assert.equal(seen, 32, 'separate key-downs all wait, up to a bound');
+});
+
+test('D-9: presses of every kind reach the flow one per sample, in the order they were made', () => {
+  need();
+  const mixed = api.createKeys();
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'p', '-', 'ArrowUp', 'Enter', 'm', 'Escape']) {
+    api.pressKey(mixed, ev(key));
+    api.releaseKey(mixed, ev(key));
+  }
+  const want = [{ menuX: -1, typed: ['P', 'M'] }, { menuX: -1 }, { pause: true }, { zoom: -1 }, { menuY: -1 }, { enter: true }, { mute: true }, { escape: true }, {}];
+  for (const extra of want) assert.deepEqual(api.sampleInput(mixed), sample(extra), JSON.stringify(extra));
 });
 
 test('S7-IN5: a key with ctrl, meta or alt held is ignored and left to the browser', () => {
@@ -184,14 +266,15 @@ test('S7-IN5: a key with ctrl, meta or alt held is ignored and left to the brows
       const e = ev(key, { [mod]: true });
       assert.equal(api.pressKey(k, e), false, mod + ' ' + key);
       assert.equal(e.prevented, false, mod + ' ' + key + ' not prevented');
-      assert.deepEqual(api.sampleInput(k), { enter: false, dx: 0, dy: 0, fire: false }, mod + ' ' + key);
+      assert.deepEqual(api.sampleInput(k), QUIET, mod + ' ' + key);
     }
   }
 });
 
 test('S7-IN6: mapped keys are handled so the page does not scroll (CTL-8); the result says handled', () => {
   need();
-  const mapped = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', 'q', 'E', 'z', 'C'];
+  const mapped = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', 'q', 'E', 'z', 'C',
+    'Escape', 'Esc', 'p', 'P', 'm', 'M', '+', '=', '-', '_'];
   for (const key of mapped) {
     const k = api.createKeys();
     assert.equal(api.pressKey(k, ev(key)), true, key + ' press handled');
@@ -201,9 +284,9 @@ test('S7-IN6: mapped keys are handled so the page does not scroll (CTL-8); the r
 
 test('S7-IN7: releaseAll clears every held key and the pending Enter edge', () => {
   need();
-  const k = holding('ArrowLeft', 'ArrowUp', ' ', 'Enter');
+  const k = holding('ArrowLeft', 'ArrowUp', ' ', 'Enter', 'p', 'Escape', 'm', '+', 'a');
   api.releaseAll(k);
-  assert.deepEqual(api.sampleInput(k), { enter: false, dx: 0, dy: 0, fire: false });
+  assert.deepEqual(api.sampleInput(k), QUIET, 'no held key, no waiting press, nothing typed');
   api.pressKey(k, ev('Enter'));
   assert.equal(api.sampleInput(k).enter, true, 'a later press is a fresh edge');
 });
@@ -215,7 +298,14 @@ test('S7-IN1: a mis-cased or odd key value is rejected without throwing; keyName
   assert.equal(api.keyName(ev(' ')), 'Space');
   assert.equal(api.keyName(ev('Spacebar')), 'Space');
   assert.equal(api.keyName(ev('Enter')), 'Enter');
-  for (const bad of [undefined, null, 5, '', 'Escape', 'ArrowUpp', 'qq']) {
+  assert.equal(api.keyName(ev('Escape')), 'Escape');
+  assert.equal(api.keyName(ev('Esc')), 'Escape');
+  assert.equal(api.keyName(ev('P')), 'Pause');
+  assert.equal(api.keyName(ev('m')), 'Mute');
+  assert.equal(api.keyName(ev('+')), 'ZoomIn');
+  assert.equal(api.keyName(ev('=')), 'ZoomIn');
+  assert.equal(api.keyName(ev('-')), 'ZoomOut');
+  for (const bad of [undefined, null, 5, '', 'escape', 'ArrowUpp', 'qq', 'a', '1']) {
     assert.equal(api.keyName(ev(bad)), null, String(bad));
   }
   assert.equal(api.keyName({}), null);
@@ -228,9 +318,98 @@ test('S7-IN1: a mis-cased or odd key value is rejected without throwing; keyName
 test('S7-IN1: sampleInput gives exactly the flow input shape, all values valid for flowStep', () => {
   need();
   const s = api.sampleInput(holding('ArrowUp', 'ArrowLeft', ' ', 'Enter'));
-  assert.deepEqual(Object.keys(s).sort(), ['dx', 'dy', 'enter', 'fire']);
-  assert.deepEqual(s, { enter: true, dx: -1, dy: -1, fire: true });
+  assert.deepEqual(Object.keys(s).sort(), ['dx', 'dy', 'enter', 'escape', 'fire', 'menuX', 'menuY', 'mute', 'pause', 'typed', 'zoom']);
+  assert.deepEqual(s, sample({ dx: -1, dy: -1, fire: true, menuY: -1 }), 'held keys at once; of the menu presses the oldest');
   const flow = api.createFlow(3);
-  api.flowStep(flow, s);
-  assert.equal(flow.mode, 'playing');
+  api.flowStep(flow, api.sampleInput(holding(' ', 'Enter', 'p', 'm', '+', 'a')));
+  assert.equal(flow.mode, 'playing', 'Enter on the first title row starts the game');
+});
+
+test('D-9: menu presses reach the flow one per sample in the order typed, Enter among them', () => {
+  need();
+  const tap = (k, key) => {
+    api.pressKey(k, ev(key));
+    api.releaseKey(k, ev(key));
+  };
+  const k = api.createKeys();
+  for (const key of ['ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'Enter', 'ArrowUp']) tap(k, key);
+  const seen = [];
+  for (let i = 0; i < 7; i++) {
+    const s = api.sampleInput(k);
+    seen.push(s.enter ? 'enter' : (s.menuX !== 0 ? 'x' + s.menuX : (s.menuY !== 0 ? 'y' + s.menuY : '-')));
+    assert.ok([s.enter, s.menuX !== 0, s.menuY !== 0].filter(Boolean).length <= 1, 'one menu press per sample');
+  }
+  assert.deepEqual(seen, ['x-1', 'y1', 'y1', 'x1', 'enter', 'y-1', '-']);
+  assert.equal(k.edge, false);
+
+  // All six typed before one late frame: the settings screen still gets them row by row.
+  const flow = api.createFlow(1);
+  flow.mode = 'settings';
+  flow.cursor = 0;
+  const late = api.createKeys();
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'Enter']) tap(late, key);
+  for (let i = 0; i < 8; i++) api.flowStep(flow, api.sampleInput(late));
+  assert.equal(flow.cursor, 4);
+  assert.equal(flow.settings.volume, 5, 'both rights landed on VOLUME, the row they were typed on');
+  assert.equal(flow.settings.sfx.fire, false, 'and Enter on the row after it');
+  assert.equal(flow.settings.skill, 1);
+  assert.equal(flow.settings.zoom, 0);
+  assert.equal(flow.settings.sound, true);
+});
+
+test('D-9: a held, repeating arrow never delays Enter, P, Escape or M by more than its one waiting press', () => {
+  need();
+  const k = api.createKeys();
+  for (let i = 0; i < 200; i++) api.pressKey(k, ev('ArrowDown', { repeat: i > 0 }));
+  for (const key of ['p', 'Escape', 'm', 'Enter']) api.pressKey(k, ev(key));
+  const seen = [];
+  for (let i = 0; i < 6; i++) {
+    const s = api.sampleInput(k);
+    seen.push(['pause', 'escape', 'mute', 'enter'].filter((f) => s[f]).join('') || (s.menuY ? 'down' : '-'));
+  }
+  assert.deepEqual(seen, ['down', 'pause', 'escape', 'mute', 'enter', '-']);
+});
+
+test('D-9: clearPresses drops what waits and stops a held arrow from repeating, but keeps held keys held', () => {
+  need();
+  assert.equal(typeof api.clearPresses, 'function');
+  const k = api.createKeys();
+  for (const key of ['ArrowDown', ' ', 'Enter', 'p', 'a', '+']) api.pressKey(k, ev(key));
+  api.clearPresses(k);
+  assert.equal(k.edge, false);
+  assert.deepEqual(api.sampleInput(k), sample({ dy: 1, fire: true }), 'still held, nothing waiting');
+  for (let i = 0; i < 5; i++) {
+    api.pressKey(k, ev('ArrowDown', { repeat: true }));
+    api.pressKey(k, ev('+', { repeat: true }));
+  }
+  assert.deepEqual(api.sampleInput(k), sample({ dy: 1, fire: true }), 'a key held since before does not repeat');
+  api.releaseKey(k, ev('ArrowDown'));
+  api.pressKey(k, ev('ArrowDown'));
+  assert.equal(api.sampleInput(k).menuY, 1, 'pressed again, it acts');
+  api.pressKey(k, ev('ArrowDown', { repeat: true }));
+  assert.equal(api.sampleInput(k).menuY, 1, 'and repeats');
+  assert.equal(api.sampleInput(k).menuY, 0);
+});
+
+test('D-9: Enter, P or Escape going down ends the repeat of a held arrow, so it does not run through the next screen', () => {
+  need();
+  for (const key of ['Enter', 'p', 'Escape']) {
+    const k = api.createKeys();
+    api.pressKey(k, ev('ArrowDown'));
+    api.sampleInput(k);
+    api.pressKey(k, ev(key));
+    api.sampleInput(k);
+    for (let i = 0; i < 5; i++) api.pressKey(k, ev('ArrowDown', { repeat: true }));
+    assert.deepEqual(api.sampleInput(k), sample({ dy: 1 }), key + ': still held as a direction, but no menu press');
+    api.releaseKey(k, ev('ArrowDown'));
+    api.pressKey(k, ev('ArrowDown'));
+    assert.equal(api.sampleInput(k).menuY, 1, key + ': a fresh press acts');
+  }
+  const m = api.createKeys();
+  api.pressKey(m, ev('ArrowDown'));
+  api.sampleInput(m);
+  api.pressKey(m, ev('m'));
+  api.sampleInput(m);
+  api.pressKey(m, ev('ArrowDown', { repeat: true }));
+  assert.equal(api.sampleInput(m).menuY, 1, 'M changes no screen, so the arrow goes on repeating');
 });

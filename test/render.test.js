@@ -126,7 +126,8 @@ test('background colours 8-15 are honoured (no blink)', () => {
 
 test('a code without a glyph draws background only', () => {
   const b = game.createBuffer();
-  game.put(b, 0, 0, 0x01, game.attr(15, 1));
+  assert.equal(game.hasGlyph(0x03), false);
+  game.put(b, 0, 0, 0x03, game.attr(15, 1));
   const f = game.rasterize(b, 1);
   for (let r = 0; r < 16; r++) {
     for (let c = 0; c < 8; c++) {
@@ -388,7 +389,7 @@ test('S7-HUD1: the painted HUD follows score, lives and level as the game change
     for (let x = 0; x < 80; x++) s += String.fromCharCode(b.codes[x]);
     return s;
   })();
-  assert.match(row0, /SCORE 250\s+LIVES 2\s+LEVEL 4/);
+  assert.match(row0, /SCORE 000250\s+HI 000250\s+LIVES 2\s+LEVEL 4\s+HIVES 1/);
 });
 
 test('S7-IN1, S7-INT1: held arrow keys move the player once per sampled tick at the player move rate', () => {
@@ -488,23 +489,56 @@ test('S7-IN6: mapped keys are prevented so the page does not scroll; other keys 
   needLive();
   const f = liveWindow();
   game.boot(f.win, { seed: 1 });
-  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', 'q', 'e', 'z', 'c']) {
+  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', 'q', 'e', 'z', 'c',
+    'Escape', 'p', 'm', '+', '-']) {
     assert.equal(f.down(key).prevented, true, key + ' keydown is prevented');
   }
-  for (const key of ['Escape', 'p', 'a', 'Tab', 'F5']) assert.equal(f.down(key).prevented, false, key + ' is left to the browser');
+  for (const key of ['a', 'Tab', 'F5', 'F11', 'Backspace']) assert.equal(f.down(key).prevented, false, key + ' is left to the browser');
   assert.equal(f.down('ArrowLeft', { ctrlKey: true }).prevented, false);
   assert.equal(f.down('c', { metaKey: true }).prevented, false);
 });
 
-test('S7-IN4, S7-IN5: Escape and P do nothing in any mode: no pause, no escape to the title (CTL-7)', () => {
+test('D-9: P and Escape pause the game through the page: no tick runs, the pause menu is painted, and P resumes', () => {
+  needLive();
+  for (const key of ['p', 'P', 'Escape']) {
+    const { f, h } = started();
+    const tick = h.flow.game.tick;
+    f.down(key);
+    f.up(key);
+    f.ticks(1);
+    assert.equal(h.flow.mode, 'paused', key);
+    assert.equal(h.flow.game.tick, tick, key + ': the pausing step runs no tick');
+    assert.equal(f.lastIsScreen(game.pausedScreen(h.flow.game, undefined, 0)), true, key + ': the pause menu is on the canvas');
+    f.down('ArrowRight');
+    f.down(' ');
+    f.ticks(10);
+    assert.equal(h.flow.game.tick, tick, key + ': a paused game does not tick');
+    assert.equal(h.flow.game.player.x, 39, key + ': and does not move');
+    f.up('ArrowRight');
+    f.up(' ');
+    f.down(key);
+    f.up(key);
+    f.ticks(1);
+    assert.equal(h.flow.mode, 'playing', key + ' resumes');
+    f.ticks(2);
+    assert.equal(h.flow.game.tick, tick + 2, key + ': and the game ticks again');
+    assert.equal(f.lastIsScreen(game.playingScreen(h.flow.game)), true);
+  }
+});
+
+test('D-9: losing window focus pauses a running game at once and paints the pause menu', () => {
   needLive();
   const { f, h } = started();
   const tick = h.flow.game.tick;
-  f.down('Escape');
-  f.down('p');
-  f.ticks(3);
-  assert.equal(h.flow.mode, 'playing');
-  assert.equal(h.flow.game.tick, tick + 3, 'the game keeps ticking');
+  f.listeners.blur();
+  assert.equal(h.flow.mode, 'paused');
+  assert.equal(f.lastIsScreen(game.pausedScreen(h.flow.game, undefined, 0)), true, 'painted without waiting for a frame');
+  f.ticks(5);
+  assert.equal(h.flow.game.tick, tick);
+  f.down('Enter');
+  f.up('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'playing', 'Enter on RESUME goes on');
 });
 
 test('S7-IN7: losing window focus releases every held key', () => {
@@ -513,8 +547,13 @@ test('S7-IN7: losing window focus releases every held key', () => {
   f.down('ArrowRight');
   f.down(' ');
   f.listeners.blur();
-  f.ticks(1);
-  assert.equal(h.flow.game.player.x, 39, 'no move after blur');
+  assert.deepEqual(h.keys, game.createKeys(), 'nothing held, nothing waiting');
+  f.down('p');
+  f.up('p');
+  f.ticks(3);
+  assert.equal(h.flow.mode, 'playing', 'resumed');
+  assert.ok(h.flow.game.tick > 0);
+  assert.equal(h.flow.game.player.x, 39, 'no move after blur: the arrow is no longer held');
   assert.equal(h.flow.game.shots.length, 0, 'no shot after blur');
 });
 
@@ -586,4 +625,64 @@ test('S7-INT1: a window without requestAnimationFrame still boots, draws the tit
   assert.equal(f.ctxCalls.length, 1);
   assert.equal(h.flow.mode, 'title');
   assert.equal(typeof f.listeners.keydown, 'function');
+});
+
+test('D-9: an arrow held for the game does not move the pause menu, and keys typed ahead act in order', () => {
+  needLive();
+  const { f, h } = started();
+  f.down('ArrowDown');
+  for (let i = 0; i < 3; i++) {
+    f.down('ArrowDown', { repeat: true });
+    f.ticks(1);
+  }
+  f.down('p');
+  for (let i = 0; i < 12; i++) {
+    f.down('ArrowDown', { repeat: true });
+    f.ticks(1);
+  }
+  assert.equal(h.flow.mode, 'paused');
+  assert.equal(h.flow.cursor, 0, 'still on RESUME: the arrow was held for the game, not for the menu');
+  f.up('ArrowDown');
+  f.down('ArrowDown');
+  f.ticks(1);
+  assert.equal(h.flow.cursor, 1, 'a fresh press moves the cursor');
+
+  // Typed faster than the page ticks: start, pause, down, down, Enter.
+  const t = liveWindow();
+  const page = game.boot(t.win, { seed: 3 });
+  t.frame(0);
+  for (const key of ['Enter', 'Escape', 'ArrowDown', 'ArrowDown', 'Enter']) {
+    t.down(key);
+    t.up(key);
+  }
+  const modes = [];
+  for (let i = 0; i < 5; i++) {
+    t.ticks(1);
+    modes.push(page.flow.mode + ':' + page.flow.cursor);
+  }
+  assert.deepEqual(modes, ['playing:0', 'paused:0', 'paused:1', 'paused:2', 'gameover:2'], 'each key acted on the screen it was typed for');
+  assert.equal(page.flow.game.tick, 0);
+});
+
+test('D-9: a key pressed in the last moment of a game does not act on the game-over screen', () => {
+  needLive();
+  const { f, h } = started();
+  h.flow.settings.name = 'OLD';
+  h.flow.game.score = 500;
+  h.flow.game.lives = 1;
+  h.flow.game.hunters.push({ x: h.flow.game.player.x, y: h.flow.game.player.y });
+  f.down('ArrowUp');
+  f.up('ArrowUp');
+  f.down('Enter');
+  f.up('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'entry', 'the game ended on this tick');
+  f.ticks(5);
+  assert.equal(h.flow.mode, 'entry', 'the Enter typed during the game did not record the score under the old initials');
+  assert.deepEqual(h.flow.scores, []);
+  f.down('Enter');
+  f.up('Enter');
+  f.ticks(1);
+  assert.equal(h.flow.mode, 'gameover', 'an Enter typed on the entry screen does');
+  assert.equal(h.flow.scores[0].name, 'OLD');
 });

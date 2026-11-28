@@ -9,6 +9,15 @@ const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 
 const R = api.RULES;
+// The placement bounds (D-9 values), read from RULES so the hand-built levels scale with them.
+const D = R.hiveMinStartDist;
+const SP = R.hiveMinSpacing;
+
+// A hunter as a hive makes it: calm, heading away from the hive at (hx, hy).
+function born(x, y, hx, hy) {
+  const dir = api.DIRS.findIndex((d) => d.dx === x - hx && d.dy === y - hy);
+  return { x: x, y: y, mood: 'calm', dir: dir, scared: 0 };
+}
 
 function room(w, h) {
   const rows = [];
@@ -89,9 +98,7 @@ test('S5-P1: a count of 0 changes nothing and draws nothing; a bad count throws 
 
 test('S5-P5, SHT-8, SPN-2: a placed hive is { x, y, hp, wait } with hp = hiveHits and wait in range', () => {
   need();
-  assert.equal(R.hiveHits, 3);
-  assert.equal(R.spawnEvery, 120);
-  assert.equal(R.spawnJitter, 60);
+  assert.ok(R.hiveHits >= 1 && R.spawnEvery >= 1 && R.spawnJitter >= 0);
   const waits = new Set();
   for (let seed = 1; seed <= 20; seed++) {
     const s = api.newGame(seed);
@@ -110,8 +117,7 @@ test('S5-P5, SHT-8, SPN-2: a placed hive is { x, y, hp, wait } with hp = hiveHit
 
 test('S5-P2, SPN-1: placed hives stand on free cells, far from the start and from each other', () => {
   need();
-  assert.equal(R.hiveMinStartDist, 20);
-  assert.equal(R.hiveMinSpacing, 8);
+  assert.ok(D >= 1 && SP >= 1);
   for (let seed = 1; seed <= 30; seed++) {
     const s = api.newGame(seed);
     const placed = api.placeHives(s, 8);
@@ -128,76 +134,81 @@ test('S5-P2, SPN-1: placed hives stand on free cells, far from the start and fro
   }
 });
 
-test('S5-P2: the start distance bound is inclusive: exactly 20 cells away is allowed, 19 is not', () => {
+test('S5-P2: the start distance bound is inclusive: exactly hiveMinStartDist cells away is allowed, one less is not', () => {
   need();
-  const at = build(corridor(21), 1, 1, 3);
+  const at = build(corridor(D + 1), 1, 1, 3);
   assert.equal(api.placeHives(at, 1), 1);
-  assert.deepEqual(at.hives.map((h) => [h.x, h.y]), [[21, 1]]);
-  const short = build(corridor(20), 1, 1, 3);
+  assert.deepEqual(at.hives.map((h) => [h.x, h.y]), [[D + 1, 1]]);
+  const short = build(corridor(D), 1, 1, 3);
   const before = JSON.stringify(short);
   assert.equal(api.placeHives(short, 1), 0);
   assert.equal(JSON.stringify(short), before, 'no candidate: nothing changes and nothing is drawn');
 });
 
-test('S5-P2: the spacing bound is inclusive: exactly 8 cells from an existing hive is allowed, 7 is not', () => {
+test('S5-P2: the spacing bound is inclusive: exactly hiveMinSpacing cells from an existing hive is allowed, one less is not', () => {
   need();
   for (let seed = 1; seed <= 15; seed++) {
-    const s = build(room(31, 7), 1, 1, seed);
-    s.hives.push({ x: 21, y: 3, hp: 3, wait: 50 });
+    const s = build(room(D + SP + 3, 7), 1, 1, seed);
+    s.hives.push({ x: D + 1, y: 3, hp: 3, wait: 50 });
     assert.equal(api.placeHives(s, 1), 1, 'seed ' + seed);
     const h = s.hives[1];
-    assert.equal(h.x, 29, 'seed ' + seed + ': only column 29 is 8 or more from (21, 3) and 20 or more from the start');
-    assert.equal(cheb(h.x, h.y, 21, 3), 8);
+    assert.equal(h.x, D + 1 + SP, 'seed ' + seed + ': only the last column is far enough from the hive and from the start');
+    assert.equal(cheb(h.x, h.y, D + 1, 3), SP);
   }
 });
 
 test('S5-P2: a hive never lands on the cell of an existing hive', () => {
   need();
   for (let seed = 1; seed <= 30; seed++) {
-    const s = build(room(31, 7), 1, 1, seed);
-    s.hives.push({ x: 29, y: 3, hp: 3, wait: 50 });
+    const s = build(room(D + SP + 3, 7), 1, 1, seed);
+    s.hives.push({ x: D + 1 + SP, y: 3, hp: 3, wait: 50 });
     assert.equal(api.placeHives(s, 1), 1);
     const h = s.hives[1];
-    assert.ok(h.x !== 29 || h.y !== 3, 'seed ' + seed + ': not on the existing hive');
-    assert.equal(h.x, 21, 'seed ' + seed);
+    assert.ok(h.x !== D + 1 + SP || h.y !== 3, 'seed ' + seed + ': not on the existing hive');
+    assert.equal(h.x, D + 1, 'seed ' + seed);
   }
 });
 
 test('S5-P2: a hive never lands on the player, a hunter or a shot', () => {
   need();
   for (let seed = 1; seed <= 40; seed++) {
-    const s = build(room(31, 5), 1, 1, seed);
-    s.player.x = 29;
+    const s = build(room(D + 11, 5), 1, 1, seed);
+    s.player.x = D + 9;
     s.player.y = 2;
-    s.hunters.push({ x: 21, y: 1 }, { x: 21, y: 2 }, { x: 21, y: 3 });
-    s.shots.push({ x: 22, y: 1, facing: 2 }, { x: 22, y: 2, facing: 2 }, { x: 22, y: 3, facing: 2 });
+    s.hunters.push({ x: D + 1, y: 1 }, { x: D + 1, y: 2 }, { x: D + 1, y: 3 });
+    s.shots.push({ x: D + 2, y: 1, facing: 2 }, { x: D + 2, y: 2, facing: 2 }, { x: D + 2, y: 3, facing: 2 });
     assert.equal(api.placeHives(s, 1), 1);
     const h = s.hives[0];
     const key = h.x + ',' + h.y;
-    assert.ok(!['29,2', '21,1', '21,2', '21,3', '22,1', '22,2', '22,3'].includes(key), 'seed ' + seed + ' placed on ' + key);
+    const taken = [[D + 9, 2], [D + 1, 1], [D + 1, 2], [D + 1, 3], [D + 2, 1], [D + 2, 2], [D + 2, 3]].map((c) => c.join(','));
+    assert.ok(!taken.includes(key), 'seed ' + seed + ' placed on ' + key);
   }
 });
 
 test('S5-P3, LVL-1, COL-4: a candidate that would cut the level is never chosen (single corridor)', () => {
   need();
   for (let seed = 1; seed <= 20; seed++) {
-    const s = build(corridor(28), 1, 1, seed);
+    const s = build(corridor(D + 8), 1, 1, seed);
     assert.equal(api.placeHives(s, 1), 1);
-    assert.deepEqual(s.hives.map((h) => [h.x, h.y]), [[28, 1]], 'seed ' + seed + ': only the dead end cannot cut the corridor');
+    assert.deepEqual(s.hives.map((h) => [h.x, h.y]), [[D + 8, 1]], 'seed ' + seed + ': only the dead end cannot cut the corridor');
     assert.deepEqual(unreachable(s), []);
   }
 });
 
+// Two blocks joined by a top and a bottom corridor: a ring. Wide enough that
+// both corridors and the right block hold cells a second hive may take.
+const RING_W = D + SP + 14;
+
 function ringLevel() {
   const rows = [];
-  for (let y = 0; y < 13; y++) rows.push('#'.repeat(30).split(''));
+  for (let y = 0; y < 13; y++) rows.push('#'.repeat(RING_W).split(''));
   const open = (x0, x1, y0, y1) => {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) rows[y][x] = '.';
   };
   open(1, 5, 1, 11);
-  open(6, 24, 1, 1);
-  open(6, 24, 11, 11);
-  open(25, 28, 1, 11);
+  open(6, RING_W - 6, 1, 1);
+  open(6, RING_W - 6, 11, 11);
+  open(RING_W - 5, RING_W - 2, 1, 11);
   return rows.map((r) => r.join(''));
 }
 
@@ -205,7 +216,7 @@ test('S5-P3: two hives that would cut the level together are not both placed', (
   need();
   for (let seed = 1; seed <= 30; seed++) {
     const s = build(ringLevel(), 1, 1, seed);
-    s.hives.push({ x: 22, y: 1, hp: 3, wait: 50 });
+    s.hives.push({ x: D + 2, y: 1, hp: 3, wait: 50 });
     assert.deepEqual(unreachable(s), [], 'the first hive alone cuts nothing');
     assert.equal(api.placeHives(s, 1), 1, 'seed ' + seed);
     assert.deepEqual(unreachable(s), [], 'seed ' + seed + ' placed ' + JSON.stringify(s.hives[1]));
@@ -229,11 +240,11 @@ test('S5-P3, S5-P4, SHT-8: over 40 seeds every free cell stays reachable and eve
 test('S5-P6, ASM-2: placement draws one pick, then one wait draw, and nothing else', () => {
   need();
   for (const seed of [1, 2, 3]) {
-    const s = build(room(31, 7), 1, 1, seed);
+    const s = build(room(D + 11, 7), 1, 1, seed);
     const r = { s: s.rng.s };
     const cells = [];
     for (let y = 1; y <= 5; y++) {
-      for (let x = 1; x <= 29; x++) if (cheb(x, y, 1, 1) >= R.hiveMinStartDist) cells.push([x, y]);
+      for (let x = 1; x <= D + 9; x++) if (cheb(x, y, 1, 1) >= R.hiveMinStartDist) cells.push([x, y]);
     }
     assert.equal(cells.length, 45);
     const pick = cells[api.rngInt(r, cells.length)];
@@ -247,14 +258,14 @@ test('S5-P6, ASM-2: placement draws one pick, then one wait draw, and nothing el
 test('S5-P6: a rejected candidate is spent with one draw and is not drawn again', () => {
   need();
   for (const seed of [4, 5, 6]) {
-    const s = build(corridor(28), 1, 1, seed);
+    const s = build(corridor(D + 8), 1, 1, seed);
     const r = { s: s.rng.s };
-    const left = [21, 22, 23, 24, 25, 26, 27, 28];
+    const left = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => D + i);
     let x = -1;
-    while (x !== 28) x = left.splice(api.rngInt(r, left.length), 1)[0];
+    while (x !== D + 8) x = left.splice(api.rngInt(r, left.length), 1)[0];
     const wait = R.spawnEvery - 1 + api.rngInt(r, R.spawnJitter + 1);
     assert.equal(api.placeHives(s, 1), 1);
-    assert.deepEqual(s.hives, [{ x: 28, y: 1, hp: R.hiveHits, wait: wait }]);
+    assert.deepEqual(s.hives, [{ x: D + 8, y: 1, hp: R.hiveHits, wait: wait }]);
     assert.equal(s.rng.s, r.s);
   }
 });
@@ -276,22 +287,24 @@ test('S5-P6, ASM-2: the same seed gives the same hives and RNG state, other seed
 test('S5-P7, SPN-1: a request with too little room places fewer, returns the number placed and ends', () => {
   need();
   for (let seed = 1; seed <= 10; seed++) {
-    const s = build(room(31, 7), 1, 1, seed);
+    const s = build(room(D + SP + 3, 7), 1, 1, seed);
     const placed = api.placeHives(s, 6);
     assert.equal(placed, s.hives.length, 'seed ' + seed);
     assert.ok(placed >= 1 && placed <= 2, 'seed ' + seed + ' placed ' + placed);
     if (placed === 2) assert.ok(cheb(s.hives[0].x, s.hives[0].y, s.hives[1].x, s.hives[1].y) >= R.hiveMinSpacing);
   }
-  const bare = build(corridor(20), 1, 1, 2);
+  const bare = build(corridor(D), 1, 1, 2);
   assert.equal(api.placeHives(bare, 6), 0);
   assert.deepEqual(bare.hives, []);
 });
 
 test('SHT-8, S5-P5: a placed hive takes exactly hiveHits hits to destroy, end to end', () => {
   need();
-  const s = build(corridor(28), 1, 1, 7);
+  const s = build(corridor(D + 8), 1, 1, 7);
   assert.equal(api.placeHives(s, 1), 1);
   assert.equal(s.hives[0].hp, R.hiveHits);
+  assert.equal(R.hiveHits, 3, 'this test fires two shots, then a third');
+  s.player.x = D - 12;
   api.step(s, { fire: true });
   api.step(s, { fire: true });
   for (let t = 0; t < 40; t++) api.step(s, {});
@@ -334,7 +347,7 @@ test('S5-S2, S5-S6, SPN-3: an attempt picks among the free neighbours in directi
     const d = api.DIRS[api.rngInt(r, 8)];
     const wait = LIM.every - 1 + api.rngInt(r, LIM.jitter + 1);
     assert.equal(api.spawnHunters(s, LIM), 1);
-    assert.deepEqual(s.hunters, [{ x: 10 + d.dx, y: 3 + d.dy }], 'seed ' + seed);
+    assert.deepEqual(s.hunters, [born(10 + d.dx, 3 + d.dy, 10, 3)], 'seed ' + seed);
     assert.equal(s.hives[0].wait, wait);
     assert.equal(s.rng.s, r.s, 'no other draw');
   }
@@ -374,7 +387,7 @@ test('S5-S2, SPN-3: the new hunter is never on the player, and a lone free neigh
     const s = build(room(11, 3), 6, 1, seed);
     s.hives.push(mk(5, 1, 0));
     assert.equal(api.spawnHunters(s, LIM), 1);
-    assert.deepEqual(s.hunters, [{ x: 4, y: 1 }], 'seed ' + seed + ': (6, 1) is the player');
+    assert.deepEqual(s.hunters, [born(4, 1, 5, 1)], 'seed ' + seed + ': (6, 1) is the player');
   }
 });
 
@@ -414,7 +427,7 @@ test('S5-S2, MOV-3: the new hunter obeys the corner rule, so a cut corner is nev
     const open = [[3, 2], [1, 2]];
     const want = open[api.rngInt(r, open.length)];
     api.spawnHunters(s, LIM);
-    assert.deepEqual(s.hunters, [{ x: want[0], y: want[1] }], 'seed ' + seed);
+    assert.deepEqual(s.hunters, [born(want[0], want[1], 2, 2)], 'seed ' + seed);
   }
 });
 
@@ -470,22 +483,23 @@ test('S5-S7, COL-5: a hunter made in a tick does not move or touch the player in
     const list = [[4, 1], [2, 1]];
     const want = list[api.rngInt(r, 2)];
     api.step(s, {});
-    assert.deepEqual(s.hunters, [{ x: want[0], y: want[1] }], 'seed ' + seed + ': on its spawn cell');
+    assert.deepEqual(s.hunters, [born(want[0], want[1], 3, 1)], 'seed ' + seed + ': on its spawn cell');
     assert.equal(s.contacts, 0, 'seed ' + seed);
   }
 });
 
 test('S5-S7, COL-5: contact resolves before spawn, so a contact frees a cap slot the spawn uses in the same tick', () => {
   needSpawn();
-  assert.equal(R.hunterCap, 12);
-  const s = build(room(31, 7), 1, 1, 3);
-  s.hives.push(mk(15, 3, 0));
+  const cap = R.hunterCap;
+  const clear = R.respawnClearRadius;
+  const s = build(room(clear + cap + 20, 7), 1, 1, 3);
+  s.hives.push(mk(clear + cap + 10, 3, 0));
   s.hunters.push({ x: 1, y: 1 });
-  for (let x = 8; x <= 18; x++) s.hunters.push({ x: x, y: 5 });
-  assert.equal(s.hunters.length, 12);
+  for (let i = 0; i < cap - 1; i++) s.hunters.push({ x: clear + 3 + i, y: 5 });
+  assert.equal(s.hunters.length, cap);
   api.step(s, {});
   assert.equal(s.contacts, 1);
-  assert.equal(s.hunters.length, 12, 'the touching hunter went first, so the spawn found a free slot');
+  assert.equal(s.hunters.length, cap, 'the touching hunter went first, so the spawn found a free slot');
   assert.ok(s.hives[0].wait >= R.spawnEvery - 1);
 });
 
@@ -521,7 +535,7 @@ test('S5-S3, SPN-4: over 1500 ticks three hives that hunters cannot get out of f
 test('SPN-2, SPN-3, S5-S1: in a default game placed hives make their first hunters within one interval', () => {
   needSpawn();
   const s = api.newGame(5);
-  assert.equal(api.placeHives(s, R.hiveCount), 3);
+  assert.equal(api.placeHives(s, R.hiveCount), R.hiveCount);
   const firsts = s.hives.map((h) => h.wait + 1);
   const first = Math.min(...firsts);
   for (let t = 0; t < first - 1; t++) api.step(s, {});

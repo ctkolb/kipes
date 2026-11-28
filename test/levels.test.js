@@ -1,6 +1,6 @@
 'use strict';
 
-// S6 levels: LVL-3 difficulty(level) and its use by step and placeHives (S6-DF1..DF7).
+// S6 levels: LVL-3 difficulty(level) and its use by step and placeHives (S6-DF1..DF7); values and the level bonus per D-9.
 // Level completion and the next-level transition are added in a later group.
 
 const test = require('node:test');
@@ -42,52 +42,59 @@ function need() {
   assert.equal(typeof api.difficulty, 'function', 'difficulty must be exported by src/game.js');
 }
 
+// Level, hives, spawn interval, hunter cap, hunter beat on NORMAL (D-9 values).
 const TABLE = [
-  [1, 3, 120, 12, 6],
-  [2, 3, 110, 13, 6],
-  [3, 4, 100, 14, 6],
-  [4, 4, 90, 15, 5],
-  [5, 5, 80, 16, 5],
-  [6, 5, 70, 17, 5],
-  [7, 6, 60, 18, 4],
-  [8, 6, 60, 18, 4],
+  [1, 4, 90, 16, 6],
+  [2, 4, 82, 18, 6],
+  [3, 5, 74, 20, 6],
+  [4, 5, 66, 22, 5],
+  [5, 6, 58, 24, 5],
+  [6, 6, 50, 26, 5],
+  [7, 7, 45, 28, 4],
+  [8, 7, 45, 30, 4],
+  [9, 8, 45, 30, 4],
+  [10, 8, 45, 30, 4],
 ];
+// The first level on which all four numbers sit at their limits.
+const TOP = 9;
 
-test('S6-DF1, LVL-3: difficulty(1) equals the D-7 base values', () => {
+test('S6-DF1, LVL-3: difficulty(1) equals the RULES base values, and NORMAL is the skill when none is given', () => {
   need();
   assert.deepEqual(api.difficulty(1), { hiveCount: R.hiveCount, spawnEvery: R.spawnEvery, hunterCap: R.hunterCap, hunterMoveEvery: R.hunterMoveEvery });
   assert.deepEqual(Object.keys(api.difficulty(1)).sort(), ['hiveCount', 'hunterCap', 'hunterMoveEvery', 'spawnEvery']);
+  for (let n = 1; n <= 12; n++) assert.deepEqual(api.difficulty(n), api.difficulty(n, 1), 'level ' + n);
 });
 
-test('S6-DF2, LVL-3: the table for levels 1 to 8 is exact', () => {
+test('S6-DF2, LVL-3: the table for levels 1 to 10 is exact', () => {
   need();
   for (const [n, hives, every, cap, beat] of TABLE) {
     assert.deepEqual(api.difficulty(n), { hiveCount: hives, spawnEvery: every, hunterCap: cap, hunterMoveEvery: beat }, 'level ' + n);
   }
 });
 
-test('S6-DF3, LVL-3: every level to 7 is harder in some parameter and easier in none; 7 and up is a plateau within bounds', () => {
+test('S6-DF3, LVL-3: every level to the top one is harder in some parameter and easier in none; from there it is a plateau within bounds', () => {
   need();
-  for (let n = 1; n < 7; n++) {
+  for (let n = 1; n < TOP; n++) {
     const a = api.difficulty(n);
     const b = api.difficulty(n + 1);
     assert.ok(b.hiveCount >= a.hiveCount && b.hunterCap >= a.hunterCap && b.spawnEvery <= a.spawnEvery && b.hunterMoveEvery <= a.hunterMoveEvery, 'level ' + n + ' to ' + (n + 1) + ' no parameter eases');
     assert.ok(b.hiveCount > a.hiveCount || b.hunterCap > a.hunterCap || b.spawnEvery < a.spawnEvery || b.hunterMoveEvery < a.hunterMoveEvery, 'level ' + (n + 1) + ' is harder');
   }
-  for (const n of [7, 8, 9, 50, 1000, 1000000]) {
-    assert.deepEqual(api.difficulty(n), api.difficulty(7), 'level ' + n);
+  for (const n of [TOP, TOP + 1, 50, 1000, 1000000]) {
+    assert.deepEqual(api.difficulty(n), api.difficulty(TOP), 'level ' + n);
     const d = api.difficulty(n);
     assert.ok(d.hiveCount <= R.hiveCountMax && d.spawnEvery >= R.spawnEveryMin && d.hunterCap <= R.hunterCapMax && d.hunterMoveEvery >= R.hunterMoveEveryMin);
   }
-  assert.ok(api.difficulty(7).hunterMoveEvery < R.hunterMoveEvery);
-  assert.ok(api.difficulty(7).hunterMoveEvery > 0);
+  assert.deepEqual(api.difficulty(TOP), { hiveCount: R.hiveCountMax, spawnEvery: R.spawnEveryMin, hunterCap: R.hunterCapMax, hunterMoveEvery: R.hunterMoveEveryMin });
+  assert.ok(api.difficulty(TOP).hunterMoveEvery < R.hunterMoveEvery);
+  assert.ok(api.difficulty(TOP).hunterMoveEvery > 0);
 });
 
 test('S6-DF4: difficulty returns a fresh plain object and rejects a bad level', () => {
   need();
   const a = api.difficulty(3);
   a.hiveCount = 99;
-  assert.equal(api.difficulty(3).hiveCount, 4);
+  assert.equal(api.difficulty(3).hiveCount, 5);
   assert.notEqual(api.difficulty(3), api.difficulty(3));
   for (const bad of [0, -1, 1.5, '2', NaN, undefined, null, Infinity]) {
     assert.throws(() => api.difficulty(bad), RangeError, String(bad));
@@ -117,7 +124,7 @@ test('S6-DF5, LVL-3: hunters take their beat from the level number', () => {
 
 test('S6-DF6, LVL-3: the hunter cap and the spawn timer come from the level number', () => {
   need();
-  for (const [level, cap, every] of [[1, 12, 120], [4, 15, 90], [7, 18, 60], [20, 18, 60]]) {
+  for (const [level, cap, every] of [[1, 16, 90], [4, 22, 66], [7, 28, 45], [20, 30, 45]]) {
     for (const [count, spawns] of [[cap - 1, true], [cap, false]]) {
       const s = build(room(40, 7), 20, 3, level);
       s.hives.push({ x: 20, y: 3, hp: 3, wait: 0 });
@@ -145,8 +152,8 @@ test('S6-DF7, LVL-3: placeHives starts the spawn timer from the level number', (
       waits[level].push(s.hives[0].wait);
     }
   }
-  for (const w of waits[1]) assert.ok(w >= 119 && w <= 179, 'level 1 wait ' + w);
-  for (const w of waits[7]) assert.ok(w >= 59 && w <= 119, 'level 7 wait ' + w);
+  for (const w of waits[1]) assert.ok(w >= R.spawnEvery - 1 && w <= R.spawnEvery - 1 + R.spawnJitter, 'level 1 wait ' + w);
+  for (const w of waits[7]) assert.ok(w >= R.spawnEveryMin - 1 && w <= R.spawnEveryMin - 1 + R.spawnJitter, 'level 7 wait ' + w);
   assert.ok(Math.max.apply(null, waits[7]) < Math.max.apply(null, waits[1]));
 });
 
@@ -187,7 +194,7 @@ test('S6-LV1, LVL-2: destroying the last hive sets status clear in that same tic
   assert.deepEqual(s.hives, []);
   assert.equal(s.status, 'clear');
   assert.equal(s.tick, 1);
-  assert.equal(s.score, R.scoreHive);
+  assert.equal(s.score, R.scoreHive + R.scoreLevel, 'the hive and the level bonus (D-9)');
 });
 
 test('S6-LV1: a hive left standing, or a hive only damaged, does not clear the level', () => {
@@ -211,10 +218,11 @@ test('S6-LV1: the clear is edge-triggered: the tick the second of two hives goes
   s.shots.push(shot(3, 1, 2));
   api.step(s, {});
   assert.equal(s.status, 'play');
+  assert.equal(s.score, R.scoreHive, 'no bonus while a hive stands');
   s.shots.push(shot(8, 1, 2));
   api.step(s, {});
   assert.equal(s.status, 'clear');
-  assert.equal(s.score, 2 * R.scoreHive);
+  assert.equal(s.score, 2 * R.scoreHive + R.scoreLevel);
 });
 
 test('S6-LV1: two hives destroyed in one tick clear the level once', () => {
@@ -223,7 +231,7 @@ test('S6-LV1: two hives destroyed in one tick clear the level once', () => {
   s.shots.push(shot(3, 1, 2), shot(3, 3, 2));
   api.step(s, {});
   assert.equal(s.status, 'clear');
-  assert.equal(s.score, 2 * R.scoreHive);
+  assert.equal(s.score, 2 * R.scoreHive + R.scoreLevel, 'the bonus is added once');
 });
 
 test('S6-LV1: a state that never destroyed a hive does not clear, however long it runs with no hive', () => {

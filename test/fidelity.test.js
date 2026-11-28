@@ -1,7 +1,8 @@
 'use strict';
 
-// FID-2: every tunable in RULES is documented with the owner-approved value
-// (docs/fidelity.md, "Numeric values") and recorded in docs/decisions.md (D-5, D-6, D-7, D-8).
+// FID-2: every tunable in RULES is documented with its value (docs/fidelity.md, "Numeric values")
+// and recorded in docs/decisions.md: the owner-approved values of D-5, D-6, D-7 and D-8, and over
+// them the v0.2.0 values of D-9 (the builder's first set for the features the owner asked for).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -55,7 +56,56 @@ const D8_VALUES = {
   hunterMoveEveryLevels: 3,
   hunterMoveEveryMin: 4,
 };
-const APPROVED = Object.assign({}, D5_VALUES, D6_VALUES, D7_VALUES, D8_VALUES);
+// v0.2.0 (D-9): values that replace an earlier one, then values that are new.
+const D9_CHANGED = {
+  playfieldW: 241,
+  playfieldH: 71,
+  playerStartX: 125,
+  playerStartY: 37,
+  mazeRoomCount: 8,
+  mazeRoomMinSize: 2,
+  mazeRoomMaxSize: 3,
+  hiveCount: 4,
+  hiveMinStartDist: 45,
+  hiveMinSpacing: 24,
+  spawnEvery: 90,
+  hunterCap: 16,
+  respawnClearRadius: 12,
+  hiveCountMax: 8,
+  spawnEveryStep: 8,
+  spawnEveryMin: 45,
+  hunterCapStep: 2,
+  hunterCapMax: 30,
+};
+const D9_NEW = {
+  mazeCols: 24,
+  mazeRows: 14,
+  roomW: 9,
+  roomH: 4,
+  mazeOpenPercent: 10,
+  scoreLevel: 250,
+  noticeDist: 24,
+  loseDist: 40,
+  calmRestPercent: 10,
+  calmTurnPercent: 5,
+  scareRadius: 8,
+  scareBeats: 8,
+  gloatTicks: 45,
+  bannerTicks: 60,
+  scoreSlots: 10,
+  nameLength: 3,
+};
+const EARLIER = Object.assign({}, D5_VALUES, D6_VALUES, D7_VALUES, D8_VALUES);
+const APPROVED = Object.assign({}, EARLIER, D9_CHANGED, D9_NEW);
+// The value a key has now: the D-9 one where D-9 changed it, else the earlier one.
+const current = (key) => (Object.prototype.hasOwnProperty.call(D9_CHANGED, key) ? D9_CHANGED[key] : EARLIER[key]);
+
+function entryOf(doc, id) {
+  const start = doc.indexOf('## ' + id + ' ');
+  assert.ok(start >= 0, id + ' exists');
+  const after = doc.indexOf('\n## ', start + 5);
+  return after >= 0 ? doc.slice(start, after) : doc.slice(start);
+}
 
 function need() {
   assert.equal(typeof api.RULES, 'object', 'RULES must be exported by src/game.js');
@@ -71,7 +121,7 @@ function numericSection() {
   return next >= 0 ? rest.slice(0, next) : rest;
 }
 
-test('FID-2: RULES is frozen and holds exactly the approved keys with the approved values', () => {
+test('FID-2: RULES is frozen and holds exactly the recorded keys with the recorded values', () => {
   need();
   assert.ok(Object.isFrozen(api.RULES));
   assert.deepEqual(Object.assign({}, api.RULES), APPROVED);
@@ -105,10 +155,10 @@ test('FID-2: the Numeric values table lists each RULES key once with the value i
   assert.deepEqual(rows, Object.assign({}, api.RULES));
 });
 
-test('FID-2: docs/decisions.md D-5 records the approved values and D-1 to D-8 are all kept', () => {
+test('FID-2: docs/decisions.md D-5 records the approved values and D-1 to D-9 are all kept', () => {
   const doc = read('docs/decisions.md');
   const headings = doc.split('\n').filter((l) => /^## D-\d+ /.test(l)).map((l) => l.slice(0, 7));
-  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ', '## D-8 ']);
+  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ', '## D-8 ', '## D-9 ']);
   assert.match(doc, /^## D-5 — \d{4}-\d{2}-\d{2} — S3 simulation initial numeric values$/m);
   const start = doc.indexOf('## D-5 ');
   const after = doc.indexOf('\n## ', start + 5);
@@ -154,9 +204,10 @@ test('FID-2: docs/decisions.md D-7 records the owner-approved S5 decision text e
   assert.ok(doc.indexOf('## D-6 ') < start, 'D-7 is appended after D-6');
 });
 
-test('FID-2: the nine S5 keys are in RULES with the D-7 values, and the S5 reading notes are in docs/fidelity.md', () => {
+test('FID-2: the nine S5 keys are in RULES with the D-7 values unless D-9 replaced them, and the S5 reading notes are in docs/fidelity.md', () => {
   need();
-  for (const key of Object.keys(D7_VALUES)) assert.equal(api.RULES[key], D7_VALUES[key], key);
+  for (const key of Object.keys(D7_VALUES)) assert.equal(api.RULES[key], current(key), key);
+  for (const key of ['hiveHits', 'spawnJitter', 'hunterMoveEvery', 'hunterWanderPercent']) assert.equal(api.RULES[key], D7_VALUES[key], key + ' is still the D-7 value');
   const doc = read('docs/fidelity.md');
   assert.match(doc, /SHT-8[^\n]*`TBD`/, 'the accepted SHT-8 rule row keeps its text (D-3)');
   const start = doc.indexOf('Reading notes for S5');
@@ -187,10 +238,97 @@ test('FID-2: docs/decisions.md D-8 records the owner-approved S6 decision text e
   assert.ok(doc.indexOf('## Pending') > start, 'D-8 comes before the Pending block');
 });
 
-test('FID-2: the twelve S6 keys are in RULES with the D-8 values', () => {
+test('FID-2: the twelve S6 keys are in RULES with the D-8 values unless D-9 replaced them', () => {
   need();
-  for (const key of Object.keys(D8_VALUES)) assert.equal(api.RULES[key], D8_VALUES[key], key);
+  for (const key of Object.keys(D8_VALUES)) assert.equal(api.RULES[key], current(key), key);
+  for (const key of ['startLives', 'scoreHunter', 'scoreHive', 'hiveCountEvery', 'hunterMoveEveryLevels', 'hunterMoveEveryMin']) {
+    assert.equal(api.RULES[key], D8_VALUES[key], key + ' is still the D-8 value');
+  }
   assert.equal(Object.keys(D8_VALUES).length, 12);
+});
+
+test('FID-2: docs/decisions.md D-9 records the v0.2.0 request and every value it changed or added, dated 2026-11-27', () => {
+  const doc = read('docs/decisions.md');
+  assert.match(doc, /^## D-9 — 2026-11-27 — v0\.2\.0 owner request and first values$/m);
+  const entry = entryOf(doc, 'D-9');
+  for (const key of Object.keys(D9_CHANGED)) {
+    assert.ok(entry.includes(key + '=' + D9_CHANGED[key]), 'D-9 lists ' + key + '=' + D9_CHANGED[key]);
+    assert.notEqual(EARLIER[key], undefined, key + ' had an earlier value');
+    assert.notEqual(EARLIER[key], D9_CHANGED[key], key + ' really changed');
+  }
+  for (const key of Object.keys(D9_NEW)) {
+    assert.ok(entry.includes(key + '=' + D9_NEW[key]), 'D-9 lists ' + key + '=' + D9_NEW[key]);
+    assert.equal(EARLIER[key], undefined, key + ' is new');
+  }
+  for (const word of ['pause', 'sound', 'difficulty', 'leaderboard', 'cookie', 'scrolling', 'faces', 'font size']) {
+    assert.ok(entry.toLowerCase().includes(word), 'D-9 names the requested feature: ' + word);
+  }
+  assert.match(entry, /not owner-approved one by one/, 'D-9 says the values are a first set, not approved values');
+  const start = doc.indexOf('## D-9 ');
+  assert.ok(doc.indexOf('## D-8 ') < start, 'D-9 is appended after D-8');
+  assert.ok(doc.indexOf('## Pending') > start, 'D-9 comes before the Pending block');
+  for (const id of ['D-5', 'D-7', 'D-8']) assert.ok(!/D-9/.test(entryOf(doc, id)), id + ' is kept as written');
+});
+
+test('FID-2: the Numeric values table marks each row with the decision its value comes from', () => {
+  need();
+  const section = numericSection();
+  for (const line of section.split('\n')) {
+    const m = /^\|\s*`(\w+)`\s*\|\s*(-?\d+)\s*\|([^|]*)\|/.exec(line);
+    if (!m) continue;
+    const key = m[1];
+    const isD9 = Object.prototype.hasOwnProperty.call(D9_CHANGED, key) || Object.prototype.hasOwnProperty.call(D9_NEW, key);
+    assert.equal(/\(D-9[;)]/.test(m[3]), isD9, key + (isD9 ? ' is marked (D-9)' : ' is not marked (D-9)'));
+    if (Object.prototype.hasOwnProperty.call(D9_CHANGED, key)) assert.ok(m[3].includes('was ' + EARLIER[key]), key + ' names its earlier value ' + EARLIER[key]);
+    if (!isD9) assert.match(m[3], /\(D-[5678][;)]/, key + ' names its decision');
+  }
+});
+
+test('FID-2: docs/fidelity.md lists the skill levels as the code has them', () => {
+  need();
+  const doc = read('docs/fidelity.md');
+  const signed = (n) => (n < 0 ? String(n) : '+' + n);
+  assert.equal(api.SKILLS.length, 3);
+  for (const s of api.SKILLS) {
+    const row = '| ' + [s.name, signed(s.livesDelta), signed(s.hiveHitsDelta), signed(s.hiveDelta), s.spawnPercent, signed(s.capDelta), signed(s.beatDelta),
+      s.sensePercent, s.scorePercent, s.compass ? 'yes' : 'no'].join(' | ') + ' |';
+    assert.ok(doc.includes(row), 'skill row: ' + row);
+  }
+});
+
+test('FID-2: docs/fidelity.md has the v0.2.0 rules, their reading notes and a reconciliation that says what was not checked', () => {
+  const doc = read('docs/fidelity.md');
+  const rules = doc.indexOf('\n## v0.2.0 rules (D-9)');
+  assert.ok(rules >= 0, 'a v0.2.0 rules section');
+  assert.ok(rules > doc.indexOf('Reading notes for S6'), 'after the S6 notes');
+  const end = doc.indexOf('\n## ', rules + 5);
+  const section = doc.slice(rules, end);
+  for (const id of ['PAU-1', 'PAU-2', 'SND-1', 'SND-2', 'SND-3', 'DIF-1', 'DIF-2', 'SCO-1', 'SCO-2', 'SCO-3', 'SCO-4', 'WLD-1', 'WLD-2', 'WLD-3', 'WLD-4', 'FCE-1', 'FCE-2', 'FNT-1', 'FNT-2']) {
+    const line = section.split('\n').find((l) => l.startsWith('| ' + id + ' | '));
+    assert.ok(line, id + ' has a row');
+    const owner = line.includes('| OWNER (D-9) | ACCEPT |');
+    const assumed = line.includes('| ASSUMED | OPEN |');
+    assert.ok(owner !== assumed, id + ' is either an owner request (ACCEPT) or a builder choice the owner has not reviewed (OPEN)');
+  }
+  const notes = section.slice(section.indexOf('Reading notes for v0.2.0'));
+  for (const word of ['D-9', 'events', 'skill', 'moveHunters', 'createStore', 'createSpeaker', 'playView', 'cameraFor', 'pauseFlow', 'sampleInput']) {
+    assert.ok(notes.includes(word), 'v0.2.0 notes mention ' + word);
+  }
+  const rec = doc.slice(doc.indexOf('\n## v0.2.0 reconciliation (D-9)'));
+  assert.ok(rec.length > 100, 'a v0.2.0 reconciliation section');
+  assert.ok(rec.includes('NOT_CHECKED'), 'it names what was not checked');
+  assert.match(rec, /No person has heard the sounds|Nobody has listened/);
+  const count = /(\d+) tests, (\d+) pass, 0 fail/.exec(rec);
+  assert.ok(count && count[1] === count[2], 'it records a full passing run');
+});
+
+test('FID-2: the rules that D-9 replaced keep their accepted text and carry an annotation', () => {
+  const doc = read('docs/fidelity.md');
+  const row = (id) => doc.split('\n').find((l) => l.startsWith('| ' + id + ' | ') && l.includes(' | ACCEPT | '));
+  assert.ok(row('CTL-7').includes('No pause key and no escape-to-title key in scope unless the owner adds them. See OQ-5.'));
+  assert.ok(row('SCR-5').includes('No high-score table and no persistence (brief exclusion).'));
+  assert.ok(row('TIM-6').includes('No sound (brief exclusion).'));
+  for (const id of ['CTL-7', 'SCR-5', 'TIM-6', 'TIM-5', 'ASM-4']) assert.ok(row(id).includes('Annotation (D-9):'), id);
 });
 
 test('FID-2: docs/fidelity.md has the S6 reading notes for the level, flow and screen behavior', () => {
