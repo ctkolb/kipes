@@ -604,9 +604,10 @@
     }
     row(2, 6, 'SOUND', st.sound ? 'ON' : 'OFF');
     row(3, 7, 'VOLUME', String(st.volume));
-    text(b, 22, 9, 'SOUND EFFECTS', attr(11, 0));
+    row(4, 8, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
+    text(b, 22, 10, 'SOUND EFFECTS', attr(11, 0));
     for (let i = 0; i < SFX.length; i++) {
-      row(SETTINGS_FIXED + i, 10 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
+      row(SETTINGS_FIXED + i, 11 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
     }
     row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
     centreText(b, 24, 'UP AND DOWN SELECT   LEFT AND RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
@@ -2092,14 +2093,18 @@
   const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu']);
   const ZOOM_MAX = 8;
   const VOLUME_MAX = 5;
+  // The two ways the view follows the player (v0.2.1): SMOOTH glides it
+  // between steps, STEP jumps a whole cell as v0.2.0 did. Index 0 is the default.
+  const SCROLLS = Object.freeze(['SMOOTH', 'STEP']);
 
   // Fresh settings: skill is an index into SKILLS; zoom is the pixel scale of
   // the playing view, 0 for automatic; sound is the master switch and sfx has
-  // one switch for each SFX name; name is the last initials entered.
+  // one switch for each SFX name; name is the last initials entered; scroll
+  // is an index into SCROLLS (0, SMOOTH, glides the view).
   function defaultSettings() {
     const sfx = {};
     for (let i = 0; i < SFX.length; i++) sfx[SFX[i]] = true;
-    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '' };
+    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0 };
   }
 
   // Where a score would enter the table (0 is the top), or -1 when it would
@@ -2129,7 +2134,7 @@
   const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'playing', 'paused', 'entry', 'gameover']);
   const TITLE_ITEMS = 4;
   const PAUSE_ITEMS = 3;
-  const SETTINGS_FIXED = 4;
+  const SETTINGS_FIXED = 5;
   const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
 
   // A flow is plain data. mode is one of FLOW_MODES. game is null until a
@@ -2231,6 +2236,9 @@
         st.volume = next;
         flow.events.push('menu');
       }
+    } else if (row === 4) {
+      st.scroll = st.scroll === 1 ? 0 : 1;
+      flow.events.push('menu');
     } else if (row < SETTINGS_FIXED + SFX.length) {
       const name = SFX[row - SETTINGS_FIXED];
       st.sfx[name] = !st.sfx[name];
@@ -2592,7 +2600,9 @@
     for (let i = 0; i < SFX.length; i++) {
       if (st.sfx[SFX[i]] === true) bits |= 1 << i;
     }
-    return ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
+    const text = ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
+    // v0.2.1: STEP adds one trailing part; SMOOTH is the v0.2.0 text exactly.
+    return st.scroll === 1 ? text + '.1' : text;
   }
 
   function wholeIn(str, lo, hi) {
@@ -2609,7 +2619,8 @@
     const st = defaultSettings();
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
-    if (parts.length !== 7 || parts[0] !== 'v1') return st;
+    if ((parts.length !== 7 && parts.length !== 8) || parts[0] !== 'v1') return st;
+    if (parts.length === 8 && parts[7] !== '1') return st;
     const skill = wholeIn(parts[1], 0, SKILLS.length - 1);
     const zoom = wholeIn(parts[2], 0, ZOOM_MAX);
     const on = wholeIn(parts[3], 0, 1);
@@ -2623,6 +2634,7 @@
     st.volume = volume;
     for (let i = 0; i < SFX.length; i++) st.sfx[SFX[i]] = (bits & (1 << i)) !== 0;
     st.name = name;
+    st.scroll = parts.length === 8 ? 1 : 0;
     return st;
   }
 

@@ -351,7 +351,8 @@ test('D-9: menu presses reach the flow one per sample in the order typed, Enter 
   for (let i = 0; i < 8; i++) api.flowStep(flow, api.sampleInput(late));
   assert.equal(flow.cursor, 4);
   assert.equal(flow.settings.volume, 5, 'both rights landed on VOLUME, the row they were typed on');
-  assert.equal(flow.settings.sfx.fire, false, 'and Enter on the row after it');
+  assert.equal(flow.settings.scroll, 1, 'and Enter on the row after it, which since v0.2.1 is SCROLL');
+  assert.equal(flow.settings.sfx.fire, true, 'the first sound effect is untouched');
   assert.equal(flow.settings.skill, 1);
   assert.equal(flow.settings.zoom, 0);
   assert.equal(flow.settings.sound, true);
