@@ -13,7 +13,7 @@ const R = api.RULES;
 const TOP = R.playfieldY;
 const FRAME_MS = 1000 / 60;
 
-function page(w, h, saved) {
+function page(w, h, saved, dpr) {
   const frames = [];
   const listeners = {};
   const shown = { w: 0, h: 0, data: null, puts: 0 };
@@ -44,7 +44,7 @@ function page(w, h, saved) {
   };
   const box = new Map(Object.entries(saved || {}).map(([k, v]) => ['mazearcade_' + k, v]));
   const win = {
-    innerWidth: w, innerHeight: h, devicePixelRatio: 1,
+    innerWidth: w, innerHeight: h, devicePixelRatio: dpr === undefined ? 1 : dpr,
     ImageData: class { constructor(d, wd, ht) { this.data = d; this.width = wd; this.height = ht; } },
     document: { body: { appendChild() {} }, getElementById: () => null, createElement: () => canvas },
     localStorage: { getItem: (k) => (box.has(k) ? box.get(k) : null), setItem: (k, v) => box.set(k, v) },
@@ -97,13 +97,13 @@ function start(p, opts) {
 }
 
 function viewOf(p, h) {
-  return api.playView(p.win.innerWidth, p.win.innerHeight, 1, h.flow.settings.zoom);
+  return api.playView(p.win.innerWidth, p.win.innerHeight, p.win.devicePixelRatio, h.flow.settings.zoom);
 }
 
 function referenceNow(p, h) {
   const view = viewOf(p, h);
   const inPlay = h.flow.mode === 'playing' || h.flow.mode === 'paused';
-  const scale = inPlay ? view.scale : api.fitScale(p.win.innerWidth, p.win.innerHeight, 1);
+  const scale = inPlay ? view.scale : api.fitScale(p.win.innerWidth, p.win.innerHeight, p.win.devicePixelRatio);
   const buf = api.screenFor(h.flow, view);
   return api.rasterize(buf, scale);
 }
@@ -193,6 +193,28 @@ test('SCL-1 page: a diagonal step glides on both axes together', () => {
   const gliding = fractions.filter(([a, b]) => a > 0 && b > 0);
   assert.ok(gliding.length >= 3, 'both axes are displaced together: ' + JSON.stringify(fractions));
   for (const [a, b] of gliding) assert.ok(Math.abs(a - b) <= 0.1, 'the two axes are at the same point of the glide: ' + a + ' and ' + b);
+});
+
+test('SCL-1 page: on a display with two device pixels to a CSS pixel the glide is still in whole device pixels and ends at the v0.2.0 picture', () => {
+  const p = page(640, 400, undefined, 2);
+  const h = start(p, { settings: { zoom: 1 } });
+  const scale = viewOf(p, h).scale;
+  assert.equal(scale, 1);
+  const y = (TOP + 3) * api.CELL_H * scale + 2;
+  p.down('ArrowRight');
+  const xs = [barX(p, y)];
+  for (let i = 0; i < 40; i++) {
+    p.frame();
+    xs.push(barX(p, y));
+  }
+  const steps = [];
+  for (let i = 1; i < xs.length; i++) steps.push(xs[i - 1] - xs[i]);
+  assert.ok(steps.every((d) => d >= 0 && d <= api.CELL_W * scale / 4), 'quarter cell at most, never back: ' + steps.join());
+  assert.ok(steps.some((d) => d > 0));
+  p.up('ArrowRight');
+  p.frame(20);
+  assert.ok(same(p, referenceNow(p, h)));
+  assert.equal(p.canvas.style.width, p.shown.w / 2 + 'px');
 });
 
 // ---- SCL-2: what moves and what stays ----
