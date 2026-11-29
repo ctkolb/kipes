@@ -449,9 +449,28 @@ test('D-9 settings screen: every setting and every sound effect has a labelled r
   for (const c of new Set(Array.from(b.codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
 });
 
+test('SCL-5 settings screen: SCROLL shows SMOOTH or STEP right after VOLUME; the sound effects and BACK sit one line lower', () => {
+  const st = api.defaultSettings();
+  const text = rowsOf(api.settingsScreen(st, 0));
+  const y = (label) => text.findIndex((r) => r.includes(label));
+  assert.equal(y('VOLUME'), 7);
+  assert.equal(y('SCROLL'), 8);
+  assert.match(text[8], /SCROLL\s+SMOOTH/);
+  assert.equal(y('SOUND EFFECTS'), 10);
+  assert.equal(y('SHOT FIRED'), 11);
+  assert.equal(y('MENU AND PAUSE'), 21);
+  assert.equal(y('BACK'), 22);
+  st.scroll = 1;
+  const on = rowsOf(api.settingsScreen(st, 4));
+  assert.match(on[8], /SCROLL\s+\x11 STEP \x10/, 'the highlighted row has arrows');
+  assert.equal(api.get(api.settingsScreen(st, 4), 20, 8).code, 0x10, 'the pointer is on the SCROLL line');
+  assert.doesNotMatch(on[8], /SMOOTH/);
+  for (const c of new Set(Array.from(api.settingsScreen(st, 4).codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
+});
+
 test('D-9 settings screen: the cursor shows on each row, a mid-game note explains the difficulty, and bad arguments throw', () => {
   const st = api.defaultSettings();
-  const rows = 4 + api.SFX.length + 1;
+  const rows = 5 + api.SFX.length + 1; // v0.2.1: SCROLL is a fifth setting row (was 4)
   const seen = new Set();
   for (let cursor = 0; cursor < rows; cursor++) {
     const b = api.settingsScreen(st, cursor);
