@@ -634,6 +634,107 @@
     return { x: axis(player.x, level.w, vw), y: axis(player.y, level.h, vh) };
   }
 
+  // ---- the glide (v0.2.1) ----
+  // Where cameraFor jumps one cell at each player step, the page may let the
+  // maze slide the cell in whole device pixels. glideOffset is the pure rule:
+  // how far the maze is still displaced from its at-rest place, given the
+  // camera before the step, the camera after it and the time since the step.
+  // The scroll tracker remembers the last camera change and says when a view
+  // change is to be shown at once.
+
+  // How long a glide lasts, in milliseconds: one player step.
+  function glideMs() {
+    return (RULES.playerMoveEvery * 1000) / RULES.tickHz;
+  }
+
+  function checkCamera(c, name) {
+    if (typeof c !== 'object' || c === null || !Number.isInteger(c.x) || !Number.isInteger(c.y)) {
+      throw new RangeError(name + ' must be a camera { x, y } of whole numbers');
+    }
+  }
+
+  // The pixel offset { x, y } to add to the maze: it starts one cell behind
+  // (the picture of the old view) and shrinks in a straight line to 0 over
+  // glideMs(), rounded to whole pixels, so it only moves toward rest. A
+  // camera change of more than one cell on either axis is shown at once
+  // (0, 0 on both axes), and so is an axis whose camera did not move. A time
+  // before the step counts as its start.
+  function glideOffset(from, to, elapsedMs, scale) {
+    checkCamera(from, 'from');
+    checkCamera(to, 'to');
+    if (typeof elapsedMs !== 'number' || Number.isNaN(elapsedMs)) throw new RangeError('elapsedMs must be a number');
+    checkScale(scale);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return { x: 0, y: 0 };
+    const left = 1 - Math.max(0, Math.min(1, elapsedMs / glideMs()));
+    return {
+      x: dx * Math.round(CELL_W * scale * left) || 0,
+      y: dy * Math.round(CELL_H * scale * left) || 0,
+    };
+  }
+
+  function sameKey(a, b) {
+    if (a === null || b === null || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  function checkKey(key) {
+    if (!Array.isArray(key)) throw new RangeError('key must be an array');
+  }
+
+  // A tracker for one view. key names what the view is drawn from (the
+  // level, the view size in cells and the font scale); a different key never
+  // glides.
+  function createScroll() {
+    return { key: null, from: null, to: null, at: 0 };
+  }
+
+  // Notes the camera `cam` after the game tick `tick`. A new key, or snap
+  // true (a respawn), shows the view at once; a camera change otherwise starts
+  // a glide from the old camera, finishing any glide still running.
+  function noteScroll(sc, key, cam, tick, snap) {
+    checkKey(key);
+    checkCamera(cam, 'cam');
+    if (!Number.isSafeInteger(tick)) throw new RangeError('tick must be a whole number');
+    if (snap === true || !sameKey(sc.key, key) || sc.to === null) {
+      sc.key = key.slice();
+      sc.from = { x: cam.x, y: cam.y };
+      sc.to = { x: cam.x, y: cam.y };
+      sc.at = tick;
+      return;
+    }
+    if (cam.x === sc.to.x && cam.y === sc.to.y) return;
+    sc.from = sc.to;
+    sc.to = { x: cam.x, y: cam.y };
+    sc.at = tick;
+  }
+
+  // Ends any glide at once (the game paused or ended).
+  function finishScroll(sc) {
+    if (sc.to !== null) sc.from = sc.to;
+  }
+
+  // The offset now: `tick` is the game's tick count and `leftoverMs` the time
+  // since that tick began. Zero for a tracker without a camera or one noted
+  // under another key.
+  function scrollOffset(sc, key, tick, leftoverMs, scale) {
+    checkKey(key);
+    if (!Number.isSafeInteger(tick)) throw new RangeError('tick must be a whole number');
+    if (typeof leftoverMs !== 'number' || !Number.isFinite(leftoverMs) || leftoverMs < 0) throw new RangeError('leftoverMs must be a number of at least 0');
+    checkScale(scale);
+    if (sc.to === null || !sameKey(sc.key, key)) return { x: 0, y: 0 };
+    return glideOffset(sc.from, sc.to, ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs, scale);
+  }
+
+  function scrollActive(sc, key, tick, leftoverMs, scale) {
+    const o = scrollOffset(sc, key, tick, leftoverMs, scale);
+    return o.x !== 0 || o.y !== 0;
+  }
+
   // Up to two arrows that point from the player to the nearest hive, or ''
   // when no hive is left. A text cell is twice as tall as it is wide, so a
   // row counts as two columns.
@@ -2779,6 +2880,8 @@
     titleScreen: titleScreen, gameOverScreen: gameOverScreen, scoresScreen: scoresScreen,
     settingsScreen: settingsScreen, playingScreen: playingScreen, pausedScreen: pausedScreen,
     screenFor: screenFor, wallCode: wallCode, cameraFor: cameraFor, hudLayout: hudLayout,
+    glideMs: glideMs, glideOffset: glideOffset, createScroll: createScroll, noteScroll: noteScroll,
+    finishScroll: finishScroll, scrollOffset: scrollOffset, scrollActive: scrollActive,
     fitScale: fitScale, playView: playView, paint: paint, boot: boot,
     createStore: createStore, createSpeaker: createSpeaker,
     RULES: RULES, DIRS: DIRS, SKILLS: SKILLS, SFX: SFX,

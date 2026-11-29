@@ -63,7 +63,7 @@ test('SCL-1 glide: every offset is a whole number of device pixels, never more t
       assert.equal(o.y, 0);
       assert.equal(Object.is(o.y, -0), false, 'no negative zero');
       const p = api.glideOffset(at(0, 0), at(-1, 0), ms, s);
-      assert.equal(p.x, -o.x, 'the other way is the mirror image');
+      assert.equal(p.x, -o.x || 0, 'the other way is the mirror image');
       assert.equal(Object.is(p.y, -0), false);
     }
   }
@@ -111,7 +111,7 @@ test('SCL-1 glide: a steady walk scrolls at a steady speed', () => {
   for (const s of SCALES) {
     const w = cellW(s);
     let camX = 100;
-    let from = camX;
+    let from = camX - 1; // the walk is already under way at the first frame
     let stepAt = 0;
     const shown = [];
     for (let t = 0; t <= 1500; t += FRAME_MS) {
