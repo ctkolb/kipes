@@ -1,5 +1,7 @@
 /*
- * Maze arcade: a text-mode maze shooter with a scrolling playfield.
+ * Maze arcade: a text-mode maze shooter with a scrolling playfield. From
+ * v0.2.1 the view glides between its whole-cell positions in whole device
+ * pixels (SCROLL SMOOTH, the default); SCROLL STEP is v0.2.0's jump.
  *
  * One classic script. It works as a plain <script> in the browser (exposes
  * the global MazeArcade and starts itself) and under Node (CommonJS export).
@@ -15,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
 
   // ---- PALETTE -----------------------------------------------------------
   // The 16 standard DOS/VGA colours. An attribute byte is bg << 4 | fg;
@@ -604,9 +606,10 @@
     }
     row(2, 6, 'SOUND', st.sound ? 'ON' : 'OFF');
     row(3, 7, 'VOLUME', String(st.volume));
-    text(b, 22, 9, 'SOUND EFFECTS', attr(11, 0));
+    row(4, 8, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
+    text(b, 22, 10, 'SOUND EFFECTS', attr(11, 0));
     for (let i = 0; i < SFX.length; i++) {
-      row(SETTINGS_FIXED + i, 10 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
+      row(SETTINGS_FIXED + i, 11 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
     }
     row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
     centreText(b, 24, 'UP AND DOWN SELECT   LEFT AND RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
@@ -632,6 +635,114 @@
       return Math.max(0, Math.min(size - span, pos - Math.floor(span / 2)));
     }
     return { x: axis(player.x, level.w, vw), y: axis(player.y, level.h, vh) };
+  }
+
+  // ---- the glide (v0.2.1) ----
+  // Where cameraFor jumps one cell at each player step, the page may let the
+  // maze slide the cell in whole device pixels. glideOffset is the pure rule:
+  // how far the maze is still displaced from its at-rest place, given the
+  // camera before the step, the camera after it and the time since the step.
+  // The scroll tracker remembers the last camera change and says when a view
+  // change is to be shown at once.
+
+  // How long a glide lasts, in milliseconds: one player step.
+  function glideMs() {
+    return (RULES.playerMoveEvery * 1000) / RULES.tickHz;
+  }
+
+  function checkCamera(c, name) {
+    if (typeof c !== 'object' || c === null || !Number.isInteger(c.x) || !Number.isInteger(c.y)) {
+      throw new RangeError(name + ' must be a camera { x, y } of whole numbers');
+    }
+  }
+
+  // The pixel offset { x, y } to add to the maze: it starts one cell behind
+  // (the picture of the old view) and shrinks in a straight line to 0 over
+  // glideMs(), rounded to whole pixels, so it only moves toward rest. A
+  // camera change of more than one cell on either axis is shown at once
+  // (0, 0 on both axes), and so is an axis whose camera did not move. A time
+  // before the step counts as its start.
+  function glideOffset(from, to, elapsedMs, scale) {
+    checkCamera(from, 'from');
+    checkCamera(to, 'to');
+    if (typeof elapsedMs !== 'number' || Number.isNaN(elapsedMs)) throw new RangeError('elapsedMs must be a number');
+    checkScale(scale);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return { x: 0, y: 0 };
+    const left = 1 - Math.max(0, Math.min(1, elapsedMs / glideMs()));
+    return {
+      x: dx * Math.round(CELL_W * scale * left) || 0,
+      y: dy * Math.round(CELL_H * scale * left) || 0,
+    };
+  }
+
+  function sameKey(a, b) {
+    if (a === null || b === null || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  function checkKey(key) {
+    if (!Array.isArray(key)) throw new RangeError('key must be an array');
+  }
+
+  // A tracker for one view. key names what the view is drawn from (the
+  // level, the view size in cells and the font scale); a different key never
+  // glides.
+  function createScroll() {
+    return { key: null, from: null, to: null, at: 0 };
+  }
+
+  // Notes the camera `cam` after the game tick `tick`. A new key, or snap
+  // true (a respawn), shows the view at once; a camera change otherwise starts
+  // a glide from the old camera, finishing any glide still running.
+  function noteScroll(sc, key, cam, tick, snap) {
+    checkKey(key);
+    checkCamera(cam, 'cam');
+    if (!Number.isSafeInteger(tick)) throw new RangeError('tick must be a whole number');
+    if (snap === true || !sameKey(sc.key, key) || sc.to === null) {
+      sc.key = key.slice();
+      sc.from = { x: cam.x, y: cam.y };
+      sc.to = { x: cam.x, y: cam.y };
+      sc.at = tick;
+      return;
+    }
+    if (cam.x === sc.to.x && cam.y === sc.to.y) return;
+    sc.from = sc.to;
+    sc.to = { x: cam.x, y: cam.y };
+    sc.at = tick;
+  }
+
+  // Ends any glide at once (the game paused or ended).
+  function finishScroll(sc) {
+    if (sc.to !== null) sc.from = sc.to;
+  }
+
+  // The offset now: `tick` is the game's tick count and `leftoverMs` the time
+  // since that tick began. Zero for a tracker without a camera or one noted
+  // under another key.
+  function scrollOffset(sc, key, tick, leftoverMs, scale) {
+    checkKey(key);
+    if (!Number.isSafeInteger(tick)) throw new RangeError('tick must be a whole number');
+    if (typeof leftoverMs !== 'number' || !Number.isFinite(leftoverMs) || leftoverMs < 0) throw new RangeError('leftoverMs must be a number of at least 0');
+    checkScale(scale);
+    if (sc.to === null || !sameKey(sc.key, key)) return { x: 0, y: 0 };
+    return glideOffset(sc.from, sc.to, ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs, scale);
+  }
+
+  // Whether a glide is still running: the camera moved by one cell (or less
+  // on each axis) and less than glideMs() has passed. The offset may already
+  // round to 0 inside a glide; the glide is over only when its time is.
+  function scrollActive(sc, key, tick, leftoverMs, scale) {
+    scrollOffset(sc, key, tick, leftoverMs, scale);
+    if (sc.to === null || !sameKey(sc.key, key)) return false;
+    const dx = sc.to.x - sc.from.x;
+    const dy = sc.to.y - sc.from.y;
+    if ((dx === 0 && dy === 0) || Math.abs(dx) > 1 || Math.abs(dy) > 1) return false;
+    return ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs < glideMs();
   }
 
   // Up to two arrows that point from the player to the nearest hive, or ''
@@ -817,6 +928,124 @@
       text(b, x0 + 8, y0 + 3 + i, PAUSE_LABELS[i], attr(i === at ? 15 : 7, 1));
     }
     return b;
+  }
+
+  // ---- the picture of a gliding frame (v0.2.1) ----
+  // A gliding frame is the playing screen with the maze displaced by whole
+  // device pixels. The maze layer (walls, shots, hives, hunters) is drawn on
+  // a buffer one cell larger on every side, so the strip a shift reveals is
+  // real maze; it is rastered once per change and copied row by row. The
+  // HUD row, the banner and the player's face are painted on top from the
+  // v0.2.0 screen, exactly where v0.2.0 puts them. playingScreen is not
+  // touched: it stays the reference, and offset 0 equals it pixel for pixel.
+
+  // The maze layer around camera `cam` for view v (as viewOf gives it): the
+  // cells (-1 .. cols) by (-1 .. vh) of the maze window, vh = rows - the
+  // HUD row. The buffer cell for window cell (sx, sy) is (sx + 1, sy + 1).
+  function worldLayer(g, v, cam) {
+    const vh = v.rows - RULES.playfieldY;
+    const b = { cols: v.cols + 2, rows: vh + 2, codes: null, attrs: null };
+    b.codes = new Uint8Array(b.cols * b.rows);
+    b.attrs = new Uint8Array(b.cols * b.rows);
+    fill(b, 0x20, attr(7, 0));
+    for (let sy = -1; sy <= vh; sy++) {
+      const y = cam.y + sy;
+      if (y < 0 || y >= g.level.rows.length) continue;
+      const row = g.level.rows[y];
+      for (let sx = -1; sx <= v.cols; sx++) {
+        const x = cam.x + sx;
+        if (x >= 0 && x < row.length && row.charAt(x) === '#') put(b, sx + 1, sy + 1, wallCode(g.level, x, y), attr(3, 0));
+      }
+    }
+    function place(x, y, code, at) {
+      const sx = x - cam.x;
+      const sy = y - cam.y;
+      if (sx >= -1 && sy >= -1 && sx <= v.cols && sy <= vh) put(b, sx + 1, sy + 1, code, at);
+    }
+    g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
+    g.hives.forEach(function (h) {
+      const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
+      const about = typeof h.wait === 'number' && h.wait < 8;
+      place(h.x, h.y, code, attr(about ? 15 : 13, 0));
+    });
+    g.hunters.forEach(function (h, i) {
+      const look = hunterLook(g, i);
+      place(h.x, h.y, look.code, look.attr);
+    });
+    return b;
+  }
+
+  // The memory of the glide painter: the pixels of the maze layer, the
+  // layer's cells they show, and the frame that is handed out.
+  function createGlideCache() {
+    return { scale: 0, world: null, worldCells: null, frame: null };
+  }
+
+  function sameCells(a, b) {
+    return a !== null && b !== null && a.cols === b.cols && a.rows === b.rows;
+  }
+
+  // The frame for game g in view opts at font scale `scale` with the maze
+  // displaced by offset { x, y } (whole pixels, at most one cell). prev is the
+  // screen buffer the canvas shows now, or null. Returns { frame, dirty,
+  // buffer }: the pixels, the rectangle to put on the canvas (the maze rows,
+  // and the HUD row too when it differs from prev) and the v0.2.0 screen
+  // buffer of this state, to keep as the new prev. The frame is the cache's
+  // own and is overwritten by the next call.
+  function glideFrame(cache, g, opts, scale, offset, prev) {
+    const v = viewOf(opts);
+    checkScale(scale);
+    const cw = CELL_W * scale;
+    const ch = CELL_H * scale;
+    if (typeof offset !== 'object' || offset === null || !Number.isInteger(offset.x) || !Number.isInteger(offset.y) || Math.abs(offset.x) > cw || Math.abs(offset.y) > ch) {
+      throw new RangeError('offset must be whole pixels, at most one cell on each axis');
+    }
+    const screen = playingScreen(g, opts);
+    const top = RULES.playfieldY;
+    const vh = v.rows - top;
+    const cam = cameraFor(g.level, g.player, v.cols, vh);
+    const world = worldLayer(g, v, cam);
+    const width = v.cols * cw;
+    const height = v.rows * ch;
+    const wide = world.cols * cw;
+    if (cache.scale !== scale || cache.world === null || cache.world.width !== wide || cache.world.height !== world.rows * ch) {
+      cache.scale = scale;
+      cache.world = { width: wide, height: world.rows * ch, data: new Uint8ClampedArray(wide * world.rows * ch * 4) };
+      cache.worldCells = null;
+      cache.frame = { width: width, height: height, data: new Uint8ClampedArray(width * height * 4) };
+    }
+    paintCells(cache.world, world, scale, cache.worldCells);
+    cache.worldCells = world;
+
+    // The cells the maze does not move under: the HUD rows and every cell
+    // where the screen differs from the bare maze layer (the player, the banner).
+    const masked = { cols: screen.cols, rows: screen.rows, codes: screen.codes.slice(), attrs: screen.attrs.slice() };
+    for (let cy = 0; cy < screen.rows; cy++) {
+      for (let cx = 0; cx < screen.cols; cx++) {
+        const i = cy * screen.cols + cx;
+        let fixed = cy < top;
+        if (!fixed) {
+          const j = (cy - top + 1) * world.cols + cx + 1;
+          fixed = screen.codes[i] !== world.codes[j] || screen.attrs[i] !== world.attrs[j];
+        }
+        if (fixed) masked.codes[i] = (screen.codes[i] + 1) & 255;
+      }
+    }
+
+    const out = cache.frame;
+    const to = new Uint32Array(out.data.buffer, out.data.byteOffset, out.data.length >> 2);
+    const from = new Uint32Array(cache.world.data.buffer, cache.world.data.byteOffset, cache.world.data.length >> 2);
+    const left = cw - offset.x;
+    for (let y = top * ch; y < height; y++) {
+      const wy = y - top * ch + ch - offset.y;
+      to.set(from.subarray(wy * wide + left, wy * wide + left + width), y * width);
+    }
+    paintCells(out, screen, scale, masked);
+
+    let hud = !sameCells(prev, screen);
+    for (let i = 0; !hud && i < screen.cols; i++) hud = prev.codes[i] !== screen.codes[i] || prev.attrs[i] !== screen.attrs[i];
+    const y0 = hud ? 0 : top * ch;
+    return { frame: out, dirty: { x: 0, y: y0, w: width, h: height - y0 }, buffer: screen };
   }
 
   // The screen for the flow's mode. view is the size of the playing view,
@@ -1866,14 +2095,18 @@
   const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu']);
   const ZOOM_MAX = 8;
   const VOLUME_MAX = 5;
+  // The two ways the view follows the player (v0.2.1): SMOOTH glides it
+  // between steps, STEP jumps a whole cell as v0.2.0 did. Index 0 is the default.
+  const SCROLLS = Object.freeze(['SMOOTH', 'STEP']);
 
   // Fresh settings: skill is an index into SKILLS; zoom is the pixel scale of
   // the playing view, 0 for automatic; sound is the master switch and sfx has
-  // one switch for each SFX name; name is the last initials entered.
+  // one switch for each SFX name; name is the last initials entered; scroll
+  // is an index into SCROLLS (0, SMOOTH, glides the view).
   function defaultSettings() {
     const sfx = {};
     for (let i = 0; i < SFX.length; i++) sfx[SFX[i]] = true;
-    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '' };
+    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0 };
   }
 
   // Where a score would enter the table (0 is the top), or -1 when it would
@@ -1903,7 +2136,7 @@
   const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'playing', 'paused', 'entry', 'gameover']);
   const TITLE_ITEMS = 4;
   const PAUSE_ITEMS = 3;
-  const SETTINGS_FIXED = 4;
+  const SETTINGS_FIXED = 5;
   const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
 
   // A flow is plain data. mode is one of FLOW_MODES. game is null until a
@@ -2005,6 +2238,9 @@
         st.volume = next;
         flow.events.push('menu');
       }
+    } else if (row === 4) {
+      st.scroll = st.scroll === 1 ? 0 : 1;
+      flow.events.push('menu');
     } else if (row < SETTINGS_FIXED + SFX.length) {
       const name = SFX[row - SETTINGS_FIXED];
       st.sfx[name] = !st.sfx[name];
@@ -2366,7 +2602,9 @@
     for (let i = 0; i < SFX.length; i++) {
       if (st.sfx[SFX[i]] === true) bits |= 1 << i;
     }
-    return ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
+    const text = ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
+    // v0.2.1: STEP adds one trailing part; SMOOTH is the v0.2.0 text exactly.
+    return st.scroll === 1 ? text + '.1' : text;
   }
 
   function wholeIn(str, lo, hi) {
@@ -2383,7 +2621,8 @@
     const st = defaultSettings();
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
-    if (parts.length !== 7 || parts[0] !== 'v1') return st;
+    if ((parts.length !== 7 && parts.length !== 8) || parts[0] !== 'v1') return st;
+    if (parts.length === 8 && parts[7] !== '1') return st;
     const skill = wholeIn(parts[1], 0, SKILLS.length - 1);
     const zoom = wholeIn(parts[2], 0, ZOOM_MAX);
     const on = wholeIn(parts[3], 0, 1);
@@ -2397,6 +2636,7 @@
     st.volume = volume;
     for (let i = 0; i < SFX.length; i++) st.sfx[SFX[i]] = (bits & (1 << i)) !== 0;
     st.name = name;
+    st.scroll = parts.length === 8 ? 1 : 0;
     return st;
   }
 
@@ -2661,6 +2901,10 @@
     let frame = null;
     let frameScale = 0;
     let shown = null;
+    const scroll = createScroll();
+    const glides = createGlideCache();
+    let glideOn = false;
+    let glideRest = false;
 
     function ratio() {
       return win.devicePixelRatio > 0 ? win.devicePixelRatio : 1;
@@ -2670,17 +2914,84 @@
       return flow.mode === 'playing' || flow.mode === 'paused';
     }
 
+    // The glide of the view (v0.2.1): on unless SCROLL is STEP, and only
+    // while a game is running. The view is the key, so a new level, game, view
+    // size or font scale never glides.
+    function smooth() {
+      return flow.mode === 'playing' && flow.settings.scroll !== 1;
+    }
+
+    function scrollKey(view) {
+      return [flow.game.level, flow.game, view.cols, view.rows, view.scale];
+    }
+
+    // The time since the last tick began, in milliseconds.
+    function sinceTick() {
+      return loop.acc / RULES.tickHz;
+    }
+
+    function noteView() {
+      if (!smooth()) {
+        // Not gliding (paused, ended or SCROLL STEP): finish any glide and forget
+        // the camera, so the next smooth tick starts from the view as it is then.
+        finishScroll(scroll);
+        scroll.key = null;
+        return;
+      }
+      const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
+      const g = flow.game;
+      const cam = cameraFor(g.level, g.player, view.cols, view.rows - RULES.playfieldY);
+      noteScroll(scroll, scrollKey(view), cam, g.tick, flow.events.indexOf('lifeLost') >= 0);
+    }
+
+    function gliding() {
+      if (!smooth()) return false;
+      const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
+      return scrollActive(scroll, scrollKey(view), flow.game.tick, sinceTick(), view.scale);
+    }
+
+    // Paints a gliding frame when a glide is running and the canvas has the
+    // size of this view. Returns whether it did.
+    function drawGlide(view) {
+      if (!smooth() || frame === null || frameScale !== view.scale) return false;
+      if (frame.width !== view.cols * CELL_W * view.scale || frame.height !== view.rows * CELL_H * view.scale) return false;
+      const g = flow.game;
+      const key = scrollKey(view);
+      const left = sinceTick();
+      if (!scrollActive(scroll, key, g.tick, left, view.scale)) return false;
+      const top = flow.scores.length > 0 ? flow.scores[0] : null;
+      const out = glideFrame(glides, g, { cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
+      paint(ctx, out.frame, win.ImageData, out.dirty);
+      shown = out.buffer;
+      glideOn = true;
+      // A gliding frame with no offset on either axis already is the v0.2.0 picture of this
+      // state: keep the reference frame in step with the canvas, so the frame after the glide
+      // needs no whole paint (and no new canvas size).
+      const off = scrollOffset(scroll, key, g.tick, left, view.scale);
+      glideRest = off.x === 0 && off.y === 0;
+      if (glideRest) frame.data.set(out.frame.data);
+      return true;
+    }
+
     // Draws the flow's screen. Only the cells that changed are painted,
-    // unless the size or scale changed or `whole` asks for everything.
+    // unless the size or scale changed or `whole` asks for everything. A
+    // glide in progress is painted whole-maze; the first frame after it is
+    // the v0.2.0 picture, painted whole, unless the last gliding frame
+    // already showed it (offset 0), when only the changed cells are painted.
     function draw(whole) {
       const dpr = ratio();
       const auto = fitScale(win.innerWidth, win.innerHeight, dpr);
       const view = playView(win.innerWidth, win.innerHeight, dpr, flow.settings.zoom);
       flow.autoZoom = auto;
+      if (drawGlide(view)) return;
       const scale = inPlay() ? view.scale : auto;
       const next = screenFor(flow, view);
       const width = next.cols * CELL_W * scale;
       const height = next.rows * CELL_H * scale;
+      if (glideOn) {
+        glideOn = false;
+        if (!glideRest) whole = true;
+      }
       if (whole === true || frame === null || frameScale !== scale || frame.width !== width || frame.height !== height) {
         frame = rasterize(next, scale);
         frameScale = scale;
@@ -2714,13 +3025,14 @@
       const mode = flow.mode;
       flowStep(flow, sampleInput(keys));
       if (mode === 'playing' && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
+      noteView();
       const name = soundFor(flow.events, flow.settings);
       if (name !== null) speaker.play(name, flow.settings.volume);
       save();
     }
 
     function onFrame(now) {
-      if (advanceLoop(loop, now, tick) > 0) draw(false);
+      if (advanceLoop(loop, now, tick) > 0 || glideOn || gliding()) draw(false);
       win.requestAnimationFrame(onFrame);
     }
 
@@ -2751,7 +3063,11 @@
     });
     win.addEventListener('blur', function () {
       releaseAll(keys);
-      if (pauseFlow(flow)) draw(false);
+      if (pauseFlow(flow)) {
+        finishScroll(scroll);
+        scroll.key = null;
+        draw(false);
+      }
     });
     if (typeof canvas.addEventListener === 'function') canvas.addEventListener('click', onClick);
     if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(onFrame);
@@ -2779,6 +3095,8 @@
     titleScreen: titleScreen, gameOverScreen: gameOverScreen, scoresScreen: scoresScreen,
     settingsScreen: settingsScreen, playingScreen: playingScreen, pausedScreen: pausedScreen,
     screenFor: screenFor, wallCode: wallCode, cameraFor: cameraFor, hudLayout: hudLayout,
+    glideMs: glideMs, glideOffset: glideOffset, createGlideCache: createGlideCache, glideFrame: glideFrame, createScroll: createScroll, noteScroll: noteScroll,
+    finishScroll: finishScroll, scrollOffset: scrollOffset, scrollActive: scrollActive,
     fitScale: fitScale, playView: playView, paint: paint, boot: boot,
     createStore: createStore, createSpeaker: createSpeaker,
     RULES: RULES, DIRS: DIRS, SKILLS: SKILLS, SFX: SFX,

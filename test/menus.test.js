@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 
 const R = api.RULES;
-const SFX_ROW = 4;
+const SFX_ROW = 5; // v0.2.1: SCROLL is the fifth row (was 4)
 const BACK_ROW = SFX_ROW + api.SFX.length;
 
 const json = (v) => JSON.stringify(v);
@@ -162,6 +162,41 @@ test('D-9 settings: difficulty, font size, sound and volume change with left and
   press(f, { menuX: -1 }, 9);
   assert.equal(f.settings.volume, 1, 'volume never reaches 0: SOUND OFF is the way to silence');
   assert.equal(f.mode, 'settings');
+});
+
+test('SCL-5 settings: SCROLL is the row after VOLUME, starts on SMOOTH, and left, right and Enter flip it with a blip', () => {
+  assert.equal(api.defaultSettings().scroll, 0, 'SMOOTH is the default');
+  const f = settingsFlow();
+  press(f, { menuY: 1 }, 4);
+  assert.equal(f.cursor, 4, 'row 4, after volume');
+  const others = (s) => json(Object.assign({}, s, { scroll: 0 }));
+  const before = others(f.settings);
+  assert.equal(f.settings.scroll, 0);
+  assert.equal(press(f, { menuX: 1 }).settings.scroll, 1, 'right: STEP');
+  assert.deepEqual(f.events, ['menu']);
+  assert.equal(press(f, { menuX: 1 }).settings.scroll, 0, 'a two-valued row flips whichever way it is pressed');
+  assert.equal(press(f, { menuX: -1 }).settings.scroll, 1);
+  assert.equal(press(f, { enter: true }).settings.scroll, 0, 'Enter flips it too');
+  assert.equal(press(f, { enter: true }).settings.scroll, 1);
+  assert.deepEqual(f.events, ['menu']);
+  assert.equal(others(f.settings), before, 'nothing else changed');
+  assert.equal(f.mode, 'settings');
+  assert.equal(f.cursor, 4);
+});
+
+test('SCL-5 settings: the sound-effect rows and BACK come after SCROLL, and the cursor still wraps over every row', () => {
+  const f = settingsFlow();
+  press(f, { menuY: 1 }, SFX_ROW);
+  assert.equal(f.cursor, SFX_ROW);
+  press(f, { enter: true });
+  assert.equal(f.settings.sfx.fire, false, 'row 5 is the first sound effect');
+  assert.equal(f.settings.scroll, 0, 'and not SCROLL');
+  press(f, { menuY: -1 });
+  press(f, { menuY: -1 });
+  assert.equal(f.cursor, 3);
+  assert.equal(BACK_ROW, 16);
+  press(f, { menuY: -1 }, 4);
+  assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
 });
 
 test('D-9 settings: every sound effect has its own switch, and switching one on plays it as a sample', () => {

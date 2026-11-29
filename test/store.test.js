@@ -51,8 +51,8 @@ function fakeStorageWindow(opts) {
 
 test('D-9 store: default settings are NORMAL, automatic font size, sound on at volume 3 and every effect on', () => {
   const st = api.defaultSettings();
-  assert.deepEqual(Object.keys(st).sort(), ['name', 'sfx', 'skill', 'sound', 'volume', 'zoom']);
-  assert.deepEqual([st.skill, st.zoom, st.sound, st.volume, st.name], [1, 0, true, 3, '']);
+  assert.deepEqual(Object.keys(st).sort(), ['name', 'scroll', 'sfx', 'skill', 'sound', 'volume', 'zoom']); // v0.2.1: SCROLL joins the settings
+  assert.deepEqual([st.skill, st.zoom, st.sound, st.volume, st.name, st.scroll], [1, 0, true, 3, '', 0]);
   assert.deepEqual(Object.keys(st.sfx), api.SFX);
   assert.ok(api.SFX.every((name) => st.sfx[name] === true));
   assert.notEqual(api.defaultSettings(), st);
@@ -82,6 +82,52 @@ test('D-9 store: settings survive an encode and decode round trip, for every val
     const back = api.decodeSettings(api.encodeSettings(st));
     assert.deepEqual(api.SFX.filter((n) => !back.sfx[n]), [name], 'the ' + name + ' switch has its own bit');
   });
+});
+
+test('SCL-5 store: SMOOTH is saved as the v0.2.0 text, byte for byte; STEP adds one trailing part', () => {
+  const st = api.defaultSettings();
+  assert.equal(st.scroll, 0);
+  assert.equal(api.encodeSettings(st), 'v1.1.0.1.3.2047.', 'SMOOTH: exactly what v0.2.0 wrote');
+  st.skill = 2;
+  st.zoom = 4;
+  st.name = 'CTK';
+  assert.equal(api.encodeSettings(st), 'v1.2.4.1.3.2047.CTK');
+  st.scroll = 1;
+  assert.equal(api.encodeSettings(st), 'v1.2.4.1.3.2047.CTK.1');
+  assert.equal(api.encodeSettings(Object.assign(api.defaultSettings(), { scroll: 1 })), 'v1.1.0.1.3.2047..1');
+  assert.match(api.encodeSettings(st), /^[A-Za-z0-9.]*$/);
+});
+
+test('SCL-5 store: SCROLL survives a round trip with every other field, and a v0.2.0 text loads with SMOOTH', () => {
+  for (const scroll of [0, 1]) {
+    for (const skill of [0, 1, 2]) {
+      for (const zoom of [0, 3, 8]) {
+        const st = api.defaultSettings();
+        st.scroll = scroll;
+        st.skill = skill;
+        st.zoom = zoom;
+        st.sound = skill !== 1;
+        st.volume = 1 + zoom % 5;
+        st.name = ['', 'CTK', 'A1'][skill];
+        api.SFX.forEach((name, i) => { st.sfx[name] = (i + skill) % 2 === 0; });
+        assert.deepEqual(api.decodeSettings(api.encodeSettings(st)), st, scroll + ' ' + skill + ' ' + zoom);
+      }
+    }
+  }
+  const old = api.decodeSettings('v1.2.4.0.5.2046.CTK');
+  assert.deepEqual([old.skill, old.zoom, old.sound, old.volume, old.name, old.scroll], [2, 4, false, 5, 'CTK', 0]);
+  assert.equal(old.sfx.fire, false);
+  assert.equal(old.sfx.kill, true);
+  const step = api.decodeSettings('v1.2.4.0.5.2046.CTK.1');
+  assert.deepEqual(Object.assign({}, step, { scroll: 0 }), old, 'every other field as saved');
+  assert.equal(step.scroll, 1);
+});
+
+test('SCL-5 store: a damaged SCROLL part decodes to the defaults, never to a half-read value', () => {
+  for (const bad of ['v1.2.4.0.5.2046.CTK.0', 'v1.2.4.0.5.2046.CTK.2', 'v1.2.4.0.5.2046.CTK.', 'v1.2.4.0.5.2046.CTK.x', 'v1.2.4.0.5.2046.CTK.11',
+    'v1.2.4.0.5.2046.CTK.1.1', 'v1.2.4.0.5.2046.CTK.-1', 'v1.2.4.0.5.2046.CTK. 1', 'v1.2.4.0.5.2046..0']) {
+    assert.deepEqual(api.decodeSettings(bad), api.defaultSettings(), bad);
+  }
 });
 
 test('D-9 store: the encoded text is safe as a cookie value', () => {
@@ -245,6 +291,28 @@ test('D-9 store: a changed setting is saved on the tick it changes, and a quiet 
   f.key('ArrowRight');
   assert.equal(h.flow.settings.skill, 2);
   assert.equal(f.box.get('mazearcade_settings'), 'v1.2.0.0.3.2047.');
+});
+
+test('SCL-5 store: the page loads a saved STEP, and a SCROLL change made in the settings is saved at once', () => {
+  const f = pageWindow({ settings: 'v1.1.0.1.3.2047..1' });
+  const h = api.boot(f.win, { seed: 1 });
+  assert.equal(h.flow.settings.scroll, 1);
+  assert.equal(f.writes.length, 0);
+  const g = pageWindow({ settings: 'v1.1.0.1.3.2047.' });
+  const k = api.boot(g.win, { seed: 1 });
+  assert.equal(k.flow.settings.scroll, 0, 'a v0.2.0 value loads with SMOOTH');
+  g.tick(1);
+  g.key('ArrowDown');
+  g.key('ArrowDown');
+  g.key('Enter');
+  assert.equal(k.flow.mode, 'settings');
+  for (let i = 0; i < 4; i++) g.key('ArrowDown');
+  assert.equal(k.flow.cursor, 4);
+  g.key('ArrowRight');
+  assert.equal(k.flow.settings.scroll, 1);
+  assert.equal(g.box.get('mazearcade_settings'), 'v1.1.0.1.3.2047..1');
+  g.key('ArrowLeft');
+  assert.equal(g.box.get('mazearcade_settings'), 'v1.1.0.1.3.2047.', 'back on SMOOTH it is the v0.2.0 text again');
 });
 
 test('D-9 store: a high score entered through the page keys is saved and is there on the next visit', () => {
