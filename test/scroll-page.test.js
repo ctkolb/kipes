@@ -568,19 +568,25 @@ test('SCL-8 page (F5): when the last gliding frame already shows the rest pictur
   const { p, h, g, elapsed } = walkOneStepTo(97.5);
   assert.ok(elapsed() < 100, 'still inside the glide');
   assert.ok(same(p, referenceNow(p, h)), 'the last gliding frame shows the at-rest picture');
-  const sizeSets = p.shown.sizeSets;
-  const puts = p.shown.puts;
-  const rects = p.shown.rects.length;
   let guard = 0;
-  while (elapsed() < 130 && guard++ < 100) {
+  while (elapsed() < 99 && guard++ < 100) p.advance(0.5); // the last gliding frames, offset 0, still paint
+  assert.ok(same(p, referenceNow(p, h)));
+  const sizeSets = p.shown.sizeSets;
+  const rects = p.shown.rects.length;
+  while (elapsed() < 100.05 && guard++ < 400) p.advance(0.1); // across the end of the glide
+  const puts = p.shown.puts;
+  while (elapsed() < 130 && guard++ < 400) {
     p.advance(1);
     assert.ok(same(p, referenceNow(p, h)), 'the canvas is the v0.2.0 picture at ' + elapsed() + ' ms');
   }
   assert.equal(p.shown.sizeSets, sizeSets, 'the canvas size was not assigned again');
-  assert.equal(p.shown.puts, puts, 'nothing was put on the canvas: it already showed the picture');
-  assert.equal(p.shown.rects.length, rects);
+  assert.ok(p.shown.rects.slice(rects).every((r) => Array.isArray(r)), 'no whole-canvas paint');
+  assert.equal(p.shown.puts, puts, 'after the glide nothing was put on the canvas: it already showed the picture');
   // A tick that changes something now paints only what changed, as in v0.2.0.
+  // Two changes far apart: the rectangle that covers both holds unchanged cells too, and their
+  // pixels must be those of the picture on the canvas (the reference frame was kept in step).
   g.score += 10;
+  g.hunters.push({ x: g.player.x + 30, y: g.player.y + 4, mood: 'calm', dir: 0, scared: 0 }); // beyond the wall bar
   p.advance(40);
   assert.ok(p.shown.puts > puts);
   const last = p.shown.rects[p.shown.rects.length - 1];
@@ -595,8 +601,8 @@ test('SCL-4 page (F5): when the last gliding frame still had an offset the first
   assert.ok(!same(p, referenceNow(p, h)), 'the last gliding frame is displaced');
   const puts = p.shown.puts;
   const rects = p.shown.rects.length;
-  let guard = 0;
-  while (elapsed() < 101 && guard++ < 100) p.advance(1);
+  p.advance(Math.ceil(101 - elapsed())); // one frame from the displaced picture to the end of the glide
+  assert.ok(elapsed() >= 100);
   assert.ok(same(p, referenceNow(p, h)), 'the canvas is the v0.2.0 picture');
   assert.ok(p.shown.puts > puts, 'something was painted');
   const after = p.shown.rects.slice(rects);

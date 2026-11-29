@@ -2904,6 +2904,7 @@
     const scroll = createScroll();
     const glides = createGlideCache();
     let glideOn = false;
+    let glideRest = false;
 
     function ratio() {
       return win.devicePixelRatio > 0 ? win.devicePixelRatio : 1;
@@ -2931,7 +2932,10 @@
 
     function noteView() {
       if (!smooth()) {
+        // Not gliding (paused, ended or SCROLL STEP): finish any glide and forget
+        // the camera, so the next smooth tick starts from the view as it is then.
         finishScroll(scroll);
+        scroll.key = null;
         return;
       }
       const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
@@ -2960,13 +2964,20 @@
       paint(ctx, out.frame, win.ImageData, out.dirty);
       shown = out.buffer;
       glideOn = true;
+      // A gliding frame with no offset on either axis already is the v0.2.0 picture of this
+      // state: keep the reference frame in step with the canvas, so the frame after the glide
+      // needs no whole paint (and no new canvas size).
+      const off = scrollOffset(scroll, key, g.tick, left, view.scale);
+      glideRest = off.x === 0 && off.y === 0;
+      if (glideRest) frame.data.set(out.frame.data);
       return true;
     }
 
     // Draws the flow's screen. Only the cells that changed are painted,
     // unless the size or scale changed or `whole` asks for everything. A
     // glide in progress is painted whole-maze; the first frame after it is
-    // the v0.2.0 picture, painted whole.
+    // the v0.2.0 picture, painted whole, unless the last gliding frame
+    // already showed it (offset 0), when only the changed cells are painted.
     function draw(whole) {
       const dpr = ratio();
       const auto = fitScale(win.innerWidth, win.innerHeight, dpr);
@@ -2979,7 +2990,7 @@
       const height = next.rows * CELL_H * scale;
       if (glideOn) {
         glideOn = false;
-        whole = true;
+        if (!glideRest) whole = true;
       }
       if (whole === true || frame === null || frameScale !== scale || frame.width !== width || frame.height !== height) {
         frame = rasterize(next, scale);
@@ -3052,7 +3063,11 @@
     });
     win.addEventListener('blur', function () {
       releaseAll(keys);
-      if (pauseFlow(flow)) draw(false);
+      if (pauseFlow(flow)) {
+        finishScroll(scroll);
+        scroll.key = null;
+        draw(false);
+      }
     });
     if (typeof canvas.addEventListener === 'function') canvas.addEventListener('click', onClick);
     if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(onFrame);
