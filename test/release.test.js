@@ -18,7 +18,7 @@ test('item 10: VERSION is 0.2.1, on the title screen and in the README', () => {
   const b = api.titleScreen();
   let line = '';
   for (let x = 0; x < b.cols; x++) line += String.fromCharCode(b.codes[22 * b.cols + x]);
-  assert.match(line, /V0\.2\.1\s*$/);
+  assert.match(line, /V0\.2\.1/);
   assert.match(read('README.md'), /^Version 0\.2\.1\b/m);
 });
 

@@ -1,5 +1,7 @@
 /*
- * Maze arcade: a text-mode maze shooter with a scrolling playfield.
+ * Maze arcade: a text-mode maze shooter with a scrolling playfield. From
+ * v0.2.1 the view glides between its whole-cell positions in whole device
+ * pixels (SCROLL SMOOTH, the default); SCROLL STEP is v0.2.0's jump.
  *
  * One classic script. It works as a plain <script> in the browser (exposes
  * the global MazeArcade and starts itself) and under Node (CommonJS export).
@@ -15,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
 
   // ---- PALETTE -----------------------------------------------------------
   // The 16 standard DOS/VGA colours. An attribute byte is bg << 4 | fg;

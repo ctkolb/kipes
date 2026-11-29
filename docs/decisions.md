@@ -108,7 +108,39 @@ Asked how to finish the v0.2.0 release, and told that the builder's records show
 
 **What the statement does not say.** It names no difficulty level, does not say whether the sound was heard, and does not say whether the page was opened from disk or in which browser. Those points stay as `docs/fidelity.md` records them. The statement approves no D-9 value one by one, and the rules marked OPEN in `docs/fidelity.md` stay OPEN.
 
+## D-11 — 2026-11-28 — v0.2.1 smooth scrolling: confirmed brief and first values
+
+The owner confirmed this objective brief (revision 1) in chat on 2026-11-28 for version 0.2.1, a release on branch `feat/v0.2.1-smooth-scroll` from `main` at tag v0.2.0 (`69d008f2ebc00ae4f4cda43bc5d83435a829d093`).
+
+**Objective.** The maze scrolls more smoothly on screen. In v0.2.0 the view follows the player by jumping one whole character cell at each player step (8 pixels across or 16 down, times the font size). In v0.2.1 the view glides between those positions in small whole-pixel steps. The game itself does not change.
+
+**Definition of done** (condensed; the full text is the owner's brief):
+1. Glide: whole device pixels, steps smaller than a cell; with frames 1/60 second apart no frame moves the maze more than a quarter cell on either axis; no reversal during a step; the v0.2.0 view is reached within one player step time (`playerMoveEvery` ticks) and held; a diagonal step glides on both axes together.
+2. Walls, hives, hunters and shots move with the maze; the HUD row, the new-level banner, the pause menu and every menu screen never move; the player's face stays where v0.2.0 draws it.
+3. Snap cases, shown at once with no glide: a view change of more than one cell on an axis (a new level, a respawn, a font size change, a window resize); at a level edge the view does not move; pausing or ending the game finishes a glide at once.
+4. At rest the canvas is identical, pixel for pixel, to the v0.2.0 picture; `rasterize` of `playingScreen` stays as the reference.
+5. SETTINGS gains SCROLL with SMOOTH (default) and STEP; STEP is v0.2.0 scrolling exactly; the value is saved with the other settings; v0.2.0 settings and scores still load, a v0.2.0 settings value loading with SMOOTH.
+6. The game does not change: for the same seed, skill and inputs the state after every tick equals v0.2.0's (characterization digests from an export of the tag); in the `// BEGIN SIMULATION` to `// END SIMULATION` section only the new setting and new keys in `RULES` may change.
+7. The display rules stay: `putImageData` only, whole pixel scale, no smoothing, no `drawImage`, text drawing, CSS effect, dependency or network; one classic script that runs from `file://`.
+8. Cost: a frame at rest with nothing changed paints nothing; a tick at rest paints only the changed rectangle; the builder reports the median and worst time of a gliding frame at 1920 by 1080 and font sizes 1 and 2 next to the v0.2.0 stepped frame; more than 8 ms median at font size 2 means stop and ask.
+9. Owner observation: only the owner judges whether the scrolling is smooth in a real browser, by opening `index.html` from disk and walking in all eight directions at font sizes AUTO and 1X, in SMOOTH and in STEP; the record names the browser. No role writes "smooth" or "looks right" without that record.
+10. Tests and records: `node --test` passes; no v0.2.0 test is deleted or weakened; `docs/fidelity.md` and `docs/decisions.md` (this entry) and `README.md` are updated; `VERSION` is '0.2.1'.
+11. A final hand-off lists the commit to tag and the owner's steps; no role pushes, merges or tags.
+
+**Excluded.** Smooth movement of the player, hunters or shots inside the maze; any change to game rules, speeds, difficulty values, the maze generator, sound, scoring or the leaderboard; a camera that leads, lags or leaves the player off centre; touch controls; any rework of v0.2.0 features; a review of v0.2.0 as a whole.
+
+**Owner decisions on the builder's plan sheet, 2026-11-28** (answers 1a, 2a, 3a, 4a):
+- Saved text: the `v1` settings text stays; STEP adds one optional trailing part `1`; SMOOTH is the v0.2.0 text byte for byte, so a v0.2.0 value loads with SMOOTH and a v0.2.0 build that reads a STEP value falls back to its defaults.
+- Settings screen: SCROLL is the row after VOLUME; the SOUND EFFECTS heading and its rows move down one line (heading on line 10, effects on lines 11 to 21, BACK on line 22).
+- Snaps: if either axis changes by more than one cell the whole view snaps, on both axes; a respawn after a lost life and a new level snap by event, not only by distance.
+- Glide: linear, exactly `playerMoveEvery` ticks (100 ms at 30 Hz), rounded to whole pixels.
+
+**First values.** These are the builder's first set and are not tuned: the glide is linear in time over exactly `playerMoveEvery` ticks (100 ms), the offset is rounded to the nearest whole device pixel (so at most `ceil(cell / 6)` pixels a frame at 60 Hz), the maze layer is drawn one cell larger on every side, and SMOOTH is the default. No new `RULES` key was added: the glide length is derived from `playerMoveEvery` and `tickHz`. The owner's own observation in a real browser (item 9) decides whether they feel right.
+
+**What stays in force.** Every D-1 constraint, including the rule that the reference game's trademarked title appears nowhere in the repository, and D-4, D-9 and D-10.
+
 ## Pending
 
 - None for OG-1; see D-3.
 - v0.2.0 (D-9): owner review of the rules marked OPEN in `docs/fidelity.md`. The owner has played v0.2.0 (D-10); whether that covered all three difficulty levels and the sound effects is not recorded.
+- v0.2.1 (D-11): the owner's observation of the glide in a real browser (DoD item 9) is not yet recorded.
