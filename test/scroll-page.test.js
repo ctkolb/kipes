@@ -16,7 +16,7 @@ const FRAME_MS = 1000 / 60;
 function page(w, h, saved, dpr) {
   const frames = [];
   const listeners = {};
-  const shown = { w: 0, h: 0, data: null, puts: 0 };
+  const shown = { w: 0, h: 0, data: null, puts: 0, rects: [], sizeSets: 0 };
   const canvas = {
     style: {}, width: 0, height: 0,
     getContext: () => ({
@@ -30,6 +30,7 @@ function page(w, h, saved, dpr) {
         assert.equal(img.width, shown.w);
         assert.equal(img.height, shown.h);
         shown.puts++;
+        shown.rects.push(dx === undefined ? 'whole' : [dx, dy, dw, dh]);
         const rx = dx === undefined ? 0 : dx;
         const ry = dy === undefined ? 0 : dy;
         const rw = dx === undefined ? shown.w : dw;
@@ -42,6 +43,11 @@ function page(w, h, saved, dpr) {
     }),
     addEventListener() {},
   };
+  // Count every assignment of the canvas size: assigning it clears a real canvas.
+  let cw0 = 0;
+  let ch0 = 0;
+  Object.defineProperty(canvas, 'width', { get: () => cw0, set: (v) => { cw0 = v; shown.sizeSets++; } });
+  Object.defineProperty(canvas, 'height', { get: () => ch0, set: (v) => { ch0 = v; shown.sizeSets++; } });
   const box = new Map(Object.entries(saved || {}).map(([k, v]) => ['mazearcade_' + k, v]));
   const win = {
     innerWidth: w, innerHeight: h, devicePixelRatio: dpr === undefined ? 1 : dpr,
@@ -58,6 +64,10 @@ function page(w, h, saved, dpr) {
       clock += FRAME_MS;
       frames.shift()(clock);
     }
+  };
+  p.advance = (ms) => {
+    clock += ms;
+    frames.shift()(clock);
   };
   p.down = (name) => listeners.keydown({ key: name, preventDefault() {} });
   p.up = (name) => listeners.keyup({ key: name });
@@ -473,4 +483,122 @@ test('SCL-3 page: pausing by losing window focus mid-glide finishes it at once',
   p.listeners.blur();
   assert.equal(h.flow.mode, 'paused');
   assert.ok(same(p, referenceNow(p, h)));
+});
+
+// ---- R1 and R2 (review kipes-S1-R-CODE-r2): the reviewer's tests, adopted unchanged ----
+
+// R1. The tracker keeps the camera it last saw in SMOOTH. One step taken in STEP and a switch back to SMOOTH
+// must not start a glide: the player has not moved since the pause.
+test('SCL-3, SCL-5 page: switching SCROLL from STEP back to SMOOTH after one step does not start a glide', () => {
+  const p = page(1280, 800);
+  const h = start(p);
+  const setScroll = (want) => {
+    p.press('p');
+    assert.equal(h.flow.mode, 'paused');
+    p.press('ArrowDown');
+    p.press('Enter');
+    assert.equal(h.flow.mode, 'settings');
+    for (let i = 0; i < 4; i++) p.press('ArrowDown');
+    p.press('ArrowRight');
+    assert.equal(h.flow.settings.scroll, want);
+    p.press('Escape');
+    p.press('p');
+    assert.equal(h.flow.mode, 'playing');
+  };
+  setScroll(1);
+  const x = h.flow.game.player.x;
+  p.down('ArrowRight');
+  p.frame(2);
+  p.up('ArrowRight');
+  p.frame(8);
+  assert.equal(h.flow.game.player.x, x + 1, 'one step in STEP');
+  assert.ok(same(p, referenceNow(p, h)), 'STEP shows the step at once');
+  setScroll(0);
+  assert.equal(h.flow.game.player.x, x + 1, 'the player has not moved since');
+  assert.ok(same(p, referenceNow(p, h)), 'resumed in SMOOTH at rest: no step, no glide');
+  for (let i = 0; i < 8; i++) {
+    p.frame(1);
+    assert.ok(same(p, referenceNow(p, h)), 'frame ' + i + ' after the resume is the v0.2.0 picture');
+  }
+});
+
+// R2. A pause by loss of focus runs no tick. If the resume is the first thing the next tick sees, the glide
+// that the pause cut short must not run again.
+test('SCL-3 page: a glide cut short by losing window focus does not start again on the resume', () => {
+  const p = page(1280, 800);
+  const h = start(p);
+  p.down('ArrowRight');
+  p.frame(3);
+  assert.ok(!same(p, referenceNow(p, h)), 'a glide is in progress');
+  p.listeners.blur();
+  assert.equal(h.flow.mode, 'paused');
+  assert.ok(same(p, referenceNow(p, h)), 'the paused picture is the reference');
+  p.down('p');
+  p.up('p');
+  for (let i = 0; i < 8; i++) {
+    p.frame(1);
+    if (h.flow.mode === 'playing') assert.ok(same(p, referenceNow(p, h)), 'frame ' + i + ' after the resume is at rest');
+  }
+  assert.equal(h.flow.mode, 'playing');
+});
+
+// ---- F5 (review kipes-S1-R-CODE-r2, owner decision b): the first tick after a glide ----
+
+// Walks one step and brings the clock, in steps of 1 ms, to `ms` after the step (the step is the
+// tick that moved the player). Returns the page, the handle and the time reached.
+function walkOneStepTo(ms) {
+  const p = page(1280, 800);
+  const h = start(p);
+  const g = h.flow.game;
+  const x0 = g.player.x;
+  p.down('ArrowRight');
+  let guard = 0;
+  while (g.player.x === x0 && guard++ < 200) p.advance(1);
+  assert.equal(g.player.x, x0 + 1, 'the step was made');
+  p.up('ArrowRight');
+  const stepTick = g.tick;
+  const elapsed = () => (g.tick - stepTick) * 1000 / R.tickHz + h.loop.acc / R.tickHz;
+  while (elapsed() < ms && guard++ < 400) p.advance(1);
+  assert.ok(elapsed() >= ms && elapsed() < ms + 40, 'the clock is ' + elapsed() + ' ms after the step');
+  return { p, h, g, elapsed };
+}
+
+test('SCL-8 page (F5): when the last gliding frame already shows the rest picture the next frame paints nothing new and does not touch the canvas size', () => {
+  // Font scale 2: the offset rounds to 0 from 96.9 ms on, while the glide runs until 100 ms.
+  const { p, h, g, elapsed } = walkOneStepTo(97.5);
+  assert.ok(elapsed() < 100, 'still inside the glide');
+  assert.ok(same(p, referenceNow(p, h)), 'the last gliding frame shows the at-rest picture');
+  const sizeSets = p.shown.sizeSets;
+  const puts = p.shown.puts;
+  const rects = p.shown.rects.length;
+  let guard = 0;
+  while (elapsed() < 130 && guard++ < 100) {
+    p.advance(1);
+    assert.ok(same(p, referenceNow(p, h)), 'the canvas is the v0.2.0 picture at ' + elapsed() + ' ms');
+  }
+  assert.equal(p.shown.sizeSets, sizeSets, 'the canvas size was not assigned again');
+  assert.equal(p.shown.puts, puts, 'nothing was put on the canvas: it already showed the picture');
+  assert.equal(p.shown.rects.length, rects);
+  // A tick that changes something now paints only what changed, as in v0.2.0.
+  g.score += 10;
+  p.advance(40);
+  assert.ok(p.shown.puts > puts);
+  const last = p.shown.rects[p.shown.rects.length - 1];
+  assert.ok(Array.isArray(last), 'a dirty rectangle, not the whole canvas: ' + last);
+  assert.ok(last[3] < 800, 'smaller than the canvas');
+  assert.equal(p.shown.sizeSets, sizeSets);
+  assert.ok(same(p, referenceNow(p, h)));
+});
+
+test('SCL-4 page (F5): when the last gliding frame still had an offset the first rest frame is a whole paint of the v0.2.0 picture', () => {
+  const { p, h, elapsed } = walkOneStepTo(85);
+  assert.ok(!same(p, referenceNow(p, h)), 'the last gliding frame is displaced');
+  const puts = p.shown.puts;
+  const rects = p.shown.rects.length;
+  let guard = 0;
+  while (elapsed() < 101 && guard++ < 100) p.advance(1);
+  assert.ok(same(p, referenceNow(p, h)), 'the canvas is the v0.2.0 picture');
+  assert.ok(p.shown.puts > puts, 'something was painted');
+  const after = p.shown.rects.slice(rects);
+  assert.ok(after.some((r) => r === 'whole'), 'a whole paint ended the glide');
 });

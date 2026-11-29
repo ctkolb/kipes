@@ -195,3 +195,43 @@ test('SCL-1 glide frame: bad arguments throw a RangeError before anything is dra
   assert.throws(() => api.glideFrame(cache, g, opts, 2, { x: 17, y: 0 }, null), RangeError, 'more than a cell');
   assert.throws(() => api.glideFrame(cache, g, opts, 2, { x: 0, y: -33 }, null), RangeError, 'more than a cell');
 });
+
+// ---- F4 (review kipes-S1-R-CODE-r2): the reviewer's test, adopted unchanged ----
+
+// Item 2 / SCL-2: hives, hunters and shots move with the maze. The scenes above hold none of them inside the
+// view, so this one puts some inside the view, on its edge cells and one cell outside it on every side
+// (the strip a glide reveals), and compares every gliding frame with the same oracle.
+test('SCL-2 glide frame: hives, hunters and shots move with the maze, also on the strip a glide reveals', () => {
+  const g = played(8, 1, 0);
+  g.tick = 4000; // no banner
+  const scale = 2;
+  const opts = optsFor(80, 25);
+  const vh = opts.rows - TOP;
+  const cam = api.cameraFor(g.level, g.player, opts.cols, vh);
+  const bare = copyOf(reference(Object.assign({}, g, { hives: [], hunters: [], shots: [] }), opts, scale));
+  g.hives = [];
+  g.hunters = [];
+  g.shots = [];
+  let k = 0;
+  for (const x of [cam.x - 1, cam.x, cam.x + 9, cam.x + opts.cols - 1, cam.x + opts.cols]) {
+    for (const y of [cam.y - 1, cam.y, cam.y + 5, cam.y + vh - 1, cam.y + vh]) {
+      if (k % 3 === 0) g.hives.push({ x: x, y: y, hp: 1 + (k % 4), wait: 500 });
+      else if (k % 3 === 1) g.hunters.push({ x: x, y: y, mood: ['calm', 'hunt', 'scared'][k % 5 % 3], dir: 0, scared: 0 });
+      else g.shots.push({ x: x, y: y, facing: 2 });
+      k++;
+    }
+  }
+  assert.ok(!same(reference(g, opts, scale), bare), 'the entities are in the picture');
+  const cw = api.CELL_W * scale;
+  const ch = api.CELL_H * scale;
+  const cache = api.createGlideCache();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    for (const f of [1, 0.75, 0.5, 1 / 3, 1 / cw]) {
+      const ox = dx * Math.round(cw * f);
+      const oy = dy * Math.round(ch * f);
+      const out = api.glideFrame(cache, g, opts, scale, { x: ox, y: oy }, null);
+      assert.ok(same(out.frame, expectedFrame(g, opts, scale, dx, dy, ox, oy)), 'direction ' + dx + ',' + dy + ' fraction ' + f);
+      assert.ok(!same(out.frame, reference(g, opts, scale)), 'the frame is displaced');
+    }
+  }
+});
