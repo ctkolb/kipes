@@ -139,8 +139,12 @@ The owner confirmed this objective brief (revision 1) in chat on 2026-11-28 for 
 
 **What stays in force.** Every D-1 constraint, including the rule that the reference game's trademarked title appears nowhere in the repository, and D-4, D-9 and D-10.
 
+**Owner observation (definition of done item 9), 2026-11-28.** On 2026-11-28 the owner opened `index.html` from disk in Firefox at commit `e6e711b3bcafe49aa1683df6de359a5dfb677176`, walked in all eight directions at font sizes AUTO and 1X, in SMOOTH and in STEP, and said: "All looked great." The owner did not report problems. This is the owner's observation in that one browser; no other browser, display or font size was observed, and the words are the owner's, not a finding of the builder or the reviewer.
+
+**Limits recorded at closure.** Three limits of the evidence for v0.2.1 are recorded in `docs/accepted-limits.md` as AL-1 to AL-3, written at the closing step of the run: the reviewer is the same vendor as the builder; the fixes of fix round 1 were confirmed by re-running the reviewer's reproductions and the suite, not by a second review session; and no page or timing evidence comes from a real browser except the observation above.
+
 ## Pending
 
 - None for OG-1; see D-3.
 - v0.2.0 (D-9): owner review of the rules marked OPEN in `docs/fidelity.md`. The owner has played v0.2.0 (D-10); whether that covered all three difficulty levels and the sound effects is not recorded.
-- v0.2.1 (D-11): the owner's observation of the glide in a real browser (DoD item 9) is not yet recorded.
+- v0.2.1 (D-11): the owner's observation (DoD item 9) is recorded in D-11 for Firefox only; other browsers are not observed.
