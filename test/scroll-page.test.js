@@ -441,8 +441,11 @@ test('SCL-3 page: pausing in the middle of a glide finishes it at once, and the 
   p.frame(2);
   assert.equal(h.flow.mode, 'paused');
   assert.ok(same(p, referenceNow(p, h)), 'the paused picture is the reference');
-  p.press('p');
+  p.down('p');
+  p.up('p');
+  p.frame(2);
   assert.equal(h.flow.mode, 'playing');
+  assert.ok(same(p, referenceNow(p, h)), 'the first frames after resuming is at rest: the glide that was cut short does not start again');
   p.frame(10);
   assert.ok(same(p, referenceNow(p, h)), 'resumed at rest');
 });
