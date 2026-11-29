@@ -2,7 +2,7 @@
 
 A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
 
-Version 0.2.1. The view now glides between its positions instead of jumping a whole character cell at each step (`docs/decisions.md`, entry D-11); the game itself is v0.2.0's. The owner played v0.2.0 before its release (entry D-10), but nobody has yet watched the glide in a real browser, so whether it looks smooth is unconfirmed. The rules new in v0.2.0, and the numbers behind them, are a first set that the owner has not reviewed one by one: see entry D-9.
+Version 0.2.1. The view now glides between its positions instead of jumping a whole character cell at each step (`docs/decisions.md`, entry D-11); the game itself is v0.2.0's. The owner played v0.2.0 before its release (entry D-10). The owner also watched the glide in Firefox and said: "All looked great." (entry D-11); other browsers are not observed. The rules new in v0.2.0, and the numbers behind them, are a first set that the owner has not reviewed one by one: see entry D-9.
 
 ## Play
 
