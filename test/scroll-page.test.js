@@ -120,7 +120,7 @@ function rowBar(data, w, y) {
 // The pixel row of the first lit pixel in a canvas column: where a horizontal wall bar is.
 function colBar(data, w, h, x) {
   const px = new Uint32Array(data.buffer, data.byteOffset, w * h);
-  for (let y = 0; y < h; y++) if (px[y * w + x] !== 0xff000000) return y;
+  for (let y = 2 * api.CELL_H * 2; y < h; y++) if (px[y * w + x] !== 0xff000000) return y;
   return -1;
 }
 

@@ -57,18 +57,29 @@ test('SCL-4 at rest: the banner is part of the picture at offset 0', () => {
 // taken from the at-rest picture of the other camera, one cell back. The HUD row and the player's
 // cell stay as the at-rest picture has them.
 function expectedFrame(g, opts, scale, dx, dy, ox, oy) {
-  const make = (a, b) => reference(Object.assign({}, g, { player: Object.assign({}, g.player, { x: g.player.x - a * dx, y: g.player.y - b * dy }) }), opts, scale);
+  const cam = api.cameraFor(g.level, g.player, opts.cols, opts.rows - TOP);
+  const fcx = g.player.x - cam.x;
+  const fcy = g.player.y - cam.y + TOP;
+  // The at-rest pictures of the maze alone: the player's face is part of the screen, so the cell it
+  // stands on is blanked (it is bare floor in this scene) before the picture is cut and shifted.
+  const make = (a, b) => {
+    const moved = Object.assign({}, g, { player: Object.assign({}, g.player, { x: g.player.x - a * dx, y: g.player.y - b * dy }) });
+    const buf = api.playingScreen(moved, opts);
+    assert.deepEqual(api.get(buf, fcx, fcy), { code: api.FACE.player, attr: api.attr(15, 0) });
+    api.put(buf, fcx, fcy, 0x20, api.attr(7, 0));
+    return api.rasterize(buf, scale);
+  };
+  const whole = reference(g, opts, scale);
   const img = [[make(0, 0), make(0, 1)], [make(1, 0), make(1, 1)]];
   const cw = api.CELL_W * scale;
   const ch = api.CELL_H * scale;
   const W = img[0][0].width;
   const H = img[0][0].height;
-  const out = copyOf(img[0][0]);
+  const out = copyOf(whole);
   const o = px(out);
   const top = TOP * ch;
-  const cam = api.cameraFor(g.level, g.player, opts.cols, opts.rows - TOP);
-  const fx0 = (g.player.x - cam.x) * cw;
-  const fy0 = top + (g.player.y - cam.y) * ch;
+  const fx0 = fcx * cw;
+  const fy0 = fcy * ch;
   for (let y = top; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (x >= fx0 && x < fx0 + cw && y >= fy0 && y < fy0 + ch) continue;
