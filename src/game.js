@@ -1857,11 +1857,12 @@
     for (let i = 0; i < hunters.length; i++) {
       const hu = hunters[i];
       if (scheduled) {
-        if (hu.wait > 0) {
+        const hasWait = isCount(hu.wait);
+        if (!hasWait && !firstBeat) continue;
+        if (hasWait && hu.wait > 0) {
           hu.wait -= 1;
           continue;
         }
-        if (!isCount(hu.wait) && !firstBeat) continue;
         hu.wait = downTicks - 1;
       }
       if (hu.x === p.x && hu.y === p.y) continue;
