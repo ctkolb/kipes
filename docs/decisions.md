@@ -143,6 +143,179 @@ The owner confirmed this objective brief (revision 1) in chat on 2026-11-28 for 
 
 **Limits recorded at closure.** Three limits of the evidence for v0.2.1 are recorded in `docs/accepted-limits.md` as AL-1 to AL-3, written at the closing step of the run: the reviewer is the same vendor as the builder; the fixes of fix round 1 were confirmed by re-running the reviewer's reproductions and the suite, not by a second review session; and no page or timing evidence comes from a real browser except the observation above.
 
+## D-12 — 2026-12-11 — v0.3.0 maze arcade: confirmed brief, owner answers and first values
+
+The owner confirmed this objective brief for version 0.3.0 in chat (settled 2026-11-29; plan questions answered 2026-12-11) for a release on branch `feat/v0.3.0-shooters-wave-gun` from `main` at tag v0.2.1. Unlike v0.2.1, this release changes the game. **Every number below is a first value: the owner tunes at playtest, and a changed value is a FIX ticket that also adds a dated line here.** No role writes "feels right", "balanced" or "smooth" without the owner's playtest record (item 21).
+
+**Replaces in part.** D-6 (shot speed: a shot across now moves 2 cells a tick; down is as before); D-9 (the hunter and spawn values of items 5 and 6, and the skill rows); D-11 item 6 ("the game does not change": the game changes in v0.3.0, and the v0.2.0 digests are retired in S1, item 18).
+
+**Owner answers to the plan questions (2026-12-11; the recommended option of each, as the plan sheet states them).**
+- Q1 SETTINGS layout (a): one column, no blank rows; row 2 title; rows 3 to 7 DIFFICULTY, FONT SIZE, SOUND, VOLUME, SCROLL; row 8 the heading SOUND EFFECTS; rows 9 to 21 the effects; row 22 BACK; row 24 the key hint. Q2 (a): the two new rows at the end of the effects list, after MENU AND PAUSE.
+- Q3 (a): shooter faces as the plan's glyph table at codes 0x84 to 0x88, drawn in the mood colours of an ordinary hunter reversed (black face on a green, red or blue cell). Q4: enemy projectile glyph 0x04, light red on black. Q5: power-up glyph 0x0f, light cyan on black, flashing white and dark grey, 3 ticks each, for its last 90 ticks. Q6: wave front glyphs disc 0x07 and ring 0x09, light cyan, centre and sides in opposite phase each tick; draw order as the plan lists it.
+- Q7 (a): the saved format keeps the `xN` ending, so every value v0.2.1 could hold is written as its text, byte for byte. A value with a new switch off is not read by v0.2.1, which then starts on its defaults.
+- Q8 (a): item 14's last clause is corrected: one wave can take 1 hit point from a hive and can destroy up to 3 hunters standing side by side (a hive is one cell and the three cells of a front fly on parallel lines). Q9 part 1 (b): a diagonal wave cell whose step cuts a hive's corner is dropped without damage; part 2 (d): an enemy projectile vanishes at a hive's corner too.
+- Q10 (a): a shooter scores 25, scaled by the skill and rounded down for each shooter: 12 on EASY, 25 on NORMAL, 50 on HARD.
+- Q11 (a): D-12 is written in S1; each changed or new value is marked "(D-12; was N)" or "(D-12)" from its own cut on; S3 writes the rules section, the reconciliation, the README and VERSION.
+- Q12 (a): the gun's HUD field is the power-up glyph, a space and the seconds, 4 cells, light cyan, after HIVES.
+- Q13 part 1 (a): a scare lasts 8 of the hunter's own acts; part 2 (a): a shooter's act without a step is followed by its own step time down, twice an ordinary hunter's.
+- Q14 part 1 (a): a projectile hit is recorded and nothing else changes in that tick (pickup and fire still happen), the life is lost at the end of the tick; part 2 (a): each projectile or hunter on the player's cell costs a life, never below zero; part 3: yes, a shot fired in the tick cancels a projectile on the next cell before it can move onto the player.
+- Q15: (a) crossing diagonals do not cancel; (a) every shot and projectile on one cell is removed; (a) on a cell with a hunter and a projectile the cancel comes first. Q16 (a): a side cell is the shot a player one cell to that side would fire. Q17 part 1 (a): after every tick the wave cells of the maze picture are exactly the live cells, an across wave also hits the cell it passed inside the tick, and nothing is drawn behind a cell; part 2 (d): a wave cell off screen or covered still hits and is not shown. Q18 (a): the sound priorities as the plan's table: power-up appears 4, taken 4, runs out 3, hunter fires 3; the appears cue is played on the drop tick instead of the kill sound when POWER-UP is on.
+
+**The brief (verbatim from the owner; times are in game ticks, 30 a second).**
+
+Objective: Release v0.3.0 of the maze arcade. Unlike v0.2.1, this release changes the game. Five
+changes, all settled with the owner on 2026-11-29: (A) walking and scrolling sideways no longer
+feel slow next to up and down; (B) NORMAL goes back to about the spawn pressure the game had
+before the difficulty setting; (C) hunters are slower on EASY and NORMAL; (D) a share of hunters
+are slow "shooters" that fire a projectile; (E) a power-up gives the player a 3-cell-wide wave gun
+for a limited time. Every number below is a first value: the owner tunes at playtest.
+Brief: COMPLETE
+Open-ended: NO
+Deliverable: code changes
+Definition of done:
+Times are in game ticks (30 per second). "Across" means a step that changes x only; "down" means
+a step that changes y, including every diagonal step.
+
+A. Movement and scrolling
+1. Player step time. A step across takes 2 ticks; a step down takes 3 ticks (as today). Today
+   both take 3, so on screen (a cell is 8 pixels wide and 16 tall) sideways movement was half the
+   speed of vertical movement; it becomes three quarters. The strict no-corner-cutting rule and
+   every other movement rule stay. Evidence: Node tests of step timing in all eight directions.
+2. Player shots. A shot travelling across moves 2 cells per tick; a shot travelling down moves 1
+   cell per tick (as today). A shot still resolves hits one cell at a time and never skips a
+   target or a wall. Evidence: Node tests, including a target one cell and two cells away.
+3. Hunter step time. A hunter's step across takes two thirds of its step time down, rounded to
+   the nearest tick: 9 gives 6, 8 gives 5, 7 gives 5, 6 gives 4, 5 gives 3, 4 gives 3. How this is
+   built (the shared beat today cannot do it) is the builder's plan. Hunter order, the no-shared-
+   cell rule and the mood rules stay. Evidence: Node tests of hunter timing per direction.
+4. Glide. In SCROLL SMOOTH the view glide lasts exactly the time of the player step that caused
+   it (2 ticks across, 3 ticks down), is linear, in whole device pixels, never reverses, and ends
+   exactly on the v0.2.0 view position. With frames 1/60 second apart no frame moves the maze more
+   than a quarter of a cell down or half a cell across. Every other v0.2.1 rule stays: what moves
+   and what stays, the snap cases, the picture at rest equal to `rasterize` of `playingScreen`,
+   SCROLL STEP, and the cost rule (a frame at rest with nothing changed paints nothing). Enemy
+   projectiles, wave shots and power-ups (items 9 to 17) move with the maze like shots do.
+   Evidence: the v0.2.1 glide and page tests, updated only where the step time changed, each
+   change named in the builder report.
+
+B. NORMAL spawn pressure
+5. `spawnEvery` is 120 ticks (was 90), so a hive on NORMAL at level 1 spawns about every 5
+   seconds on average, as in v0.1.0. The hunter cap rises by 1 per level on EASY and NORMAL (was
+   2) and by 2 per level on HARD (as today). Unchanged: 4 hives on NORMAL, cap 16 at level 1,
+   `spawnEveryStep`, `spawnEveryMin`, `hunterCapMax`, and the skill percentages and deltas of
+   v0.2.0 (so level 1 is 180 ticks on EASY and 84 on HARD). Evidence: Node tests of `difficulty`
+   for levels 1 to 12 on each skill.
+
+C. Hunter speed by difficulty
+6. Hunter step time down at level 1: EASY 9 ticks (was 8), NORMAL 7 (was 6), HARD 5 (unchanged).
+   It still falls by 1 per 3 levels, to a floor of EASY 7 (was 6), NORMAL 5 (was 4), HARD 4
+   (unchanged). Item 3 gives the step time across. Evidence: the same `difficulty` tests.
+
+D. Shooter hunters
+7. Share. When a hive spawns a hunter, one roll decides whether it is a shooter. The share at
+   level 1 is EASY 5 percent, NORMAL 10, HARD 20. Each later level adds a quarter of the level-1
+   share, rounded down to a whole percent, up to twice the level-1 share:
+     EASY 5, 6, 7, 8, 10;  NORMAL 10, 12, 15, 17, 20;  HARD 20, 25, 30, 35, 40  (levels 1 to 5,
+   then constant). A share of 0 makes no roll. Evidence: Node tests of the table and of spawning.
+8. Movement and look. A shooter's steps take twice the time of an ordinary hunter's of the same
+   level and skill, in each direction. It has the same moods (calm, hunting, scared, gloating) and
+   the same contact rule. It is drawn with its own face and colour so it can be told apart from an
+   ordinary hunter in every mood; the builder proposes the glyphs and colours on the plan sheet.
+   Destroying a shooter scores 25 (an ordinary hunter 10), scaled by the skill. It scares nearby
+   hunters like any destroyed hunter. Evidence: Node tests; screen tests of the drawn cells.
+9. Firing. A shooter fires only while hunting, only when the player is on a straight line from it
+   in one of the eight directions, 20 cells away or nearer, with every cell between them free of
+   walls and hives (a diagonal line follows the strict corner rule), and only when it has no
+   projectile in flight and at least 90 ticks (3 seconds) have passed since its last shot. It
+   never fires while calm, scared or gloating. Evidence: Node tests, one per condition.
+10. Projectile. It flies straight in the direction fired. Its speed by skill, in cells per 12
+   ticks: down EASY 4, NORMAL 6, HARD 12; across EASY 6, NORMAL 9, HARD 18 (the player walks 4
+   down and 6 across in 12 ticks, so EASY can be outrun). It moves one cell at a time and skips
+   nothing. It vanishes at a wall or a hive and passes through hunters and power-ups. Reaching the
+   player's cell costs one life, exactly as a hunter contact does (respawn, gloat, game over at
+   zero), and every projectile in flight is removed when the player respawns or a level ends. It
+   has its own glyph and colour, different from the player's shot. Evidence: Node tests.
+11. Cancelling. When a player shot (or one cell of a wave shot) and an enemy projectile meet, both
+   are removed: on the same cell, or when they pass each other between two ticks or two sub-steps.
+   It scores nothing. Enemies never have the wave gun. Evidence: Node tests of the same-cell case
+   and the passing case, head-on and at each speed.
+
+E. Wave gun power-up
+12. Drop. When a player shot destroys a hunter (ordinary or shooter), one roll decides whether a
+   power-up is left on that cell: EASY 8 percent, NORMAL 4, HARD 2. A share of 0 makes no roll. It
+   lies for 600 ticks (20 seconds), flashes for its last 90 ticks, then goes. Hunters, shots and
+   projectiles pass over it; it is not solid. All power-ups are removed when a level ends. It has
+   its own glyph and colour. Evidence: Node tests; a screen test of the flash.
+13. Pickup. The player takes it by stepping onto its cell. The wave gun then lasts 450 ticks (15
+   seconds). Taking another while it runs sets the time back to 450; it does not add up. The gun
+   is lost when the player loses a life. It carries over into the next level with its time still
+   running. The HUD row shows the whole seconds left while it runs. Evidence: Node and HUD tests.
+14. Wave shot. While the gun runs, a fire makes one wave shot: a front 3 cells wide across the
+   direction of travel (the centre cell where an ordinary shot would start, and one cell on each
+   side; for a diagonal shot the two side cells lie on the other diagonal). It travels at the
+   speed of item 2. Each of the 3 cells follows the shot rules on its own: a cell that cannot
+   start or continue (wall, hive corner, level edge) is dropped and the others go on; a cell that
+   hits a hunter, a hive or an enemy projectile is spent and the others go on, so one wave can
+   take up to 3 hit points from a hive. A wave shot counts as one shot against the cap of 3 while
+   any of its cells is alive. Evidence: Node tests in open space, along a wall, into a passage
+   one cell wide, and diagonally.
+15. Wave look. The front is drawn so that it reads as a moving wave (the side cells ripple against
+   the centre from tick to tick). The builder proposes the exact pattern and glyphs on the plan
+   sheet. The cells drawn are the cells that hit: nothing is drawn where nothing can hit, and
+   nothing hits where nothing is drawn. Evidence: a test that compares drawn cells with hit cells
+   on every tick of a flight.
+
+F. Sound, settings, records
+16. Sound. Two new switches in SETTINGS, each with its own sound in the one-voice 1982 style of
+   the others: HUNTER FIRES, and POWER-UP (it covers: appears, taken, runs out). The settings
+   screen must still fit 80 by 25 with both; the new layout is a plan-sheet question for me.
+   Evidence: tests in test/sound.test.js and test/menus.test.js.
+17. Saved data. Settings and scores saved by v0.2.0 and v0.2.1 still load: every saved field as
+   saved, and both new switches ON. A value saved by v0.3.0 with every setting as v0.2.1 could
+   have it should stay readable by v0.2.1 if that costs nothing; if it cannot, say so in the plan.
+   Evidence: tests in test/store.test.js with literal v0.2.0 and v0.2.1 values.
+18. Recorded game states. test/characterization.test.js pins the game to v0.2.0 tick for tick;
+   that cannot hold any more. Its v0.2.0 digests are retired in stage S1; this is the only test
+   removal allowed, and the builder report names it. In their place: digests recorded at the end
+   of S1 (at least three seeds, each skill, 2,000 ticks of scripted input). S2 must reproduce the
+   S1 digests when the shooter share is 0, and S3 must reproduce the S2 digests when the drop
+   share is 0; then S2 and S3 each record their own digests with the real shares. The reviewer
+   derives each stage's digests again from its own export.
+19. The rules that stay. One classic script, src/game.js, that runs from `file://`; no dependency,
+   build step or network request; `putImageData` only, whole pixel scale, no smoothing, no
+   `drawImage`, no text drawing, no CSS effect; game logic separate from drawing and input, on a
+   fixed tick with the seeded generator. New glyphs are embedded bitmap data as in D-4 and are
+   this repository's own work. test/static.test.js passes with its ban lists not shortened.
+20. Tests and records. `node --test` passes (548 tests pass at the base). Apart from item 18 no
+   test is deleted or weakened; each changed test is named in the builder report with the item
+   that changed it. docs/fidelity.md gets a "v0.3.0 rules" section, every new or changed value in
+   the Numeric values table, and a "v0.3.0 reconciliation" section with the exact test count and
+   a list of what was not checked. docs/decisions.md records this brief as D-12 with every value
+   marked as a first value, and says which earlier entries it replaces in part (D-6 shot speed,
+   D-9 values, D-11 item 6 "the game does not change"). README.md describes the new rules, the
+   two switches and what is on screen. `VERSION` is '0.3.0'.
+21. Owner playtest. Only the owner judges feel. At the end of each stage the owner opens
+   index.html from disk and plays, and says what they saw; the record names the browser and the
+   difficulty levels played. After S1: walking and scrolling in all eight directions in SMOOTH
+   and STEP, and the spawn and hunter pace on each difficulty. After S2: shooters and projectiles
+   on each difficulty. After S3: the power-up and the wave gun. A value the owner changes at a
+   playtest is a FIX ticket for that stage. No role writes "feels right", "balanced" or "smooth"
+   without that record.
+22. A final hand-off lists the commit to tag, the files changed and the owner's steps: push, pull
+   request to main, merge, annotated tag v0.3.0 with the message "Kipes v0.3.0", GitHub release.
+   No role pushes, merges or tags.
+Stages: S1 is items 1 to 6 and the S1 part of 18. S2 is items 7 to 11, the HUNTER FIRES half of 16
+and 17, and the S2 part of 18. S3 is items 12 to 15, the POWER-UP half of 16 and 17, the S3 part
+of 18, and items 20 and 22. Items 19 and 21 hold in every stage. Each stage is built, reviewed and
+playtested before the next starts.
+Scope and exclusions: src/game.js, the tests, README.md and the three files in docs/. Excluded: any
+change to the maze generator, the world size, hive placement, lives, the leaderboard, the font
+size setting, the pause menu or the title screen; smooth movement of the player, hunters or shots
+inside the maze (they still step from cell to cell); a camera that leads, lags or leaves the
+player off centre; a fourth difficulty level; any other power-up or weapon; shooters that aim off
+the eight directions or lead the player; touch controls; a review of v0.2.x as a whole. If an
+item cannot be done without touching an excluded area, STOP and ask.
+
 ## Pending
 
 - None for OG-1; see D-3.
