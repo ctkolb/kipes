@@ -434,7 +434,7 @@ test('D-9 events: each tick lists what happened in it, and a quiet tick lists no
 });
 
 test('D-9 events: every event name is a switchable sound effect', () => {
-  const names = ['fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn', 'levelClear'];
+  const names = ['fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn', 'levelClear', 'shooterFire'];
   for (const name of names) assert.ok(api.SFX.includes(name), name);
 });
 
@@ -466,7 +466,7 @@ test('item 8: a shooter has the four moods and scares its neighbours when destro
   alert.hives.push(hive(40, 1, 3));
   alert.hunters.push({ ...shooterOf(12, 1, 'calm'), wait: 0 });
   api.step(alert, {});
-  assert.deepEqual(alert.events, ['alert']);
+  assert.deepEqual(alert.events.filter((e) => e !== 'shooterFire'), ['alert'], 'a shooter that notices the player on a line also fires (item 9)');
   assert.equal(alert.hunters[0].mood, 'chase');
   assert.equal(alert.hunters[0].kind, 'shooter');
   // chase back to calm when the path is longer than the lose distance
