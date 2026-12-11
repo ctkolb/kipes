@@ -54,19 +54,18 @@ function hiveSetup(flow) {
   g.player.facing = 2;
 }
 
-// Runs the flow until STEPS game ticks have run (a game tick is a step taken while playing; the title,
-// entry and game-over steps are not). Returns a digest checkpoint every CHECK game ticks.
-function digests(game, seed, skill, scenario) {
+// Runs the flow up to the tick limit, counting only steps taken while playing.
+// Returns a digest checkpoint every CHECK game ticks.
+function digests(game, { seed, skill, scenario }, input, tickLimit) {
   const flow = game.createFlow(seed);
   flow.settings.skill = skill;
-  const input = scripted(seed * 7 + skill);
   let chain = '';
   const marks = [];
   const seen = {};
   let ticks = 0;
   let setUp = scenario !== 'hive';
   let maxLevel = 1;
-  for (let i = 0; ticks < STEPS && i < STEPS * 3; i++) {
+  for (let i = 0; ticks < tickLimit && i < STEPS * 3; i++) {
     let step;
     if (flow.mode === 'title') step = { enter: true };
     else if (flow.mode === 'entry') step = i % 2 === 0 ? { typed: ['A', 'B'] } : { enter: true };
@@ -125,14 +124,15 @@ const EXPECTED_S1 = {
   'hive:7/2': ['587aece257f9646b', '95fe6565fad18cac', '0166486fed65e888', '053b89f83dc4d191', '13406e8dd9b98efd', 'af8bfa2a595cd4bc', 'd2b0557d93c22afb', '2689952af42abbba'],
 };
 
-function checkedDigests(run) {
+function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS } = {}) {
   const { key, seed, skill, scenario } = run;
-  const input = scripted(seed * 7 + skill);
+  const scriptSeed = seed * 7 + skill;
+  const input = inputScript(scriptSeed);
   const samples = Array.from({ length: 6000 }, (_, i) => input(i));
   const pin = crypto.createHash('sha256').update(JSON.stringify(samples)).digest('hex');
   assert.equal(pin, INPUT_PIN[key], key + ': the scripted input matches its pin');
 
-  const got = digests(api, seed, skill, scenario);
+  const got = digests(api, run, inputScript(scriptSeed), tickLimit);
   assert.equal(got.ticks, 2000, key + ': exactly 2,000 game ticks ran');
   if (scenario === 'hive') {
     const { hiveHit, hiveDown, levelClear } = got.events;
@@ -142,9 +142,9 @@ function checkedDigests(run) {
   return got.marks;
 }
 
-function recordDigests() {
+function recordDigests(options) {
   const recorded = {};
-  for (const run of RUNS) recorded[run.key] = checkedDigests(run);
+  for (const run of RUNS) recorded[run.key] = checkedDigests(run, options);
   const marks = Object.values(recorded).map((list) => list.join());
   assert.equal(new Set(marks).size, RUNS.length, 'the twelve runs have distinct digests');
   return recorded;
