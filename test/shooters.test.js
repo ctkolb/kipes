@@ -564,3 +564,157 @@ test('item 10: a fire with a shooter in a long corridor: the projectile reaches 
     assert.equal(found, hitAt, api.SKILLS[skill].name + ': made on tick 0 at 24, 19 cells to go');
   }
 });
+
+// ---- item 11: cancelling ----
+
+// A player shot facing `facing` and a projectile heading back at it with `gap` free cells between them.
+function headOn(facing, skill, gap, acc) {
+  const s = build(room(81, 61), 3, 3, skill);
+  const d = api.DIRS[facing];
+  const at = (n) => [40 + d.dx * n, 30 + d.dy * n];
+  const sx = at(0);
+  const bx = at(gap + 1);
+  s.shots.push(shot(sx[0], sx[1], facing));
+  s.bolts.push(Object.assign(bolt(bx[0], bx[1], (facing + 4) % 8, 9), { acc: acc }));
+  return { s, d };
+}
+
+test('item 11: a shot and a projectile on one cell are both removed, with no score and no event', () => {
+  const s = build(room(41, 5), 3, 2, 1);
+  s.bolts.push(Object.assign(bolt(20, 2, 6, 9), { acc: 0 }));
+  s.shots.push(shot(18, 2, 2));
+  run(s);
+  assert.deepEqual([s.shots, s.bolts], [[], []], 'the shot reached the projectile in sub-step 1 while it stood still');
+  assert.equal(s.score, 0);
+  assert.deepEqual(s.events, []);
+  assert.equal(s.lives, R.startLives);
+});
+
+test('item 11: head-on with an odd and an even gap, at every pair of speeds, in all eight directions: they never pass each other', () => {
+  let cancelled = 0;
+  for (let skill = 0; skill < 3; skill++) {
+    for (let facing = 0; facing < 8; facing++) {
+      for (let gap = 0; gap <= 9; gap++) {
+        for (const acc of [0, 3, 6, 11]) {
+          const { s, d } = headOn(facing, skill, gap, acc);
+          const along = (o) => o.x * d.dx + o.y * d.dy;
+          let t = 0;
+          for (; t < 14 && (s.shots.length > 0 || s.bolts.length > 0); t++) {
+            run(s);
+            if (s.shots.length > 0 && s.bolts.length > 0) assert.ok(along(s.shots[0]) < along(s.bolts[0]), 'passed: skill ' + skill + ' facing ' + facing + ' gap ' + gap + ' acc ' + acc);
+          }
+          assert.deepEqual([s.shots.length, s.bolts.length], [0, 0], 'skill ' + skill + ' facing ' + facing + ' gap ' + gap + ' acc ' + acc);
+          assert.equal(s.lives, R.startLives);
+          assert.equal(s.score, 0);
+          cancelled++;
+        }
+      }
+    }
+  }
+  assert.equal(cancelled, 3 * 8 * 10 * 4);
+});
+
+test('item 11: the shot arrives in sub-step 1 on a projectile that does not move this tick', () => {
+  const s = build(room(41, 5), 3, 2, 1);
+  s.bolts.push(Object.assign(bolt(14, 2, 6, 9), { acc: 0 }));
+  s.shots.push(shot(12, 2, 2));
+  run(s);
+  assert.deepEqual([s.shots.length, s.bolts.length], [0, 0]);
+});
+
+test('item 11: the projectile\'s second cell of a tick lands on a shot', () => {
+  const s = build(room(41, 5), 10, 2, 2);
+  s.level.start = { x: 3, y: 2 };
+  s.bolts.push(Object.assign(bolt(13, 2, 6, 9), { acc: 6 }));
+  run(s, { fire: true });
+  assert.ok(s.events.includes('fire'));
+  assert.deepEqual([s.shots.length, s.bolts.length], [0, 0], 'it moved to 12 in sub-step 0 and onto the fresh shot on 11 in sub-step 1');
+  assert.equal(s.lives, R.startLives);
+});
+
+test('item 11: a shot fired onto a projectile\'s cell cancels in the firing tick, before the projectile can move onto the player', () => {
+  for (const [skill, acc] of [[1, 0], [2, 6], [2, 0]]) {
+    const s = build(room(41, 5), 10, 2, skill);
+    s.level.start = { x: 3, y: 2 };
+    s.bolts.push(Object.assign(bolt(11, 2, 6, 9), { acc: acc }));
+    run(s, { fire: true });
+    assert.deepEqual([s.shots.length, s.bolts.length], [0, 0], 'skill ' + skill + ' carry ' + acc);
+    assert.equal(s.lives, R.startLives, 'no hit');
+    assert.deepEqual(s.events, ['fire']);
+  }
+});
+
+test('item 11: a projectile fired onto a shot\'s cell cancels in that tick', () => {
+  const s = build(room(61, 3), 12, 1, 1);
+  s.hunters.push(shooter(30, 1));
+  s.shots.push(shot(27, 1, 2));
+  run(s);
+  assert.deepEqual([s.shots.length, s.bolts.length], [0, 0], 'the shot ends the tick on 29 and the projectile is made there');
+  assert.ok(s.events.includes('shooterFire'), 'the shooter did fire');
+  assert.equal(s.hunters.length, 1, 'the shot did not reach the shooter');
+  assert.equal(s.score, 0);
+});
+
+test('item 11: two diagonals that cross without a shared cell do not cancel', () => {
+  const s = build(room(41, 21), 3, 3, 2);
+  s.shots.push(shot(10, 10, 1));
+  s.bolts.push(Object.assign(bolt(11, 10, 7, 9), { acc: 0 }));
+  run(s);
+  assert.deepEqual(s.shots.map((o) => [o.x, o.y]), [[11, 9]]);
+  assert.deepEqual(s.bolts.map((o) => [o.x, o.y]), [[10, 9]]);
+});
+
+test('item 11: several shots and projectiles on one cell all go together', () => {
+  const s = build(room(41, 5), 3, 2, 1);
+  s.shots.push(shot(10, 2, 2), shot(10, 2, 2));
+  s.bolts.push(Object.assign(bolt(11, 2, 6, 9), { acc: 0 }));
+  run(s);
+  assert.deepEqual([s.shots, s.bolts], [[], []], 'two shots and one projectile');
+  const t = build(room(41, 5), 3, 2, 1);
+  t.shots.push(shot(10, 2, 2));
+  t.bolts.push(Object.assign(bolt(11, 2, 6, 9), { acc: 0 }), Object.assign(bolt(11, 2, 0, 8), { acc: 0 }));
+  run(t);
+  assert.deepEqual([t.shots, t.bolts], [[], []], 'one shot and two projectiles');
+  const u = build(room(41, 5), 3, 2, 1);
+  u.shots.push(shot(10, 2, 2), shot(20, 2, 2));
+  u.bolts.push(Object.assign(bolt(11, 2, 6, 9), { acc: 0 }));
+  run(u);
+  assert.deepEqual(u.shots.map((o) => o.x), [22], 'a shot elsewhere flies on');
+  assert.deepEqual(u.bolts, []);
+});
+
+test('item 11: on a cell with a hunter and a projectile the cancel comes first: the shot is gone and the hunter is not hit', () => {
+  const s = build(room(41, 5), 3, 2, 1);
+  s.hunters.push({ x: 11, y: 2, mood: 'calm', dir: 2, scared: 0, wait: STILL });
+  s.shots.push(shot(10, 2, 2));
+  s.bolts.push(Object.assign(bolt(11, 2, 6, 9), { acc: 0 }));
+  run(s);
+  assert.deepEqual([s.shots, s.bolts], [[], []]);
+  assert.equal(s.hunters.length, 1, 'the hunter stands');
+  assert.equal(s.score, 0);
+  assert.ok(!s.events.includes('kill'));
+  const t = build(room(41, 5), 3, 2, 1);
+  t.hunters.push({ x: 11, y: 2, mood: 'calm', dir: 2, scared: 0, wait: STILL });
+  t.shots.push(shot(10, 2, 2));
+  run(t);
+  assert.equal(t.hunters.length, 0, 'without the projectile the same shot destroys it');
+});
+
+test('item 11: a cancelled shot hits nothing else, and a hive behind the cell is not hurt', () => {
+  const s = build(room(41, 5), 3, 2, 1);
+  s.hives.push(hive(12, 2));
+  s.shots.push(shot(10, 2, 2));
+  s.bolts.push(Object.assign(bolt(11, 2, 6, 9), { acc: 0 }));
+  run(s);
+  assert.equal(s.hives[0].hp, 3);
+  assert.deepEqual([s.shots, s.bolts], [[], []]);
+});
+
+test('item 11: a shooter\'s fire is one projectile and never a wave: the whole list is one entry whatever the player\'s state', () => {
+  const s = build(room(61, 3), 12, 1, 1);
+  s.gun = 450;
+  s.hunters.push(shooter(30, 1));
+  run(s);
+  assert.deepEqual(s.bolts, [bolt(29, 1, facingOf(-1, 0), 5)]);
+  assert.deepEqual(s.shots, []);
+});
