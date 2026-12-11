@@ -25,6 +25,7 @@ function build(rows, x, y, skill) {
   state.player.y = y;
   state.player.facing = 2;
   state.player.moveWait = 0;
+  state.lives = R.startLives;
   return state;
 }
 
@@ -296,3 +297,270 @@ function seedAbove(floor, n) {
   }
   throw new Error('no seed');
 }
+
+// ---- item 10: the projectile ----
+
+// A big open room with the player far from the action.
+function arena(skill) {
+  const s = build(room(81, 61), 3, 3, skill);
+  return s;
+}
+
+const PER_TICK = [
+  // [skill, across?, cells in each of the first six ticks]
+  [0, false, [0, 0, 1, 0, 0, 1]], [1, false, [0, 1, 0, 1, 0, 1]], [2, false, [1, 1, 1, 1, 1, 1]],
+  [0, true, [0, 1, 0, 1, 0, 1]], [1, true, [0, 1, 1, 1, 0, 1]], [2, true, [1, 2, 1, 2, 1, 2]],
+];
+
+test('item 10: cells per 12 ticks, down and across, on each skill; the carry makes the cells of each tick exact', () => {
+  assert.equal(R.boltPer, 12);
+  assert.deepEqual(api.SKILLS.map((k) => [k.boltDown, k.boltAcross]), [[4, 6], [6, 9], [12, 18]]);
+  for (let skill = 0; skill < 3; skill++) {
+    for (const [i, d] of api.DIRS.entries()) {
+      const s = arena(skill);
+      s.bolts.push(bolt(40, 30, i, 9));
+      const want = d.dy === 0 ? api.SKILLS[skill].boltAcross : api.SKILLS[skill].boltDown;
+      for (let t = 0; t < 12; t++) run(s);
+      assert.equal(s.bolts.length, 1, 'skill ' + skill + ' direction ' + i);
+      assert.deepEqual([s.bolts[0].x - 40, s.bolts[0].y - 30], [d.dx * want, d.dy * want], 'skill ' + skill + ' direction ' + i + ': ' + want + ' cells in 12 ticks');
+      assert.equal(s.bolts[0].acc, 0, 'the carry is back to 0 after 12 ticks');
+    }
+  }
+  for (const [skill, across, cells] of PER_TICK) {
+    const s = arena(skill);
+    s.bolts.push(bolt(40, 30, across ? 2 : 4, 9));
+    const seen = [];
+    for (let t = 0; t < 6; t++) {
+      const was = across ? s.bolts[0].x : s.bolts[0].y;
+      run(s);
+      seen.push((across ? s.bolts[0].x : s.bolts[0].y) - was);
+    }
+    assert.deepEqual(seen, cells, 'skill ' + skill + (across ? ' across' : ' down'));
+  }
+});
+
+test('item 10: a projectile made this tick does not move in it, and adds its speed from the next tick', () => {
+  const { s } = line(1, 0, 9, { id: 8 });
+  s.skill = 2;
+  run(s);
+  assert.deepEqual(s.bolts, [bolt(48, 30, facingOf(-1, 0), 8)], 'made on its cell, acc 0');
+  s.hunters[0].cool = 1000;
+  run(s);
+  assert.deepEqual(s.bolts, [bolt(47, 30, facingOf(-1, 0), 8)].map((b) => Object.assign(b, { acc: 6 })), 'HARD across: 18 makes one cell, carry 6');
+});
+
+test('item 10: one cell at a time: a player one cell and two cells ahead is hit, and nothing is skipped', () => {
+  for (const ahead of [1, 2]) {
+    const s = build(room(41, 5), 12 + ahead, 2, 2);
+    s.bolts.push(Object.assign(bolt(12, 2, 2, 9), { acc: 6 }));
+    run(s);
+    assert.equal(s.lives, R.startLives - 1, 'ahead ' + ahead);
+    assert.ok(s.events.includes('lifeLost'));
+    assert.deepEqual(s.bolts, [], 'the projectile is spent');
+  }
+  const s = build(room(61, 5), 50, 2, 2);
+  s.level.start = { x: 3, y: 2 };
+  s.bolts.push(Object.assign(bolt(48, 2, 2, 9), { acc: 6 }));
+  s.hunters.push({ x: 49, y: 2, mood: 'calm', dir: 2, scared: 0, wait: STILL });
+  run(s);
+  assert.equal(s.lives, R.startLives - 1, 'a hunter in between does not stop it');
+  assert.equal(s.hunters.length, 1, 'and is not hurt by it');
+});
+
+test('item 10: vanishes at a wall, at a wall corner, at a hive and at a hive corner, and costs nothing', () => {
+  const closed = (rows, x, y) => { rows[y] = rows[y].slice(0, x) + '#' + rows[y].slice(x + 1); return rows; };
+  const cases = [
+    ['wall', (s) => { s.level.rows = closed(s.level.rows.slice(), 22, 5); }, 2, 21, 5],
+    ['wall corner', (s) => { s.level.rows = closed(s.level.rows.slice(), 22, 6); }, 1, 21, 6],
+    ['hive', (s) => { s.hives.push(hive(22, 5)); }, 2, 21, 5],
+    ['hive corner', (s) => { s.hives.push(hive(22, 6)); }, 1, 21, 6],
+  ];
+  for (const [label, edit, facing, x, y] of cases) {
+    const s = build(room(41, 12), 3, 9, 2);
+    s.player.x = 3;
+    edit(s);
+    s.bolts.push(Object.assign(bolt(x, y, facing, 9), { acc: 6 }));
+    for (let t = 0; t < 3; t++) run(s);
+    assert.deepEqual(s.bolts, [], label);
+    assert.equal(s.lives, R.startLives, label + ' costs nothing');
+    assert.equal(s.hives.length, label.startsWith('hive') ? 1 : 0);
+    if (s.hives.length > 0) assert.equal(s.hives[0].hp, 3, 'a hive is not hurt by a projectile');
+  }
+  const edge = build(room(41, 12), 3, 9, 2);
+  edge.bolts.push(Object.assign(bolt(39, 5, 2, 9), { acc: 6 }));
+  run(edge);
+  assert.deepEqual(edge.bolts, [], 'the level edge');
+});
+
+test('item 10: passes through hunters and flies on', () => {
+  const s = build(room(41, 5), 3, 1, 2);
+  s.hunters.push({ x: 12, y: 2, mood: 'calm', dir: 2, scared: 0, wait: STILL });
+  s.bolts.push(Object.assign(bolt(11, 2, 2, 9), { acc: 6 }));
+  run(s);
+  assert.deepEqual(s.hunters.length, 1);
+  assert.equal(s.hunters[0].mood, 'calm');
+  assert.equal(s.bolts.length, 1);
+  assert.deepEqual([s.bolts[0].x, s.bolts[0].y], [13, 2], 'it went over the hunter on 12 and on');
+  assert.equal(s.score, 0);
+});
+
+test('item 10: costs one life, respawn and gloat as a contact does; game over at zero; every projectile goes with the respawn', () => {
+  const s = build(room(41, 5), 20, 2, 2);
+  s.player.x = 20;
+  s.level.start = { x: 3, y: 2 };
+  s.bolts.push(Object.assign(bolt(19, 2, 2, 9), { acc: 6 }), bolt(30, 1, 2, 9));
+  s.hunters.push({ x: 35, y: 2, mood: 'calm', dir: 2, scared: 0, wait: STILL });
+  run(s);
+  assert.equal(s.lives, R.startLives - 1);
+  assert.equal(s.contacts, 1);
+  assert.ok(s.events.includes('lifeLost'));
+  assert.deepEqual([s.player.x, s.player.y], [3, 2], 'back on the start cell');
+  assert.equal(s.gloat, R.gloatTicks);
+  assert.deepEqual(s.bolts, [], 'every projectile in flight is removed');
+  assert.equal(s.status, 'play');
+  const last = build(room(41, 5), 20, 2, 2);
+  last.lives = 1;
+  last.bolts.push(Object.assign(bolt(19, 2, 2, 9), { acc: 6 }), bolt(30, 1, 2, 9));
+  run(last);
+  assert.equal(last.lives, 0);
+  assert.equal(last.status, 'over');
+  assert.deepEqual([last.player.x, last.player.y], [20, 2], 'no respawn at zero lives');
+  assert.equal(last.bolts.length, 1, 'the other projectile stays in the state of a finished game, as shots do');
+});
+
+test('item 10: the player stepping onto a projectile is hit, also when the projectile is due to move away that tick', () => {
+  const s = build(room(41, 5), 10, 2, 2);
+  s.level.start = { x: 3, y: 2 };
+  s.bolts.push(Object.assign(bolt(11, 2, 2, 9), { acc: 6 }));
+  run(s, { dx: 1 });
+  assert.equal(s.lives, R.startLives - 1);
+  assert.deepEqual(s.bolts, []);
+  assert.deepEqual([s.player.x, s.player.y], [3, 2]);
+});
+
+test('item 10: a projectile entering the player\'s cell on sub-step 0, and one entering on sub-step 1, both hit', () => {
+  for (const [gap, acc] of [[1, 6], [2, 6], [1, 0]]) {
+    const hard = build(room(41, 5), 20, 2, 2);
+    hard.bolts.push(Object.assign(bolt(20 - gap, 2, 2, 9), { acc: acc }));
+    run(hard);
+    assert.equal(hard.lives, R.startLives - 1, 'gap ' + gap + ' carry ' + acc);
+  }
+  const normal = build(room(41, 5), 20, 2, 1);
+  normal.bolts.push(Object.assign(bolt(19, 2, 2, 9), { acc: 3 }));
+  run(normal);
+  assert.equal(normal.lives, R.startLives - 1, 'NORMAL across, one cell');
+  const still = build(room(41, 5), 20, 2, 1);
+  still.bolts.push(Object.assign(bolt(19, 2, 2, 9), { acc: 0 }));
+  run(still);
+  assert.equal(still.lives, R.startLives, 'NORMAL across with a carry of 0 does not move this tick');
+  assert.equal(still.bolts.length, 1);
+});
+
+test('item 10: a projectile made on the player\'s cell (range 1) hits in the firing tick', () => {
+  const s = build(room(41, 5), 20, 2, 2);
+  s.level.start = { x: 3, y: 2 };
+  s.hunters.push(shooter(21, 2));
+  run(s);
+  assert.equal(s.lives, R.startLives - 1);
+  assert.deepEqual(s.events, ['shooterFire', 'lifeLost']);
+  assert.deepEqual(s.bolts, []);
+  assert.equal(s.hunters[0].cool, R.shooterCooldown - 1);
+});
+
+test('item 10: the player stepping away from a cell a projectile then enters is not hit', () => {
+  const s = build(room(41, 5), 20, 3, 2);
+  s.bolts.push(Object.assign(bolt(21, 3, 6, 9), { acc: 6 }));
+  run(s, { dx: 0, dy: -1 });
+  assert.equal(s.lives, R.startLives);
+  assert.deepEqual([s.player.x, s.player.y], [20, 2]);
+  assert.equal(s.bolts.length, 1);
+});
+
+test('item 10: the player steps onto a projectile and fires in that tick: the hit is counted and the shot is made, with lives to spare and on the last life', () => {
+  const spare = build(room(41, 5), 10, 2, 2);
+  spare.level.start = { x: 3, y: 2 };
+  spare.bolts.push(Object.assign(bolt(11, 2, 2, 9), { acc: 6 }));
+  run(spare, { dx: 1, fire: true });
+  assert.equal(spare.lives, R.startLives - 1);
+  assert.ok(spare.events.includes('fire') && spare.events.includes('lifeLost'));
+  assert.equal(spare.shots.length, 1, 'the shot just made is still flying after the respawn');
+  assert.deepEqual([spare.player.x, spare.player.y], [3, 2]);
+  const last = build(room(41, 5), 10, 2, 2);
+  last.lives = 1;
+  last.bolts.push(Object.assign(bolt(11, 2, 2, 9), { acc: 6 }));
+  run(last, { dx: 1, fire: true });
+  assert.equal(last.status, 'over');
+  assert.equal(last.lives, 0);
+  assert.equal(last.shots.length, 1, 'and stays in the state at game over');
+});
+
+test('item 10: two hits in one tick, and a hit with a hunter contact, cost a life each', () => {
+  const two = build(room(41, 5), 20, 2, 2);
+  two.bolts.push(Object.assign(bolt(19, 2, 2, 9), { acc: 6 }), Object.assign(bolt(18, 2, 2, 8), { acc: 6 }));
+  run(two);
+  assert.equal(two.lives, R.startLives - 2, 'one arrives on sub-step 0 and one on sub-step 1');
+  assert.equal(two.contacts, 2);
+  const both = build(room(41, 5), 20, 2, 2);
+  both.bolts.push(Object.assign(bolt(19, 2, 2, 9), { acc: 6 }), Object.assign(bolt(21, 2, 6, 8), { acc: 6 }));
+  run(both);
+  assert.equal(both.lives, R.startLives - 2);
+  assert.equal(both.contacts, 2);
+  assert.equal(both.events.filter((e) => e === 'lifeLost').length, 1, 'one life-lost event for the tick');
+  const mixed = build(room(41, 5), 20, 2, 2);
+  mixed.hunters.push({ x: 20, y: 2, mood: 'calm', dir: 2, scared: 0, wait: STILL });
+  mixed.bolts.push(Object.assign(bolt(19, 2, 2, 9), { acc: 6 }));
+  run(mixed);
+  assert.equal(mixed.lives, R.startLives - 2);
+  assert.equal(mixed.contacts, 2);
+  assert.deepEqual(mixed.hunters, []);
+});
+
+test('item 10: more hits in one tick than lives left end at 0 lives, never below', () => {
+  for (const lives of [1, 2]) {
+    const s = build(room(41, 5), 20, 2, 2);
+    s.lives = lives;
+    s.bolts.push(Object.assign(bolt(19, 2, 2, 9), { acc: 6 }), Object.assign(bolt(21, 2, 6, 8), { acc: 6 }), Object.assign(bolt(20, 1, 4, 7), { acc: 6 }));
+    run(s);
+    assert.equal(s.lives, 0, 'lives ' + lives);
+    assert.equal(s.status, 'over');
+    assert.equal(s.contacts, 3);
+  }
+});
+
+test('item 10: a respawn and a new level remove every projectile, and neither adds the key to a state that lacks it', () => {
+  const s = build(room(41, 5), 20, 2, 2);
+  s.hunters.push({ x: 20, y: 2, mood: 'calm', dir: 2, scared: 0, wait: STILL });
+  s.bolts.push(bolt(30, 1, 2, 9), bolt(5, 3, 0, 9));
+  run(s);
+  assert.deepEqual(s.bolts, []);
+  const next = api.newGame(4);
+  next.status = 'clear';
+  next.bolts.push(bolt(5, 5, 2, 1));
+  api.nextLevel(next);
+  assert.deepEqual(next.bolts, []);
+  const bare = api.newGame(4);
+  delete bare.bolts;
+  bare.status = 'clear';
+  api.nextLevel(bare);
+  assert.equal(Object.hasOwn(bare, 'bolts'), false);
+  const bareRespawn = build(room(41, 5), 20, 2, 2);
+  delete bareRespawn.bolts;
+  bareRespawn.hunters.push({ x: 20, y: 2, mood: 'calm', dir: 2, scared: 0, wait: STILL });
+  run(bareRespawn);
+  assert.equal(Object.hasOwn(bareRespawn, 'bolts'), false);
+  assert.equal(bareRespawn.lives, R.startLives - 1);
+});
+
+test('item 10: a fire with a shooter in a long corridor: the projectile reaches the player at the speed of the skill', () => {
+  for (const [skill, hitAt] of [[0, 38], [1, 26], [2, 13]]) {
+    const s = build(room(41, 3), 5, 1, skill);
+    s.level.start = { x: 30, y: 1 };
+    s.hunters.push(shooter(25, 1));
+    let found = -1;
+    for (let t = 0; t < 60 && found < 0; t++) {
+      run(s);
+      if (s.events.includes('lifeLost')) found = t;
+    }
+    assert.equal(found, hitAt, api.SKILLS[skill].name + ': made on tick 0 at 24, 19 cells to go');
+  }
+});

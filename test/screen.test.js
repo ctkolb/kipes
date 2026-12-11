@@ -477,3 +477,37 @@ test('item 8: the shooter faces are bitmap glyphs of the font, eight pixels wide
   }
   assert.equal(new Set(Object.values(SHOOTER_FACE).map((c) => game.GLYPHS[c].join())).size, 5, 'five different faces');
 });
+
+// ---- item 10: the projectile has its own glyph and colour ----
+
+test('item 10: the projectile\'s cell differs from a player shot\'s: a light red diamond, not a yellow dot', () => {
+  needPlaying();
+  const s = scene();
+  s.shots = [{ x: 20, y: 8, facing: 2 }];
+  s.bolts = [{ x: 24, y: 8, facing: 6, acc: 0, by: 1 }];
+  const b = game.playingScreen(s);
+  const own = at(b, 24, 8);
+  const mine = at(b, 20, 8);
+  assert.deepEqual(own, { code: 0x04, attr: game.attr(12, 0) });
+  assert.deepEqual(mine, { code: 0xf9, attr: game.attr(14, 0) });
+  assert.notEqual(own.code, mine.code);
+  assert.notEqual(own.attr, mine.attr);
+  assert.ok(game.hasGlyph(0x04));
+  const g = game.GLYPHS[0x04];
+  assert.deepEqual(Array.from(g).filter((v) => v !== 0).length, 6, 'six rows of the diamond');
+  assert.equal(g[5], 0x18);
+  assert.equal(g[8], 0x7e);
+  const none = scene();
+  delete none.bolts;
+  assert.deepEqual(at(game.playingScreen(none), 24, 8), { code: 0x20, attr: game.attr(7, 0) }, 'a state without the list draws none');
+});
+
+test('item 10: a projectile is drawn under a hunter and above bare floor, and a player shot on its cell is drawn above it', () => {
+  needPlaying();
+  const s = scene();
+  s.bolts = [{ x: 10, y: 5, facing: 6, acc: 0, by: 1 }, { x: 30, y: 8, facing: 6, acc: 0, by: 1 }];
+  s.shots = [{ x: 30, y: 8, facing: 2 }];
+  const b = game.playingScreen(s);
+  assert.equal(at(b, 10, 5).code, game.FACE.angry, 'the hunter on its cell is above it');
+  assert.equal(at(b, 30, 8).code, 0xf9, 'a player shot is above it');
+});

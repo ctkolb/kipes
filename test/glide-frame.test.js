@@ -235,3 +235,35 @@ test('SCL-2 glide frame: hives, hunters and shots move with the maze, also on th
     }
   }
 });
+
+test('item 4: enemy projectiles move with the maze, also on the strip a glide reveals', () => {
+  const g = played(8, 1, 0);
+  g.tick = 4000; // no banner
+  const scale = 2;
+  const opts = optsFor(80, 25);
+  const vh = opts.rows - TOP;
+  const cam = api.cameraFor(g.level, g.player, opts.cols, vh);
+  const bare = copyOf(reference(Object.assign({}, g, { hives: [], hunters: [], shots: [], bolts: [] }), opts, scale));
+  g.hives = [];
+  g.hunters = [];
+  g.shots = [];
+  g.bolts = [];
+  for (const x of [cam.x - 1, cam.x, cam.x + 9, cam.x + opts.cols - 1, cam.x + opts.cols]) {
+    for (const y of [cam.y - 1, cam.y, cam.y + 5, cam.y + vh - 1, cam.y + vh]) g.bolts.push({ x: x, y: y, facing: 2, acc: 0, by: 1 });
+  }
+  assert.ok(!same(reference(g, opts, scale), bare), 'the projectiles are in the picture');
+  const cw = api.CELL_W * scale;
+  const ch = api.CELL_H * scale;
+  const cache = api.createGlideCache();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    for (const f of [1, 0.75, 0.5, 1 / 3, 1 / cw]) {
+      const ox = dx * Math.round(cw * f);
+      const oy = dy * Math.round(ch * f);
+      const out = api.glideFrame(cache, g, opts, scale, { x: ox, y: oy }, null);
+      assert.ok(same(out.frame, expectedFrame(g, opts, scale, dx, dy, ox, oy)), 'direction ' + dx + ',' + dy + ' fraction ' + f);
+      assert.ok(!same(out.frame, reference(g, opts, scale)), 'the frame is displaced');
+    }
+  }
+  const rest = api.glideFrame(api.createGlideCache(), g, opts, scale, { x: 0, y: 0 }, null);
+  assert.ok(same(rest.frame, reference(g, opts, scale)), 'at rest the picture is the screen');
+});

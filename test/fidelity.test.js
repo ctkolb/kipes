@@ -98,7 +98,7 @@ const D9_NEW = {
 const EARLIER = Object.assign({}, D5_VALUES, D6_VALUES, D7_VALUES, D8_VALUES);
 const V021 = Object.assign({}, EARLIER, D9_CHANGED, D9_NEW);
 const V030_CHANGED = { spawnEvery: 120, hunterCapStep: 1, hunterMoveEvery: 7, hunterMoveEveryMin: 5 };
-const V030_NEW = { shotSpeedAcross: 2, playerMoveEveryAcross: 2, scoreShooter: 25, shooterRange: 20, shooterCooldown: 90 };
+const V030_NEW = { shotSpeedAcross: 2, playerMoveEveryAcross: 2, scoreShooter: 25, shooterRange: 20, shooterCooldown: 90, boltPer: 12 };
 const APPROVED = Object.assign({}, V021, V030_CHANGED, V030_NEW);
 const current = (key) => APPROVED[key];
 
@@ -306,9 +306,9 @@ test('FID-2: docs/fidelity.md lists the skill levels as the code has them', () =
   }
 });
 
-test('FID-2: the D-12 skill rows list each cap step delta, hunter move floor delta and shooter share', () => {
+test('FID-2: the D-12 skill rows list each cap step delta, hunter move floor delta, shooter share and projectile speeds', () => {
   const doc = read('docs/fidelity.md');
-  for (const [key, values] of [['capStepDelta', [0, 0, 1]], ['beatMinDelta', [2, 0, -1]], ['shooterPercent', [5, 10, 20]]]) {
+  for (const [key, values] of [['capStepDelta', [0, 0, 1]], ['beatMinDelta', [2, 0, -1]], ['shooterPercent', [5, 10, 20]], ['boltDown', [4, 6, 12]], ['boltAcross', [6, 9, 18]]]) {
     assert.deepEqual(api.SKILLS.map((skill) => skill[key]), values, key);
     const row = '| `' + key + '` | ' + values.join(' | ') + ' |';
     const line = doc.split('\n').find((entry) => entry.startsWith(row));

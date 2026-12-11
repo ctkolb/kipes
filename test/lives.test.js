@@ -274,3 +274,71 @@ test('S6-LF12: a contact in a cleared world still costs a life and keeps clear; 
   api.step(b, {});
   assert.equal(b.status, 'over');
 });
+
+// ---- item 10: a projectile hit is a contact ----
+
+test('item 10: the life budget, the contact count, the zero floor and the respawn cell are as for a hunter contact', () => {
+  const hit = (lives, bolts) => {
+    const s = build(room(41, 5), 20, 2, 3, 2);
+    s.lives = lives;
+    bolts.forEach((b, i) => s.bolts.push({ x: b[0], y: b[1], facing: b[2], acc: 6, by: 90 + i }));
+    api.step(s, {});
+    return s;
+  };
+  const one = hit(5, [[19, 2, 2]]);
+  assert.deepEqual([one.lives, one.contacts, one.status, one.player.x, one.player.y, one.gloat], [4, 1, 'play', 3, 2, R.gloatTicks]);
+  assert.ok(one.events.includes('lifeLost'));
+  const floor = hit(1, [[19, 2, 2], [21, 2, 6]]);
+  assert.deepEqual([floor.lives, floor.contacts, floor.status], [0, 2, 'over']);
+  assert.deepEqual([floor.player.x, floor.player.y], [20, 2], 'no respawn at zero');
+  const ref = build(room(41, 5), 20, 2, 3, 2);
+  ref.lives = 5;
+  ref.hunters.push(hunter(20, 2));
+  api.step(ref, {});
+  assert.deepEqual([ref.lives, ref.contacts, ref.status, ref.player.x, ref.player.y, ref.gloat], [4, 1, 'play', 3, 2, R.gloatTicks], 'the same as a hunter contact');
+});
+
+test('item 10: after every tick lives equal max(0, start lives minus contacts), with hunter contacts and projectile hits mixed', () => {
+  let hits = 0;
+  for (const skill of [0, 1, 2]) {
+    for (let seed = 1; seed <= 3; seed++) {
+      const s = api.newGame(seed, skill);
+      api.placeHives(s, 3);
+      s.tuning = { shooterPercent: 100 };
+      const start = s.lives;
+      const pick = api.createRng(seed * 31 + skill);
+      for (let t = 0; t < 1800 && s.status !== 'over'; t++) {
+        const before = s.contacts;
+        // a hunter more than three cells away cannot touch the player in one tick
+        const near = s.hunters.some((h) => Math.max(Math.abs(h.x - s.player.x), Math.abs(h.y - s.player.y)) <= 3);
+        api.step(s, { dx: api.rngInt(pick, 3) - 1, dy: api.rngInt(pick, 3) - 1, fire: api.rngInt(pick, 3) === 0 });
+        assert.equal(s.lives, Math.max(0, start - s.contacts), 'skill ' + skill + ' seed ' + seed + ' tick ' + t);
+        assert.ok(s.lives >= 0);
+        if (s.contacts > before) {
+          assert.ok(s.events.includes('lifeLost'));
+          if (!near) hits++;
+        }
+        if (s.status === 'clear') api.nextLevel(s);
+      }
+    }
+  }
+  // a scripted scene: a shooter in a corridor with the player in its line, whose respawn cell is in the line too
+  for (const skill of [0, 1, 2]) {
+    const s = build(room(41, 3), 5, 1, 5, 1);
+    s.skill = skill;
+    s.lives = R.startLives;
+    s.hunters.push({ x: 20, y: 1, mood: 'chase', dir: 6, scared: 0, kind: 'shooter', id: 3, cool: 0, wait: 1000000 });
+    const start = s.lives;
+    for (let t = 0; t < 600 && s.status !== 'over'; t++) {
+      const before = s.contacts;
+      api.step(s, {});
+      assert.equal(s.lives, Math.max(0, start - s.contacts), 'scene, skill ' + skill + ' tick ' + t);
+      if (s.contacts > before) {
+        assert.ok(s.events.includes('lifeLost'));
+        hits++;
+      }
+    }
+    assert.ok(s.contacts >= 2, 'the shooter hit the player more than once, skill ' + skill);
+  }
+  assert.ok(hits > 0, 'at least one tick cost a life with no hunter near: a projectile hit');
+});
