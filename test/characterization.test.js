@@ -56,6 +56,30 @@ function hiveSetup(flow) {
   g.player.facing = 2;
 }
 
+// The shooter run (S2): right after the game starts the hives and hunters are removed, a straight row of
+// free cells is cut through the start, and one shooter that hunts stands 12 cells east of the player, who
+// waits there facing east. The player fires on game ticks 0 and 90 (each shot meets the projectile that the
+// shooter has just fired) and never again, so the later projectiles hit. The script depends on the game
+// tick only, and has its own pin.
+function shooterInput(tick) {
+  return { dx: 0, dy: 0, fire: tick === 0 || tick === 90 };
+}
+
+function shooterSetup(flow) {
+  const g = flow.game;
+  const start = g.level.start;
+  g.hives = [];
+  const rows = g.level.rows.slice();
+  let row = rows[start.y];
+  for (let x = start.x - 2; x <= start.x + 16; x++) row = row.slice(0, x) + '.' + row.slice(x + 1);
+  rows[start.y] = row;
+  g.level = Object.assign({}, g.level, { rows: rows });
+  g.player.x = start.x;
+  g.player.y = start.y;
+  g.player.facing = 2;
+  g.hunters = [{ x: start.x + 12, y: start.y, mood: 'chase', dir: 6, scared: 0, kind: 'shooter', id: 1, cool: 0 }];
+}
+
 // What the S1 file hashed is the game without the keys a later stage added. A key removed here is
 // first checked: it must be absent or hold the value the comparison names. Every other key keeps its place.
 function projected(game, drop) {
@@ -89,7 +113,7 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
   const seen = {};
   const tuned = new WeakSet();
   let ticks = 0;
-  let setUp = scenario !== 'hive';
+  let setUp = scenario === 'plain';
   let maxLevel = 1;
   const reach = { shooterFire: 0, hit: 0, cancel: 0 };
   let before = null;
@@ -99,10 +123,12 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
     else if (flow.mode === 'entry') step = i % 2 === 0 ? { typed: ['A', 'B'] } : { enter: true };
     else if (flow.mode === 'gameover') step = { enter: true };
     else if (!setUp) {
-      hiveSetup(flow);
+      if (scenario === 'hive') hiveSetup(flow);
+      else shooterSetup(flow);
       setUp = true;
-      step = { dx: 0, dy: 0, fire: true };
+      step = scenario === 'hive' ? { dx: 0, dy: 0, fire: true } : shooterInput(0);
     } else if (scenario === 'hive' && ticks < 60) step = { dx: 0, dy: 0, fire: true };
+    else if (scenario === 'shooter') step = shooterInput(ticks);
     else step = input(i);
     const playing = flow.mode === 'playing';
     before = playing && flow.game !== null ? { bolts: Array.isArray(flow.game.bolts) ? flow.game.bolts.length : 0, shots: flow.game.shots.length, lives: flow.game.lives } : null;
@@ -134,6 +160,8 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
 const RUNS = [];
 for (const seed of SEEDS) for (const skill of SKILLS) RUNS.push({ key: seed + '/' + skill, seed: seed, skill: skill, scenario: 'plain' });
 for (const skill of SKILLS) RUNS.push({ key: 'hive:7/' + skill, seed: 7, skill: skill, scenario: 'hive' });
+// The runs S2 adds. They have shooters, so they exist only with the real share (never in the reproduce run).
+const SCENARIO_RUNS = SKILLS.map((skill) => ({ key: 'shooter:11/' + skill, seed: 11, skill: skill, scenario: 'shooter' }));
 
 const INPUT_PIN = {
   "1/0": "6803b8b290d6ea34defc350bb55026e4d84ec44c104c43bab584956842b54870",
@@ -148,6 +176,13 @@ const INPUT_PIN = {
   "hive:7/0": "c893472be63ab6f2597644df1fe6d3715e4fdc1fd2955a3628e2a5fd54d20876",
   "hive:7/1": "8bef4a9f71590a760c4c0572f7d2f528d1c267c5eb4761f30461e144e1973d00",
   "hive:7/2": "952d44d7689eaf9bef765fb86f4e4afb093f002c03537ee5111888e79176df2d"
+};
+
+// Added in S2 for the shooter run; INPUT_PIN above is as S1 recorded it.
+const SCENARIO_INPUT_PIN = {
+  'shooter:11/0': '39da28d24f07b475ce655115bffbdc350290e7599ab16c95556d352c4bcbe31b',
+  'shooter:11/1': '39da28d24f07b475ce655115bffbdc350290e7599ab16c95556d352c4bcbe31b',
+  'shooter:11/2': '39da28d24f07b475ce655115bffbdc350290e7599ab16c95556d352c4bcbe31b'
 };
 
 const EXPECTED_S1 = {
@@ -165,13 +200,32 @@ const EXPECTED_S1 = {
   'hive:7/2': ['587aece257f9646b', '95fe6565fad18cac', '0166486fed65e888', '053b89f83dc4d191', '13406e8dd9b98efd', 'af8bfa2a595cd4bc', 'd2b0557d93c22afb', '2689952af42abbba'],
 };
 
+// Recorded at the end of S2 (KIPES_RECORD=1 node test/characterization.test.js), the real shooter shares.
+const EXPECTED_S2 = {
+  '1/0': ['42b19d8746d290e1', 'ea1cdec14adcb302', '1e09bfd969b89a92', 'f49df0a655cead35', '1e7d1d2d4c48f549', '9e02b96ae329729a', '8246411ab9103ba5', '3a81707105e9d190'],
+  '1/1': ['43f18d19867cb677', '294733ea2a29069a', '89bf0e224dce80d6', '1c1afc98babddebc', '261b1391a3703620', '12f792508808c8d2', '3da9024e5a9a3b06', '31580c3c6f217cee'],
+  '1/2': ['0c0212f6931b98f0', '688ce7b57ef763e3', '0e64d97247c03e36', '7b2e0a7ea72e9b59', '942781fe2d766a84', 'e62b5b45601184fd', 'a4b0842b2be9930f', 'df77859df09b2613'],
+  '20261127/0': ['bec1ae7b4ed1a5ae', 'a22a0b1038aab948', '0932a49e4e064a3d', '0f12e189d0c6834a', '347bdb7387f737a1', 'de8a1bda3a6a9218', '692d69e14383c6aa', '06267f37e0e71b81'],
+  '20261127/1': ['b547441ebd105383', '1f09984aed1063f2', '64d392fa4b20b2d2', 'c59cf786fe8abc76', '852135ffccef368d', 'eb4e447d671f46c5', 'c190bb797b237911', '65d77543bfc1102a'],
+  '20261127/2': ['ee7832a2d7bbeab3', '555038f6a27c7401', 'f821a22a7ced3859', 'ad8d040dedb5e0e1', 'af2851400faff8aa', 'e4c42d2000b9ac99', '0572c935b30a1459', 'ec672c507e701931'],
+  '4242/0': ['e14a6f76b672e1b4', 'ef87f09fef179925', '7264e3505b2def31', '6d49c6c2cfb557ea', '9978dad5171e984e', 'a9f02fd19dd907e3', '343e390a3005ae50', '24d9c541e6d6a1dd'],
+  '4242/1': ['0faf7a4f2c6a61d3', 'f7f215848bf05ed7', '14537316762014a2', '279193cc8259aa73', '5f35cf65bc4acf10', 'cde692b86181139c', 'f21d5c123225caf3', '68fb735c756f1ad0'],
+  '4242/2': ['5114547fe8c44c5a', 'c5f4ad98d5bc46e6', '29ead58cc0114275', '9010a31bf62831f8', '3628a14a8fb37a3a', 'd502c9e847afa7e3', 'dbd850178a8795f3', 'ccd0ea6b95c34301'],
+  'hive:7/0': ['fce4f8e792d31686', '12e806c069ce9834', 'b7af377432dfb960', '6620aadc8bcca53c', 'ebcae3d3a742fdd5', '58599f1354e36899', '1da7a7f0df6b2a5b', 'dc6d6570e3d50cb0'],
+  'hive:7/1': ['ddf03bc3887b9f4d', '13d8473c8c90aff9', '543ae75d47dd0a7a', '805a505754f754e6', 'a6b2824588310afe', 'fb7494e9a7c3b3b0', '694613db875b4bab', 'df42710b3180ce37'],
+  'hive:7/2': ['c1f41ab3c9f268d6', 'b28da492009323d3', '1fa468e526a74e0c', 'af0d73d3cc0ac194', 'fe7b9823ee4f2575', '2302ddee8e3e8f81', '5d11b25fe9761fef', 'afd775e73de7b0e3'],
+  'shooter:11/0': ['eb95555dfba6ee4d', 'c8462ec77feece3f', '9c8b3c6957d29b5d', 'a851216a764f3c34', 'c88fa407e6e7ee4c', '42b48590a553075e', 'b9fe5d9e5e3dac58', '1a0cffe854ad3c4f'],
+  'shooter:11/1': ['7e8f22a8470a7844', '1e7a7617d8b64478', '5bcb637ca3adb537', 'a5d1b73676899903', '62556c35222fbaa5', '56797f1a7e392d16', '06148ac5311606b1', 'c272a5da95976646'],
+  'shooter:11/2': ['b2ec0e19d0e5857d', '3ca32d905cc3e524', 'cdfa347315444e77', '779a8fa64107d084', 'a4b84d0e25c52b3d', '60e163ced30aeb79', '98d49c6508c3fcd3', 'd361b9b031adea4f']
+};
+
 function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reproduce = null, reach = null } = {}) {
   const { key, seed, skill, scenario } = run;
   const scriptSeed = seed * 7 + skill;
   const input = inputScript(scriptSeed);
-  const samples = Array.from({ length: 6000 }, (_, i) => input(i));
+  const samples = scenario === 'shooter' ? Array.from({ length: STEPS }, (_, i) => shooterInput(i)) : Array.from({ length: 6000 }, (_, i) => input(i));
   const pin = crypto.createHash('sha256').update(JSON.stringify(samples)).digest('hex');
-  assert.equal(pin, INPUT_PIN[key], key + ': the scripted input matches its pin');
+  assert.equal(pin, scenario === 'shooter' ? SCENARIO_INPUT_PIN[key] : INPUT_PIN[key], key + ': the scripted input matches its pin');
 
   const got = digests(api, run, inputScript(scriptSeed), tickLimit, reproduce);
   if (reach !== null) for (const key of Object.keys(got.reach)) reach[key] += got.reach[key];
@@ -181,14 +235,25 @@ function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reprod
     assert.ok(hiveHit > 0 && hiveDown > 0 && levelClear > 0 && got.level >= 2,
       key + ': the hive run hits and destroys a hive and clears a level: ' + JSON.stringify(got.events));
   }
+  if (scenario === 'shooter') {
+    assert.ok(got.reach.shooterFire > 0 && got.reach.hit > 0 && got.reach.cancel > 0, key + ': the shooter run fires, cancels and hits: ' + JSON.stringify(got.reach));
+  }
   return got.marks;
 }
 
 function recordDigests(options) {
   const recorded = {};
-  for (const run of RUNS) recorded[run.key] = checkedDigests(run, options);
+  const reach = { shooterFire: 0, hit: 0, cancel: 0 };
+  const runs = options && options.reproduce ? RUNS : RUNS.concat(SCENARIO_RUNS);
+  for (const run of runs) recorded[run.key] = checkedDigests(run, Object.assign({}, options, { reach: reach }));
+  if (!(options && options.reproduce)) {
+    // Feature reach of the real-share runs, counted from events and from the state, never from the digests.
+    assert.ok(reach.shooterFire > 0, 'a shooter fired in some run: ' + JSON.stringify(reach));
+    assert.ok(reach.hit > 0, 'a projectile hit the player in some run: ' + JSON.stringify(reach));
+    assert.ok(reach.cancel > 0, 'a shot cancelled a projectile in some run: ' + JSON.stringify(reach));
+  }
   const marks = Object.values(recorded).map((list) => list.join());
-  assert.equal(new Set(marks).size, RUNS.length, 'the twelve runs have distinct digests');
+  assert.equal(new Set(marks).size, runs.length, 'the runs have distinct digests');
   return recorded;
 }
 
@@ -204,6 +269,16 @@ if (process.env.KIPES_RECORD) {
       const expected = EXPECTED_S1[run.key];
       assert.ok(Array.isArray(expected) && expected.length === STEPS / CHECK, 'eight checkpoints recorded at S1');
       assert.deepEqual(checkedDigests(run, { reproduce: REPRODUCE_S1 }), expected);
+    });
+  }
+
+  for (const run of RUNS.concat(SCENARIO_RUNS)) {
+    const scenario = run.scenario === 'hive' ? 'hive run, ' : (run.scenario === 'shooter' ? 'shooter run, ' : '');
+    const skill = api.SKILLS[run.skill].name;
+    test('item 18 (S2): ' + scenario + 'seed ' + run.seed + ', skill ' + skill + ' equals the state recorded at the end of S2', () => {
+      const expected = EXPECTED_S2[run.key];
+      assert.ok(Array.isArray(expected) && expected.length === STEPS / CHECK, 'eight checkpoints recorded at S2');
+      assert.deepEqual(checkedDigests(run), expected);
     });
   }
 
