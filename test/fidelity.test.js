@@ -98,7 +98,7 @@ const D9_NEW = {
 const EARLIER = Object.assign({}, D5_VALUES, D6_VALUES, D7_VALUES, D8_VALUES);
 const V021 = Object.assign({}, EARLIER, D9_CHANGED, D9_NEW);
 const V030_CHANGED = { spawnEvery: 120, hunterCapStep: 1, hunterMoveEvery: 7, hunterMoveEveryMin: 5 };
-const V030_NEW = { shotSpeedAcross: 2 };
+const V030_NEW = { shotSpeedAcross: 2, playerMoveEveryAcross: 2 };
 const APPROVED = Object.assign({}, V021, V030_CHANGED, V030_NEW);
 const current = (key) => APPROVED[key];
 
