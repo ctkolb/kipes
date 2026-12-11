@@ -218,6 +218,21 @@ test('item 2: a hit in flight and a hit after the hunters act are two phases', (
   }
 });
 
+test('item 2: a due hunter on the second across cell is hit before it can step away', () => {
+  for (const [dx, facing] of [[1, 2], [-1, 6]]) {
+    // The player stands behind the shot, so the hunter's chase step leads off the shot's second cell.
+    const s = build(room(15, 3), 7 - 4 * dx, 1);
+    s.rng = api.createRng(seedWithFirstRoll(50));
+    s.hunters.push({ ...hunter(7 + 2 * dx, 1), wait: 0 });
+    s.shots.push(shot(7, 1, facing));
+    api.step(s, {});
+    assert.deepEqual(s.hunters, [], 'the hunter two cells ahead is destroyed, facing ' + facing);
+    assert.deepEqual(s.shots, [], 'the shot is spent');
+    assert.equal(s.score, api.RULES.scoreHunter);
+    assert.deepEqual(s.events, ['kill']);
+  }
+});
+
 test('S4-A3: the resolver reports how many hunters and hives it destroyed', () => {
   const s = build(room(13, 5), 1, 1, 2);
   s.hunters.push(hunter(4, 1), hunter(9, 3));

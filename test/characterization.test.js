@@ -163,6 +163,25 @@ if (process.env.KIPES_RECORD) {
     });
   }
 
+  test('item 18: recording rejects a changed input pin and a short run', () => {
+    const extraFire = (seed) => {
+      const input = scripted(seed);
+      return (i) => {
+        const sample = input(i);
+        return i === 5999 ? { ...sample, fire: true } : sample;
+      };
+    };
+
+    assert.throws(() => recordDigests({ inputScript: extraFire }), {
+      code: 'ERR_ASSERTION',
+      message: /^1\/0: the scripted input matches its pin/,
+    });
+    assert.throws(() => recordDigests({ tickLimit: 1999 }), {
+      code: 'ERR_ASSERTION',
+      message: /^1\/0: exactly 2,000 game ticks ran/,
+    });
+  });
+
   test('item 6: the digests tell seeds, skills and scripts apart', () => {
     recordDigests();
   });
