@@ -140,7 +140,7 @@ Version 0.2.1 (decision D-11, 2026-11-28) makes the view glide between its posit
 
 ## Numeric values
 
-Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `fidelity` checks that this table and `RULES` list the same keys with the same values. A row marked (D-5), (D-6), (D-7) or (D-8) holds a value the owner approved in that decision and that v0.2.0 did not change. A row marked (D-9) holds a value that v0.2.0 changed or added: these are the builder's first set under decision D-9, tried only in short builder checks, and are expected to change at playtest. None is a reference fact. Coordinates are level cells: x 0 to 240, y 0 to 70. The view shows part of the level, so a level cell has no fixed screen cell; the HUD is screen row 0 and the level is drawn from screen row `playfieldY` down. The rule tables above keep the `TBD` text accepted at OG-1.
+Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `fidelity` checks that this table and `RULES` list the same keys with the same values. A row marked (D-5), (D-6), (D-7) or (D-8) holds a value the owner approved in that decision and that v0.2.0 did not change. A row marked (D-9) holds a value that v0.2.0 changed or added: these are the builder's first set under decision D-9, tried only in short builder checks, and are expected to change at playtest. A row marked (D-12) holds a first value for v0.3.0. The marker gives the v0.2.1 value when one has changed. None is a reference fact. Coordinates are level cells: x 0 to 240, y 0 to 70. The view shows part of the level, so a level cell has no fixed screen cell; the HUD is screen row 0 and the level is drawn from screen row `playfieldY` down. The rule tables above keep the `TBD` text accepted at OG-1.
 
 | Key | Value | Meaning | Rule | Tests |
 |---|---|---|---|---|
@@ -168,10 +168,10 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `hiveHits` | 3 | Hit points of a new hive on NORMAL: three hits destroy it, and a full volley of `shotCap` shots does (D-7). | SHT-8 | spawning, collision |
 | `hiveMinStartDist` | 45 | Least Chebyshev distance in cells from the level start to a hive (D-9; was 20). | SPN-1 | spawning |
 | `hiveMinSpacing` | 24 | Least Chebyshev distance in cells between two hives (D-9; was 8). | SPN-1 | spawning |
-| `spawnEvery` | 90 | Base ticks between spawn attempts of one hive on level 1, NORMAL: 3.0 s at 30 Hz (D-9; was 120). | SPN-2 | spawning |
+| `spawnEvery` | 120 | Base ticks between spawn attempts of one hive on level 1, NORMAL: 4.0 s at 30 Hz, before jitter (D-12; was 90). | SPN-2 | spawning |
 | `spawnJitter` | 60 | Extra ticks, drawn from the seeded RNG from 0 to this value, added to each interval (D-7). | SPN-2 | spawning |
 | `hunterCap` | 16 | Most live hunters at once across all hives on level 1, NORMAL (D-9; was 12). | SPN-4 | spawning |
-| `hunterMoveEvery` | 6 | Ticks between hunter beats on level 1, NORMAL: 5 cells per second at 30 Hz, half the player's speed (D-7). | PTH-4, TIM-4 | pathing |
+| `hunterMoveEvery` | 7 | Base hunter interval in ticks on level 1, NORMAL (D-12; was 6). | PTH-4, TIM-4 | pathing |
 | `hunterWanderPercent` | 10 | Percent chance per step of a hunting hunter that it takes a random legal step instead of the chase step (D-7). | PTH-2 | pathing |
 | `startLives` | 5 | Lives of a new game on NORMAL; one is lost per hunter contact and none is ever added (D-8). | LIV-1, LIV-2, LIV-5 | lives |
 | `scoreHunter` | 10 | Points for each hunter a shot destroys, on NORMAL (D-8). | SCR-2 | scoring |
@@ -182,10 +182,10 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `hiveCountMax` | 8 | Most hives a level is given on NORMAL (D-9; was 6). | LVL-3 | levels |
 | `spawnEveryStep` | 8 | Ticks taken off `spawnEvery` for each level after the first (D-9; was 10). | LVL-3 | levels |
 | `spawnEveryMin` | 45 | Shortest `spawnEvery` any level reaches on NORMAL: 1.5 s at 30 Hz (D-9; was 60). | LVL-3 | levels |
-| `hunterCapStep` | 2 | Hunters added to `hunterCap` for each level after the first (D-9; was 1). | LVL-3 | levels |
+| `hunterCapStep` | 1 | Hunters added to the base cap for each level after the first. HARD adds one more per level (D-12; was 2). | LVL-3 | levels |
 | `hunterCapMax` | 30 | Largest `hunterCap` any level reaches on NORMAL (D-9; was 18). | LVL-3 | levels |
 | `hunterMoveEveryLevels` | 3 | Levels per tick taken off `hunterMoveEvery` (D-8). | LVL-3 | levels |
-| `hunterMoveEveryMin` | 4 | Shortest `hunterMoveEvery` any level reaches: 7.5 cells per second at 30 Hz, still slower than the player's 10 (D-8). | LVL-3, TIM-4 | levels |
+| `hunterMoveEveryMin` | 5 | Shortest base hunter interval in ticks on NORMAL (D-12; was 4). | LVL-3, TIM-4 | levels |
 | `noticeDist` | 24 | A calm hunter starts to hunt when its path to the player is this many steps or shorter, on NORMAL (D-9). | FCE-2 | moods |
 | `loseDist` | 40 | A hunting hunter turns calm when its path to the player is longer than this many steps, on NORMAL (D-9). | FCE-2 | moods |
 | `calmRestPercent` | 10 | Percent chance per beat that a calm hunter stands still (D-9). | FCE-2 | moods |
@@ -265,7 +265,12 @@ Skill levels (`SKILLS` in `src/game.js`; test group `fidelity` checks this table
 |---|---|---|---|---|---|---|---|---|---|
 | EASY | +2 | -1 | -1 | 150 | -4 | +2 | 60 | 50 | yes |
 | NORMAL | +0 | +0 | +0 | 100 | +0 | +0 | 100 | 100 | yes |
-| HARD | -2 | +1 | +1 | 70 | +4 | -1 | 150 | 200 | no |
+| HARD | -2 | +1 | +1 | 70 | +4 | -2 | 150 | 200 | no |
+
+| Skill field | EASY | NORMAL | HARD | Meaning |
+|---|---|---|---|---|
+| `capStepDelta` | 0 | 0 | 1 | Added to the cap's increase per level (D-12). |
+| `beatMinDelta` | 2 | 0 | -1 | Added to the minimum hunter interval (D-12). |
 
 Reading notes for v0.2.0 (D-9; test notes for the rules above, and the list of earlier notes they replace):
 

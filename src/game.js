@@ -1101,10 +1101,10 @@
     hiveHits: 3,
     hiveMinStartDist: 45,
     hiveMinSpacing: 24,
-    spawnEvery: 90,
+    spawnEvery: 120,
     spawnJitter: 60,
     hunterCap: 16,
-    hunterMoveEvery: 6,
+    hunterMoveEvery: 7,
     hunterWanderPercent: 10,
     startLives: 5,
     scoreHunter: 10,
@@ -1115,10 +1115,10 @@
     hiveCountMax: 8,
     spawnEveryStep: 8,
     spawnEveryMin: 45,
-    hunterCapStep: 2,
+    hunterCapStep: 1,
     hunterCapMax: 30,
     hunterMoveEveryLevels: 3,
-    hunterMoveEveryMin: 4,
+    hunterMoveEveryMin: 5,
     noticeDist: 24,
     loseDist: 40,
     calmRestPercent: 10,
@@ -1138,9 +1138,9 @@
   // delta, and every score by a percentage. compass says whether the HUD
   // points at the nearest hive. NORMAL changes nothing.
   const SKILLS = Object.freeze([
-    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, beatDelta: 2, sensePercent: 60, scorePercent: 50, compass: true }),
-    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, beatDelta: 0, sensePercent: 100, scorePercent: 100, compass: true }),
-    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, beatDelta: -1, sensePercent: 150, scorePercent: 200, compass: false }),
+    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, capStepDelta: 0, beatDelta: 2, beatMinDelta: 2, sensePercent: 60, scorePercent: 50, compass: true }),
+    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, capStepDelta: 0, beatDelta: 0, beatMinDelta: 0, sensePercent: 100, scorePercent: 100, compass: true }),
+    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, capStepDelta: 1, beatDelta: -2, beatMinDelta: -1, sensePercent: 150, scorePercent: 200, compass: false }),
   ]);
   const DEFAULT_SKILL = 1;
 
@@ -1171,7 +1171,7 @@
   // on a skill (NORMAL when left out), as a fresh plain object. Level 1 on
   // NORMAL is the RULES base set; each later level adds hives, shortens the
   // spawn interval and the hunter beat, and raises the hunter cap, each to
-  // its limit. All four sit at their limits from level 9 on.
+  // its limit. All four sit at their limits from level 15 on.
   function difficulty(level, skill) {
     if (typeof level !== 'number' || !Number.isInteger(level) || level < 1) {
       throw new RangeError('level must be an integer of at least 1');
@@ -1181,8 +1181,8 @@
     return {
       hiveCount: Math.max(1, Math.min(RULES.hiveCountMax, RULES.hiveCount + Math.floor(k / RULES.hiveCountEvery)) + s.hiveDelta),
       spawnEvery: Math.floor((Math.max(RULES.spawnEveryMin, RULES.spawnEvery - RULES.spawnEveryStep * k) * s.spawnPercent) / 100),
-      hunterCap: Math.min(RULES.hunterCapMax, RULES.hunterCap + RULES.hunterCapStep * k) + s.capDelta,
-      hunterMoveEvery: Math.max(RULES.hunterMoveEveryMin + Math.max(0, s.beatDelta), RULES.hunterMoveEvery + s.beatDelta - Math.floor(k / RULES.hunterMoveEveryLevels)),
+      hunterCap: Math.min(RULES.hunterCapMax, RULES.hunterCap + (RULES.hunterCapStep + s.capStepDelta) * k) + s.capDelta,
+      hunterMoveEvery: Math.max(RULES.hunterMoveEveryMin + s.beatMinDelta, RULES.hunterMoveEvery + s.beatDelta - Math.floor(k / RULES.hunterMoveEveryLevels)),
     };
   }
 
