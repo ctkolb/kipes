@@ -2169,13 +2169,18 @@
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
-  // wall, and a diagonal step past one cuts its corner. Order: move, fire,
-  // shots move, hits resolve, due hunters act, hits resolve
-  // again, score, scare, contact, hives spawn, level clear. Each hunter or
-  // hive a shot destroys adds scoreHunter or scoreHive to the score, once,
-  // scaled by the skill; hunters near a destroyed hunter are scared. Each
-  // contact costs one life (never below 0): with lives left the player
-  // respawns and the hunters gloat, at zero the status becomes 'over',
+  // wall, and a diagonal step past one cuts its corner. Order: move, a
+  // projectile on the player's cell is a hit, fire, then two sub-steps of
+  // flight (shots move, a shot and a projectile on one cell cancel, hits
+  // resolve, projectiles move, they cancel again, a projectile on the
+  // player's cell is a hit), due hunters act, hits resolve
+  // again, score, scare, shooters fire (a new projectile cancels and hits at
+  // once), contact, hives spawn, level clear, cooldowns count down. Each
+  // hunter or hive a shot destroys adds scoreHunter (scoreShooter for a
+  // shooter) or scoreHive to the score, once, scaled by the skill; hunters
+  // near a destroyed hunter are scared. Each contact and each projectile hit
+  // costs one life (never below 0): with lives left the player
+  // respawns, every projectile is removed and the hunters gloat, at zero the status becomes 'over',
   // nothing respawns and no hive spawns that tick. A state whose status is
   // 'over' only counts the tick, after its input is checked. A tick that
   // destroys the last hive of a 'play' state sets the status to 'clear' and
@@ -2184,7 +2189,7 @@
   // beat, the hunter cap, the spawn interval and the hunters' senses.
   // state.events is replaced each tick by the names of what happened in it:
   // 'fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn',
-  // 'levelClear'. A state may carry a plain `tuning` object (a test seam, never
+  // 'levelClear', 'shooterFire'. A state may carry a plain `tuning` object (a test seam, never
   // made by newGame): a whole `shooterPercent` in it replaces the table share
   // of every level.
   function step(state, input) {
