@@ -2091,6 +2091,30 @@
     bolts.length = kept;
   }
 
+  // A projectile and a player shot that stand on one cell cancel: every shot
+  // and every projectile on that cell is removed, with no score and no event.
+  // Crossing lines that never share a cell do not cancel.
+  function cancelBolts(state) {
+    const bolts = state.bolts;
+    if (!Array.isArray(bolts) || bolts.length === 0 || state.shots.length === 0) return;
+    const boltGone = bolts.map(function (b) { return indexAt(state.shots, b.x, b.y) >= 0; });
+    const shotGone = state.shots.map(function (s) { return indexAt(bolts, s.x, s.y) >= 0; });
+    let kept = 0;
+    for (let i = 0; i < bolts.length; i++) {
+      if (boltGone[i]) continue;
+      bolts[kept] = bolts[i];
+      kept++;
+    }
+    bolts.length = kept;
+    kept = 0;
+    for (let i = 0; i < state.shots.length; i++) {
+      if (shotGone[i]) continue;
+      state.shots[kept] = state.shots[i];
+      kept++;
+    }
+    state.shots.length = kept;
+  }
+
   // Every projectile on the player's cell is spent and counts as one hit.
   function boltHits(state) {
     const bolts = state.bolts;
@@ -2197,10 +2221,12 @@
     const flying = dueBolts(state);
     for (let sub = 0; sub < RULES.shotSpeedAcross; sub++) {
       moveShots(state, fresh, sub >= RULES.shotSpeed);
+      cancelBolts(state);
       const hit = resolveShotHits(state);
       first.hunters += hit.hunters;
       first.hives += hit.hives;
       moveBolts(state, flying, sub);
+      cancelBolts(state);
       bolted += boltHits(state);
     }
     actHunters(state, RULES.hunterWanderPercent, skill.noticeDist, skill.loseDist, level.hunterMoveEvery);
@@ -2224,6 +2250,7 @@
     }
     if (fireShooters(state)) {
       events.push('shooterFire');
+      cancelBolts(state);
       bolted += boltHits(state);
     }
     if (downed > 0) {
