@@ -275,6 +275,7 @@ HARD's starting hunter down-step interval delta is -2 ticks (D-12; was -1).
 |---|---|---|---|---|
 | `capStepDelta` | 0 | 0 | 1 | Added to the cap's increase per level (D-12). |
 | `beatMinDelta` | 2 | 0 | -1 | Added to the minimum hunter interval (D-12). |
+| `shooterPercent` | 5 | 10 | 20 | Percent of new hunters that are shooters at level 1; each later level adds a quarter of it, rounded down, up to twice it: EASY 5, 6, 7, 8, 10; NORMAL 10, 12, 15, 17, 20; HARD 20, 25, 30, 35, 40 (D-12). |
 
 Reading notes for v0.2.0 (D-9; test notes for the rules above, and the list of earlier notes they replace):
 

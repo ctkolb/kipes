@@ -1149,9 +1149,9 @@
   // delta, and every score by a percentage. compass says whether the HUD
   // points at the nearest hive. NORMAL changes nothing.
   const SKILLS = Object.freeze([
-    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, capStepDelta: 0, beatDelta: 2, beatMinDelta: 2, sensePercent: 60, scorePercent: 50, compass: true }),
-    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, capStepDelta: 0, beatDelta: 0, beatMinDelta: 0, sensePercent: 100, scorePercent: 100, compass: true }),
-    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, capStepDelta: 1, beatDelta: -2, beatMinDelta: -1, sensePercent: 150, scorePercent: 200, compass: false }),
+    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, capStepDelta: 0, beatDelta: 2, beatMinDelta: 2, shooterPercent: 5, sensePercent: 60, scorePercent: 50, compass: true }),
+    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, capStepDelta: 0, beatDelta: 0, beatMinDelta: 0, shooterPercent: 10, sensePercent: 100, scorePercent: 100, compass: true }),
+    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, capStepDelta: 1, beatDelta: -2, beatMinDelta: -1, shooterPercent: 20, sensePercent: 150, scorePercent: 200, compass: false }),
   ]);
   const DEFAULT_SKILL = 1;
 
@@ -1178,11 +1178,13 @@
     };
   }
 
-  // The four level-sensitive numbers for level n (an integer of at least 1)
+  // The five level-sensitive numbers for level n (an integer of at least 1)
   // on a skill (NORMAL when left out), as a fresh plain object. Level 1 on
   // NORMAL is the RULES base set; each later level adds hives, shortens the
   // spawn interval and the hunter beat, and raises the hunter cap, each to
-  // its limit. All four sit at their limits from level 15 on.
+  // its limit. All four sit at their limits from level 15 on. The shooter
+  // share (percent of new hunters that are shooters) starts at the skill's
+  // value, gains a quarter of it (rounded down) per level, and stops at twice it.
   function difficulty(level, skill) {
     if (typeof level !== 'number' || !Number.isInteger(level) || level < 1) {
       throw new RangeError('level must be an integer of at least 1');
@@ -1194,6 +1196,7 @@
       spawnEvery: Math.floor((Math.max(RULES.spawnEveryMin, RULES.spawnEvery - RULES.spawnEveryStep * k) * s.spawnPercent) / 100),
       hunterCap: Math.min(RULES.hunterCapMax, RULES.hunterCap + (RULES.hunterCapStep + s.capStepDelta) * k) + s.capDelta,
       hunterMoveEvery: Math.max(RULES.hunterMoveEveryMin + s.beatMinDelta, RULES.hunterMoveEvery + s.beatDelta - Math.floor(k / RULES.hunterMoveEveryLevels)),
+      shooterPercent: Math.min(2 * s.shooterPercent, Math.floor((s.shooterPercent * (4 + k)) / 4)),
     };
   }
 
@@ -1953,12 +1956,24 @@
   // and a calm hunter appears there, heading away from the hive; then, made
   // or not, its wait becomes
   // every - 1 plus a draw from 0 to jitter. A hive without a numeric wait is
-  // inert. Returns how many hunters were made. A bad limit throws first.
+  // inert. limits.shooterPercent (optional, a whole number from 0 to 100,
+  // left out means 0): after the cell is picked and before the wait is drawn,
+  // one roll from 0 to 99 below it makes the new hunter a shooter, with a
+  // kind, an id (tick * 16 + the hive's index) and a cooldown of 0; at 0
+  // there is no roll. Returns how many hunters were made. A bad limit throws
+  // first.
   function spawnHunters(state, limits) {
     if (typeof limits !== 'object' || limits === null) throw new RangeError('limits must be an object');
     if (!Number.isInteger(limits.cap) || limits.cap < 0) throw new RangeError('cap must be an integer of at least 0');
     if (!Number.isInteger(limits.every) || limits.every < 1) throw new RangeError('every must be an integer of at least 1');
     if (!Number.isInteger(limits.jitter) || limits.jitter < 0) throw new RangeError('jitter must be an integer of at least 0');
+    let share = 0;
+    if (limits.shooterPercent !== undefined) {
+      if (!Number.isInteger(limits.shooterPercent) || limits.shooterPercent < 0 || limits.shooterPercent > 100) {
+        throw new RangeError('shooterPercent must be an integer from 0 to 100');
+      }
+      share = limits.shooterPercent;
+    }
     const p = state.player;
     let made = 0;
     for (let i = 0; i < state.hives.length; i++) {
@@ -1980,7 +1995,13 @@
         }
         if (open.length > 0) {
           const d = open[rngInt(state.rng, open.length)];
-          state.hunters.push({ x: hv.x + DIRS[d].dx, y: hv.y + DIRS[d].dy, mood: 'calm', dir: d, scared: 0 });
+          const born = { x: hv.x + DIRS[d].dx, y: hv.y + DIRS[d].dy, mood: 'calm', dir: d, scared: 0 };
+          if (share > 0 && rngInt(state.rng, 100) < share) {
+            born.kind = 'shooter';
+            born.id = state.tick * 16 + i;
+            born.cool = 0;
+          }
+          state.hunters.push(born);
           made++;
         }
       }
@@ -2020,7 +2041,9 @@
   // beat, the hunter cap, the spawn interval and the hunters' senses.
   // state.events is replaced each tick by the names of what happened in it:
   // 'fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn',
-  // 'levelClear'.
+  // 'levelClear'. A state may carry a plain `tuning` object (a test seam, never
+  // made by newGame): a whole `shooterPercent` in it replaces the table share
+  // of every level.
   function step(state, input) {
     const move = readInput(input);
     const level = difficulty(state.level.number, state.skill);
@@ -2089,7 +2112,9 @@
         state.status = 'over';
       }
     }
-    if (state.status !== 'over' && spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter }) > 0) events.push('spawn');
+    const tuning = state.tuning;
+    const share = typeof tuning === 'object' && tuning !== null && Number.isInteger(tuning.shooterPercent) && tuning.shooterPercent >= 0 && tuning.shooterPercent <= 100 ? tuning.shooterPercent : level.shooterPercent;
+    if (state.status !== 'over' && spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter, shooterPercent: share }) > 0) events.push('spawn');
     if (downed > 0 && state.hives.length === 0 && state.status === 'play') {
       state.status = 'clear';
       state.score += (RULES.scoreLevel * state.level.number * skill.scorePercent) / 100;
