@@ -1097,6 +1097,7 @@
     mazeRoomMaxSize: 3,
     shotCap: 3,
     shotSpeed: 1,
+    shotSpeedAcross: 2,
     hiveCount: 4,
     hiveHits: 3,
     hiveMinStartDist: 45,
@@ -1459,15 +1460,16 @@
     return { x: p.x + d.dx, y: p.y + d.dy, facing: p.facing };
   }
 
-  // Moves every shot except `held` one cell along its own facing. A shot
-  // whose next cell cannot be entered is removed. Order is kept.
-  function moveShots(state, held) {
+  // Moves shots one cell along their facing, holding a fresh shot in place.
+  // An across-only sub-step also leaves the other directions in place.
+  // A shot whose next cell cannot be entered is removed. Order is kept.
+  function moveShots(state, held, acrossOnly) {
     const shots = state.shots;
     let kept = 0;
     for (let i = 0; i < shots.length; i++) {
       const s = shots[i];
-      if (s !== held) {
-        const d = DIRS[s.facing];
+      const d = DIRS[s.facing];
+      if (s !== held && (!acrossOnly || d.dy === 0)) {
         if (!canStep(state.level, s.x, s.y, d.dx, d.dy)) continue;
         s.x += d.dx;
         s.y += d.dy;
@@ -2014,6 +2016,12 @@
     const hivesBefore = state.hives.slice();
     const hpBefore = hivesBefore.map(function (hv) { return hv.hp; });
     const first = advanceShots(state, RULES.shotSpeed, fresh);
+    for (let cell = RULES.shotSpeed; cell < RULES.shotSpeedAcross; cell++) {
+      moveShots(state, fresh, true);
+      const hit = resolveShotHits(state);
+      first.hunters += hit.hunters;
+      first.hives += hit.hives;
+    }
     if ((state.tick + 1) % level.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent, { notice: skill.noticeDist, lose: skill.loseDist });
     const second = resolveShotHits(state);
     const kills = first.hunters + second.hunters;

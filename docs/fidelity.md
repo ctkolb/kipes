@@ -164,6 +164,7 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `mazeRoomMaxSize` | 3 | Largest hall width and height, in rooms (D-9; was 5 cells). | LVL-5 | maze |
 | `shotCap` | 3 | Most shots in flight at once; a fire at the cap is refused (D-6). | SHT-6 | shooting |
 | `shotSpeed` | 1 | Cells a shot advances per tick: 30 cells per second at 30 Hz, three times the player (D-6). | SHT-1, SHT-3, TIM-4 | shooting |
+| `shotSpeedAcross` | 2 | Cells per tick for east and west shots, with hits checked on each cell. `shotSpeed` applies to the other six directions (D-12). | SHT-1, SHT-3, TIM-4 | shooting, collision |
 | `hiveCount` | 4 | Hives of level 1 on NORMAL (D-9; was 3). | SPN-1 | spawning, levels |
 | `hiveHits` | 3 | Hit points of a new hive on NORMAL: three hits destroy it, and a full volley of `shotCap` shots does (D-7). | SHT-8 | spawning, collision |
 | `hiveMinStartDist` | 45 | Least Chebyshev distance in cells from the level start to a hive (D-9; was 20). | SPN-1 | spawning |
