@@ -158,7 +158,7 @@ test('FID-2: the Numeric values table lists each RULES key once with the value i
 test('FID-2: docs/decisions.md D-5 records the approved values and D-1 to D-11 are all kept', () => {
   const doc = read('docs/decisions.md');
   const headings = doc.split('\n').filter((l) => /^## D-\d+ /.test(l)).map((l) => l.match(/^## D-\d+ /)[0]);
-  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ', '## D-8 ', '## D-9 ', '## D-10 ', '## D-11 ']); // v0.2.1 (item 10): D-11 is the next entry
+  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ', '## D-8 ', '## D-9 ', '## D-10 ', '## D-11 ', '## D-12 ']);
   assert.match(doc, /^## D-5 — \d{4}-\d{2}-\d{2} — S3 simulation initial numeric values$/m);
   const start = doc.indexOf('## D-5 ');
   const after = doc.indexOf('\n## ', start + 5);
