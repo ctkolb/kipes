@@ -598,6 +598,7 @@ test('item 7: a refused spawn makes no roll', () => {
   const wait = LIM.every - 1 + api.rngInt(r, LIM.jitter + 1);
   assert.equal(api.spawnHunters(full, { cap: 1, every: LIM.every, jitter: LIM.jitter, shooterPercent: 100 }), 0, 'at the cap');
   assert.equal(full.hives[0].wait, wait, 'only the wait is drawn');
+  assert.deepEqual(full.rng, r, 'exactly one draw: no roll at the cap');
   const boxed = build(room(5, 3), 1, 1, 4);
   boxed.hives.push(mk(3, 1, 0));
   boxed.player.x = 1;
@@ -606,6 +607,7 @@ test('item 7: a refused spawn makes no roll', () => {
   const w2 = LIM.every - 1 + api.rngInt(before, LIM.jitter + 1);
   assert.equal(api.spawnHunters(boxed, { cap: 50, every: LIM.every, jitter: LIM.jitter, shooterPercent: 100 }), 0, 'no free cell');
   assert.equal(boxed.hives[0].wait, w2);
+  assert.deepEqual(boxed.rng, before, 'exactly one draw: no roll without a free cell');
 });
 
 test('item 7: the roll below the share makes a shooter, at it or above an ordinary hunter', () => {
