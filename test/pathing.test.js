@@ -242,7 +242,7 @@ test('S5-M4: a wander step is legal: never into a hive or onto another hunter, a
 test('S5-M7, COL-6: a hunter that steps onto a shot is destroyed and the shot is spent in the same tick', () => {
   need();
   const s = build(room(9, 3), 1, 1, 2);
-  s.hunters.push(hunter(5, 1));
+  s.hunters.push(hunter(6, 1));
   s.shots.push(shot(3, 1, 2));
   s.rng = api.createRng(seedWithFirstRoll(50));
   s.tick = 6;
@@ -255,11 +255,11 @@ test('S5-M7, COL-6: a hunter that steps onto a shot is destroyed and the shot is
 test('S5-M7: on a tick that is not a beat the same set-up leaves both standing', () => {
   need();
   const s = build(room(9, 3), 1, 1, 2);
-  s.hunters.push(hunter(5, 1));
+  s.hunters.push(hunter(6, 1));
   s.shots.push(shot(3, 1, 2));
   api.step(s, {});
-  assert.deepEqual(s.hunters, [hunter(5, 1)]);
-  assert.deepEqual(s.shots, [shot(4, 1, 2)]);
+  assert.deepEqual(s.hunters, [hunter(6, 1)]);
+  assert.deepEqual(s.shots, [shot(5, 1, 2)]);
 });
 
 test('S5-M3, S5-M6, PTH-3, PTH-5: over random play hunters stay on free cells, off hives and off each other', () => {

@@ -135,7 +135,7 @@ test('S6-LF4, S6-LF5, LIV-3: respawn clears hunters within respawnClearRadius (C
   assert.equal(s.lives, 4);
   assert.equal(s.contacts, 1);
   assert.equal(s.score, 0, 'removed hunters are not kills');
-  assert.deepEqual(s.shots, [shot(px + 4, 5, 6)], 'shots stay and fly on');
+  assert.deepEqual(s.shots, [shot(px + 3, 5, 6)], 'shots stay and fly on');
   assert.deepEqual(s.hives, [{ x: px + 5, y: 6, hp: 2, wait: 49 }], 'hives and their timers stay');
   assert.equal(JSON.stringify(s.rng), rng, 'respawn draws nothing');
   assert.equal(s.tick, 4);

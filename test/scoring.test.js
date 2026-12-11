@@ -57,7 +57,7 @@ test('S6-SC1, SCR-1, LIV-1: a new game has score 0, startLives lives and status 
 
 test('S6-SC2, SCR-2: a shot that destroys a hunter awards scoreHunter once', () => {
   const s = build(room(9, 3), 1, 1);
-  s.hunters.push(hunter(4, 1));
+  s.hunters.push(hunter(5, 1));
   const seen = [];
   api.step(s, { fire: true });
   seen.push(s.score);
@@ -205,10 +205,10 @@ test('SCR-5 (D-9): the shot that clears the level adds scoreLevel times the leve
 });
 
 test('S6-SC5: a kill in each of the two hit resolutions of one tick scores both', () => {
-  const s = build(room(11, 3), 1, 1);
+  const s = build(room(12, 3), 1, 1);
   s.rng = api.createRng(quietSeed(1));
   s.tick = 6;
-  s.hunters.push(hunter(4, 1), hunter(9, 1));
+  s.hunters.push(hunter(4, 1), hunter(10, 1));
   s.shots.push(shot(3, 1, 2), shot(7, 1, 2));
   api.step(s, {});
   assert.deepEqual(s.hunters, [], 'both hunters are gone');
@@ -217,10 +217,10 @@ test('S6-SC5: a kill in each of the two hit resolutions of one tick scores both'
 });
 
 test('S6-SC5: a hunter that steps onto a shot on a beat tick scores once', () => {
-  const s = build(room(9, 3), 1, 1);
+  const s = build(room(10, 3), 1, 1);
   s.rng = api.createRng(quietSeed(1));
   s.tick = 6;
-  s.hunters.push(hunter(7, 1));
+  s.hunters.push(hunter(8, 1));
   s.shots.push(shot(5, 1, 2));
   api.step(s, {});
   assert.deepEqual(s.hunters, []);

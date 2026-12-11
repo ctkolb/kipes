@@ -38,7 +38,7 @@ const shot = (x, y, facing) => ({ x: x, y: y, facing: facing });
 
 test('S4-H1, COL-1: a shot entering a hunter\'s cell destroys the hunter and is spent', () => {
   const s = build(room(13, 3), 1, 1, 2);
-  s.hunters.push(hunter(5, 1));
+  s.hunters.push(hunter(7, 1));
   api.step(s, { fire: true });
   for (let t = 0; t < 2; t++) {
     api.step(s, {});
@@ -155,12 +155,67 @@ test('S4-C2, COL-6: a hunter that steps onto a shot\'s cell is hit when the reso
   s.shots.push(shot(5, 1, 2));
   api.step(s, {});
   assert.deepEqual(s.hunters, [hunter(8, 1)]);
-  assert.deepEqual(s.shots, [shot(6, 1, 2)]);
-  s.hunters[0].x = 6;
+  assert.deepEqual(s.shots, [shot(7, 1, 2)]);
+  s.hunters[0].x = 7;
   const counts = api.resolveShotHits(s);
   assert.deepEqual(counts, { hunters: 1, hives: 0 });
   assert.deepEqual(s.hunters, []);
   assert.deepEqual(s.shots, []);
+});
+
+test('item 2: a target one cell away and a target two cells away are both hit', () => {
+  for (const [dx, facing] of [[1, 2], [-1, 6]]) {
+    for (const distance of [1, 2]) {
+      const x = 6 + dx * distance;
+      const h = build(room(13, 5), 6, 2);
+      h.hunters.push(hunter(x, 1));
+      h.shots.push(shot(6, 1, facing));
+      api.step(h, {});
+      assert.deepEqual(h.hunters, [], 'hunter at ' + x);
+      assert.deepEqual(h.shots, []);
+      assert.equal(h.score, api.RULES.scoreHunter);
+      assert.deepEqual(h.events, ['kill']);
+
+      const v = build(room(13, 5), 6, 2);
+      v.hives.push(hive(x, 1, 2));
+      v.shots.push(shot(6, 1, facing));
+      api.step(v, {});
+      assert.equal(v.hives[0].hp, 1, 'hive at ' + x);
+      assert.deepEqual(v.shots, []);
+      assert.equal(v.score, 0);
+      assert.deepEqual(v.events, ['hiveHit']);
+    }
+  }
+});
+
+test('item 2: a wall on the first cell stops an across shot before the target on the second cell', () => {
+  for (const [dx, facing] of [[1, 2], [-1, 6]]) {
+    const rows = ['#########', '#...#...#', '#.......#', '#########'];
+    const s = build(rows, 4, 2);
+    s.shots.push(shot(4 - dx, 1, facing));
+    s.hunters.push(hunter(4 + dx, 1));
+    api.step(s, {});
+    assert.deepEqual(s.shots, []);
+    assert.deepEqual(s.hunters, [hunter(4 + dx, 1)]);
+    assert.equal(s.score, 0);
+    assert.deepEqual(s.level.rows, rows);
+  }
+});
+
+test('item 2: a hit in flight and a hit after the hunters act are two phases', () => {
+  for (const due of [false, true]) {
+    const s = build(room(14, 3), 1, 1);
+    s.tick = due ? 6 : 5;
+    s.rng = api.createRng(seedWithFirstRoll(50));
+    s.hunters.push(hunter(4, 1), hunter(10, 1));
+    s.shots.push(shot(3, 1, 2), shot(7, 1, 2));
+    api.step(s, {});
+    assert.deepEqual(s.hunters, due ? [] : [hunter(10, 1)]);
+    assert.deepEqual(s.shots, due ? [] : [shot(9, 1, 2)]);
+    assert.equal(s.score, due ? 20 : 10);
+    assert.deepEqual(s.events, ['kill']);
+    assert.equal(s.contacts, 0);
+  }
 });
 
 test('S4-A3: the resolver reports how many hunters and hives it destroyed', () => {
@@ -178,12 +233,12 @@ test('S4-A3: the resolver reports how many hunters and hives it destroyed', () =
 
 test('S4-H4, SHT-7: shots pass through the player\'s cell and do not hurt or move the player', () => {
   const s = build(room(13, 3), 5, 1, 2);
-  s.shots.push(shot(4, 1, 2));
+  s.shots.push(shot(3, 1, 2));
   const player = JSON.stringify(s.player);
   api.step(s, {});
   assert.deepEqual(s.shots, [shot(5, 1, 2)], 'the shot sits on the player\'s cell');
   api.step(s, {});
-  assert.deepEqual(s.shots, [shot(6, 1, 2)]);
+  assert.deepEqual(s.shots, [shot(7, 1, 2)]);
   assert.equal(JSON.stringify(s.player), player);
 });
 
@@ -191,7 +246,7 @@ test('S4-H4: shots pass through each other, meeting or swapping cells', () => {
   const s = build(room(13, 5), 1, 3, 2);
   s.shots.push(shot(4, 1, 2), shot(6, 1, 6), shot(3, 2, 2), shot(4, 2, 6));
   api.step(s, {});
-  assert.deepEqual(s.shots, [shot(5, 1, 2), shot(5, 1, 6), shot(4, 2, 2), shot(3, 2, 6)]);
+  assert.deepEqual(s.shots, [shot(6, 1, 2), shot(4, 1, 6), shot(5, 2, 2), shot(2, 2, 6)]);
 });
 
 test('S4-C3, COL-4, MOV-2: a hive is solid to the player; a refused step changes nothing but the tick', () => {
