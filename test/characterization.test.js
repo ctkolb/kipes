@@ -301,6 +301,40 @@ if (process.env.KIPES_RECORD) {
     });
   });
 
+  // A stand-in for the game API that changes what the flow leaves behind after each step.
+  const tampered = (after) => Object.assign({}, api, {
+    flowStep(flow, input) {
+      api.flowStep(flow, input);
+      if (flow.game !== null) after(flow);
+      return flow;
+    },
+  });
+  const reproduceWith = (after) => digests(tampered(after), RUNS[0], scripted(7), 40, REPRODUCE_S1);
+
+  test('item 18: the reproduce run rejects a projectile, a shooter field and a shooterFire event', () => {
+    assert.doesNotThrow(() => reproduceWith(() => {}));
+    assert.throws(() => reproduceWith((flow) => { flow.game.bolts = [{ x: 1, y: 1, facing: 2, acc: 0, by: 1 }]; }), /bolts stay empty/);
+    for (const key of ['kind', 'id', 'cool']) {
+      assert.throws(() => reproduceWith((flow) => { flow.game.hunters = [{ x: 1, y: 1, [key]: 1 }]; }), new RegExp('no hunter has a ' + key));
+    }
+    assert.throws(() => reproduceWith((flow) => { flow.events.push('shooterFire'); }), /no shooterFire event/);
+  });
+
+  test('item 18: the reproduce run puts the tuning on every game the flow makes, and projects it away before hashing', () => {
+    const plain = digests(api, RUNS[0], scripted(7), 300, REPRODUCE_S1).marks;
+    let swapped = 0;
+    const later = tampered((flow) => {
+      if (flow.mode === 'playing' && swapped < 3 && flow.game.tick % 40 === 20) {
+        flow.game = JSON.parse(JSON.stringify(flow.game));
+        swapped += 1;
+      }
+    });
+    const got = digests(later, RUNS[0], scripted(7), 300, REPRODUCE_S1);
+    assert.ok(swapped > 0, 'a game object the harness has not seen was made');
+    assert.deepEqual(got.marks, plain, 'the same digests: the tuning is not part of what is hashed');
+    assert.notDeepEqual(digests(api, RUNS[0], scripted(7), 300, { tuning: { shooterPercent: 0 }, drop: ['bolts'] }).marks, plain, 'tuning left in the hashed state is a different digest');
+  });
+
   test('item 6: the digests tell seeds, skills and scripts apart', () => {
     recordDigests();
   });
