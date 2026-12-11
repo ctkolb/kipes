@@ -510,3 +510,9 @@ test('F-1, S5-M4: a wander step never crosses a hive corner', () => {
     assert.notDeepEqual(cells(s.hunters), [[2, 2]], 'seed ' + seed + ': (1,1) to (2,2) past the hive on (2,1) is closed');
   }
 });
+
+test('item 3: direct moveHunters returns zero on an empty list without using the level', () => {
+  const s = { hunters: [] };
+  assert.equal(api.moveHunters(s, 0), 0);
+  assert.deepEqual(s, { hunters: [] });
+});
