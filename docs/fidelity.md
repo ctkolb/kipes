@@ -180,6 +180,7 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `scoreShooter` | 25 | Points for each shooter a shot destroys, on NORMAL, scaled by the skill and rounded down for each shooter: 12 on EASY, 25 on NORMAL, 50 on HARD (D-12). | SCR-2 | scoring |
 | `shooterRange` | 20 | Most cells between a shooter and the player on one of the eight lines for it to fire; every step between them must pass the step rule with walls and hives solid (D-12). | SHT-1 | shooters |
 | `shooterCooldown` | 90 | Ticks after a shooter fires before it can fire again: 3.0 s at 30 Hz. It counts down in the firing tick too, so the next shot is possible exactly 90 ticks later (D-12). | SHT-6 | shooters |
+| `boltPer` | 12 | Ticks over which a projectile's speed is counted: `boltDown` and `boltAcross` of the skill are cells per this many ticks, carried tick to tick, one cell at a time (D-12). | SHT-1 | shooters |
 | `scoreHive` | 100 | Points for each hive a shot destroys, on NORMAL; a hit that does not destroy it scores nothing (D-8). | SCR-3 | scoring |
 | `scoreLevel` | 250 | Points for clearing a level, times the level number, on NORMAL (D-9). | SCO-4 | scoring, levels |
 | `respawnClearRadius` | 12 | Chebyshev radius around the level start in which hunters are removed when the player respawns (D-9; was 6). | LIV-3 | lives |
@@ -279,6 +280,8 @@ HARD's starting hunter down-step interval delta is -2 ticks (D-12; was -1).
 | `capStepDelta` | 0 | 0 | 1 | Added to the cap's increase per level (D-12). |
 | `beatMinDelta` | 2 | 0 | -1 | Added to the minimum hunter interval (D-12). |
 | `shooterPercent` | 5 | 10 | 20 | Percent of new hunters that are shooters at level 1; each later level adds a quarter of it, rounded down, up to twice it: EASY 5, 6, 7, 8, 10; NORMAL 10, 12, 15, 17, 20; HARD 20, 25, 30, 35, 40 (D-12). |
+| `boltDown` | 4 | 6 | 12 | Projectile speed in cells per `boltPer` ticks for every direction that changes y (D-12). |
+| `boltAcross` | 6 | 9 | 18 | Projectile speed in cells per `boltPer` ticks for east and west (D-12). |
 
 Reading notes for v0.2.0 (D-9; test notes for the rules above, and the list of earlier notes they replace):
 

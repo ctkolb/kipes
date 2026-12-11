@@ -178,6 +178,9 @@
   drawn(SHOOTER_FACE.grin, 3, '########/########/#.#..#.#/#.#..#.#/#......#/#.####.#/#.#..#.#/#..##..#/#......#/########');
   drawn(FACE.player, 3, '..####../.######./########/##.##.##/##.##.##/########/##.##.##/###..###/.######./..####..');
 
+  // 0x04 is the diamond of a shooter's projectile (rows 5-10).
+  drawn(0x04, 5, '...##.../..####../.######./.######./..####../...##...');
+
   // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
   drawn(0xf9, 7, '...##.../...##...');
   drawn(0xfe, 6, '..####../..####../..####../..####..');
@@ -913,6 +916,7 @@
       const sy = y - cam.y;
       if (sx >= 0 && sy >= 0 && sx < v.cols && sy < vh) put(b, sx, top + sy, code, at);
     }
+    if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
     g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
     g.hives.forEach(function (h) {
       const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
@@ -987,6 +991,7 @@
       const sy = y - cam.y;
       if (sx >= -1 && sy >= -1 && sx <= v.cols && sy <= vh) put(b, sx + 1, sy + 1, code, at);
     }
+    if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
     g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
     g.hives.forEach(function (h) {
       const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
@@ -1138,6 +1143,7 @@
     scoreShooter: 25,
     shooterRange: 20,
     shooterCooldown: 90,
+    boltPer: 12,
     scoreHive: 100,
     scoreLevel: 250,
     respawnClearRadius: 12,
@@ -1168,9 +1174,9 @@
   // delta, and every score by a percentage. compass says whether the HUD
   // points at the nearest hive. NORMAL changes nothing.
   const SKILLS = Object.freeze([
-    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, capStepDelta: 0, beatDelta: 2, beatMinDelta: 2, shooterPercent: 5, sensePercent: 60, scorePercent: 50, compass: true }),
-    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, capStepDelta: 0, beatDelta: 0, beatMinDelta: 0, shooterPercent: 10, sensePercent: 100, scorePercent: 100, compass: true }),
-    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, capStepDelta: 1, beatDelta: -2, beatMinDelta: -1, shooterPercent: 20, sensePercent: 150, scorePercent: 200, compass: false }),
+    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, capStepDelta: 0, beatDelta: 2, beatMinDelta: 2, shooterPercent: 5, boltDown: 4, boltAcross: 6, sensePercent: 60, scorePercent: 50, compass: true }),
+    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, capStepDelta: 0, beatDelta: 0, beatMinDelta: 0, shooterPercent: 10, boltDown: 6, boltAcross: 9, sensePercent: 100, scorePercent: 100, compass: true }),
+    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, capStepDelta: 1, beatDelta: -2, beatMinDelta: -1, shooterPercent: 20, boltDown: 12, boltAcross: 18, sensePercent: 150, scorePercent: 200, compass: false }),
   ]);
   const DEFAULT_SKILL = 1;
 
@@ -1964,6 +1970,7 @@
       kept++;
     }
     state.hunters.length = kept;
+    if (Array.isArray(state.bolts)) state.bolts.length = 0;
   }
 
   // -- spawning --
@@ -2042,6 +2049,64 @@
     }
   }
 
+  // How many cells each projectile moves in this tick: it adds the speed of
+  // the skill (cells per boltPer ticks, down for every direction that changes
+  // y, across otherwise) to its carry, and each whole boltPer is one cell. A
+  // Map from the projectile to 0, 1 or 2; it is never stored.
+  function dueBolts(state) {
+    const cells = new Map();
+    if (!Array.isArray(state.bolts)) return cells;
+    const sk = SKILLS[skillIndex(state.skill)];
+    for (let i = 0; i < state.bolts.length; i++) {
+      const b = state.bolts[i];
+      b.acc = (isCount(b.acc) ? b.acc : 0) + (DIRS[b.facing].dy === 0 ? sk.boltAcross : sk.boltDown);
+      const n = Math.floor(b.acc / RULES.boltPer);
+      b.acc -= n * RULES.boltPer;
+      cells.set(b, n);
+    }
+    return cells;
+  }
+
+  // One sub-step of the flight: every projectile due for more than `sub`
+  // cells moves one cell by the step rule with walls and hives solid, and is
+  // removed when that step is refused (a wall, a hive, a corner of either,
+  // the level edge). Hunters and shots do not stop it.
+  function moveBolts(state, cells, sub) {
+    const bolts = state.bolts;
+    if (!Array.isArray(bolts) || bolts.length === 0) return;
+    let solid = null;
+    let kept = 0;
+    for (let i = 0; i < bolts.length; i++) {
+      const b = bolts[i];
+      if (cells.get(b) > sub) {
+        if (solid === null) solid = hiveMask(state);
+        const d = DIRS[b.facing];
+        if (!hiveStepOpen(state.level, solid, b.x, b.y, d.dx, d.dy)) continue;
+        b.x += d.dx;
+        b.y += d.dy;
+      }
+      bolts[kept] = b;
+      kept++;
+    }
+    bolts.length = kept;
+  }
+
+  // Every projectile on the player's cell is spent and counts as one hit.
+  function boltHits(state) {
+    const bolts = state.bolts;
+    if (!Array.isArray(bolts) || bolts.length === 0) return 0;
+    const p = state.player;
+    let kept = 0;
+    for (let i = 0; i < bolts.length; i++) {
+      if (bolts[i].x === p.x && bolts[i].y === p.y) continue;
+      bolts[kept] = bolts[i];
+      kept++;
+    }
+    const hits = bolts.length - kept;
+    bolts.length = kept;
+    return hits;
+  }
+
   // The shooters fire, in array order. A shooter fires one projectile when
   // its mood is 'chase', the hunters do not gloat, its cooldown is 0, none of
   // its projectiles is in flight, and the player stands on one of the eight
@@ -2118,6 +2183,7 @@
       p.facing = facingOf(move.dx, move.dy);
       p.moveWait = playerStepTicks(move.dy) - 1;
     }
+    let bolted = boltHits(state);
     let fresh = null;
     if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
     if (fresh !== null) {
@@ -2127,12 +2193,15 @@
     const huntersBefore = state.hunters.slice();
     const hivesBefore = state.hives.slice();
     const hpBefore = hivesBefore.map(function (hv) { return hv.hp; });
-    const first = advanceShots(state, RULES.shotSpeed, fresh);
-    for (let cell = RULES.shotSpeed; cell < RULES.shotSpeedAcross; cell++) {
-      moveShots(state, fresh, true);
+    const first = { hunters: 0, hives: 0 };
+    const flying = dueBolts(state);
+    for (let sub = 0; sub < RULES.shotSpeedAcross; sub++) {
+      moveShots(state, fresh, sub >= RULES.shotSpeed);
       const hit = resolveShotHits(state);
       first.hunters += hit.hunters;
       first.hives += hit.hives;
+      moveBolts(state, flying, sub);
+      bolted += boltHits(state);
     }
     actHunters(state, RULES.hunterWanderPercent, skill.noticeDist, skill.loseDist, level.hunterMoveEvery);
     const second = resolveShotHits(state);
@@ -2153,7 +2222,10 @@
         if (state.hunters.indexOf(huntersBefore[i]) < 0) scareNear(state, huntersBefore[i].x, huntersBefore[i].y);
       }
     }
-    if (fireShooters(state)) events.push('shooterFire');
+    if (fireShooters(state)) {
+      events.push('shooterFire');
+      bolted += boltHits(state);
+    }
     if (downed > 0) {
       events.push('hiveDown');
     } else {
@@ -2164,7 +2236,8 @@
         }
       }
     }
-    const touched = resolveContact(state);
+    const touched = resolveContact(state) + bolted;
+    state.contacts += bolted;
     if (touched > 0) {
       state.lives = Math.max(0, state.lives - touched);
       events.push('lifeLost');
@@ -2213,6 +2286,7 @@
     state.level = level;
     state.player = { x: level.start.x, y: level.start.y, facing: RULES.initialFacing, moveWait: 0 };
     state.shots = [];
+    if (Array.isArray(state.bolts)) state.bolts = [];
     state.hunters = [];
     state.hives = [];
     state.since = state.tick;
