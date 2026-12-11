@@ -1846,6 +1846,7 @@
   // The direct moveHunters path runs one act for every hunter.
   function actHunters(state, wanderPercent, notice, lose, downTicks) {
     const hunters = state.hunters;
+    if (hunters.length === 0) return 0;
     const scheduled = downTicks !== undefined;
     const firstBeat = scheduled && (state.tick + 1) % downTicks === 0;
     const w = state.level.w;
