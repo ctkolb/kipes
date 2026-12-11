@@ -150,6 +150,7 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `playfieldY` | 1 | Screen row of the view's top edge; row 0 is the HUD (D-5). | ASM-4 | maze, view |
 | `tickHz` | 30 | Fixed simulation ticks per second (D-5). | TIM-1 | architecture |
 | `playerMoveEvery` | 3 | Ticks between player steps: 10 cells per second at 30 Hz (D-5). | MOV-4 | movement |
+| `playerMoveEveryAcross` | 2 | Ticks between east or west steps. A step that changes y, including a diagonal, uses `playerMoveEvery`. The view glides for the duration of the step that moved it (D-12). | MOV-4, SCL-1 | movement, scroll, scroll-page |
 | `playerStartX` | 125 | Start cell column: inside the room at the middle of the level (D-9; was 39). | LVL-1 | maze, movement |
 | `playerStartY` | 37 | Start cell row (D-9; was 11). | LVL-1 | maze, movement |
 | `initialFacing` | 2 | Facing at game start: index into the eight directions, clockwise from north (0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW); 2 is east (D-5). | CTL-4, MOV-3 | movement |

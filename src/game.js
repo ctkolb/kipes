@@ -1092,6 +1092,7 @@
     playfieldY: 1,
     tickHz: 30,
     playerMoveEvery: 3,
+    playerMoveEveryAcross: 2,
     playerStartX: 125,
     playerStartY: 37,
     initialFacing: 2,
@@ -1390,7 +1391,7 @@
   }
 
   function playerStepTicks(dy) {
-    return RULES.playerMoveEvery;
+    return dy === 0 ? RULES.playerMoveEveryAcross : RULES.playerMoveEvery;
   }
 
   function facingOf(dx, dy) {
@@ -2036,7 +2037,7 @@
       p.x += move.dx;
       p.y += move.dy;
       p.facing = facingOf(move.dx, move.dy);
-      p.moveWait = RULES.playerMoveEvery - 1;
+      p.moveWait = playerStepTicks(move.dy) - 1;
     }
     let fresh = null;
     if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
