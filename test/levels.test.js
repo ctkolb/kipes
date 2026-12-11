@@ -65,11 +65,17 @@ const TABLE = [
 ];
 // The first level on which all four numbers sit at their limits.
 const TOP = 15;
+// Item 7: the shooter share in percent, levels 1 to 12, EASY, NORMAL, HARD.
+const SHARE = [
+  [5, 6, 7, 8, 10, 10, 10, 10, 10, 10, 10, 10],
+  [10, 12, 15, 17, 20, 20, 20, 20, 20, 20, 20, 20],
+  [20, 25, 30, 35, 40, 40, 40, 40, 40, 40, 40, 40],
+];
 
 test('S6-DF1, LVL-3: difficulty(1) equals the RULES base values, and NORMAL is the skill when none is given', () => {
   need();
-  assert.deepEqual(api.difficulty(1), { hiveCount: R.hiveCount, spawnEvery: R.spawnEvery, hunterCap: R.hunterCap, hunterMoveEvery: R.hunterMoveEvery });
-  assert.deepEqual(Object.keys(api.difficulty(1)).sort(), ['hiveCount', 'hunterCap', 'hunterMoveEvery', 'spawnEvery']);
+  assert.deepEqual(api.difficulty(1), { hiveCount: R.hiveCount, spawnEvery: R.spawnEvery, hunterCap: R.hunterCap, hunterMoveEvery: R.hunterMoveEvery, shooterPercent: 10 });
+  assert.deepEqual(Object.keys(api.difficulty(1)).sort(), ['hiveCount', 'hunterCap', 'hunterMoveEvery', 'shooterPercent', 'spawnEvery']);
   for (let n = 1; n <= 12; n++) assert.deepEqual(api.difficulty(n), api.difficulty(n, 1), 'level ' + n);
 });
 
@@ -82,6 +88,7 @@ test('S6-DF2, LVL-3, items 5 and 6: difficulty for levels 1 to 12 on each skill 
         spawnEvery: expected.spawn[i],
         hunterCap: expected.cap[i],
         hunterMoveEvery: expected.down[i],
+        shooterPercent: SHARE[skill][i],
       }, api.SKILLS[skill].name + ', level ' + (i + 1));
     }
   }
@@ -109,9 +116,23 @@ test('S6-DF3, LVL-3: every level to the top one is harder in some parameter and 
     const d = api.difficulty(n);
     assert.ok(d.hiveCount <= R.hiveCountMax && d.spawnEvery >= R.spawnEveryMin && d.hunterCap <= R.hunterCapMax && d.hunterMoveEvery >= R.hunterMoveEveryMin);
   }
-  assert.deepEqual(api.difficulty(TOP), { hiveCount: R.hiveCountMax, spawnEvery: R.spawnEveryMin, hunterCap: R.hunterCapMax, hunterMoveEvery: R.hunterMoveEveryMin });
+  assert.deepEqual(api.difficulty(TOP), { hiveCount: R.hiveCountMax, spawnEvery: R.spawnEveryMin, hunterCap: R.hunterCapMax, hunterMoveEvery: R.hunterMoveEveryMin, shooterPercent: 20 });
   assert.ok(api.difficulty(TOP).hunterMoveEvery < R.hunterMoveEvery);
   assert.ok(api.difficulty(TOP).hunterMoveEvery > 0);
+});
+
+test('item 7: the shooter share table, levels 1 to 8 on each skill', () => {
+  need();
+  assert.deepEqual(api.SKILLS.map((skill) => skill.shooterPercent), [5, 10, 20]);
+  for (let skill = 0; skill < 3; skill++) {
+    for (let level = 1; level <= 8; level++) {
+      assert.equal(api.difficulty(level, skill).shooterPercent, SHARE[skill][level - 1], api.SKILLS[skill].name + ', level ' + level);
+    }
+  }
+  assert.deepEqual([1, 2, 3, 4, 5].map((l) => api.difficulty(l, 0).shooterPercent), [5, 6, 7, 8, 10]);
+  assert.deepEqual([1, 2, 3, 4, 5].map((l) => api.difficulty(l, 1).shooterPercent), [10, 12, 15, 17, 20]);
+  assert.deepEqual([1, 2, 3, 4, 5].map((l) => api.difficulty(l, 2).shooterPercent), [20, 25, 30, 35, 40]);
+  for (const level of [6, 7, 50, 1000000]) assert.deepEqual([0, 1, 2].map((k) => api.difficulty(level, k).shooterPercent), [10, 20, 40]);
 });
 
 test('S6-DF4: difficulty returns a fresh plain object and rejects a bad level', () => {
@@ -157,6 +178,7 @@ test('S6-DF6, LVL-3: the hunter cap and the spawn timer come from the level numb
       for (let i = 0; i < count; i++) s.hunters.push({ x: 4 + (i % 30), y: i < 30 ? 5 : 1 });
       const r = { s: s.rng.s };
       api.rngInt(r, 8);
+      if (spawns) api.rngInt(r, 100);
       const wait = every - 1 + api.rngInt(r, R.spawnJitter + 1);
       api.step(s, {});
       assert.equal(s.hunters.length, spawns ? count + 1 : count, 'level ' + level + ' with ' + count);
@@ -448,6 +470,6 @@ test('S6-LV9, D-7: newGame still places no hives and level 1 keeps the D-7 value
     const s = api.newGame(seed);
     assert.deepEqual(s.hives, []);
     assert.equal(s.level.number, 1);
-    assert.deepEqual(api.difficulty(s.level.number), { hiveCount: R.hiveCount, spawnEvery: R.spawnEvery, hunterCap: R.hunterCap, hunterMoveEvery: R.hunterMoveEvery });
+    assert.deepEqual(api.difficulty(s.level.number), { hiveCount: R.hiveCount, spawnEvery: R.spawnEvery, hunterCap: R.hunterCap, hunterMoveEvery: R.hunterMoveEvery, shooterPercent: 10 });
   }
 });

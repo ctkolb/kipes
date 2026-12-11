@@ -306,9 +306,9 @@ test('FID-2: docs/fidelity.md lists the skill levels as the code has them', () =
   }
 });
 
-test('FID-2: the D-12 skill rows list each cap step delta and hunter move floor delta', () => {
+test('FID-2: the D-12 skill rows list each cap step delta, hunter move floor delta and shooter share', () => {
   const doc = read('docs/fidelity.md');
-  for (const [key, values] of [['capStepDelta', [0, 0, 1]], ['beatMinDelta', [2, 0, -1]]]) {
+  for (const [key, values] of [['capStepDelta', [0, 0, 1]], ['beatMinDelta', [2, 0, -1]], ['shooterPercent', [5, 10, 20]]]) {
     assert.deepEqual(api.SKILLS.map((skill) => skill[key]), values, key);
     const row = '| `' + key + '` | ' + values.join(' | ') + ' |';
     const line = doc.split('\n').find((entry) => entry.startsWith(row));

@@ -70,8 +70,8 @@ test('D-9 skills: EASY is easier and HARD is harder in every number, and the sco
       for (const key of Object.keys(d)) assert.ok(Number.isInteger(d[key]) && d[key] >= 1, key + ' level ' + level);
     }
   }
-  assert.deepEqual(api.difficulty(1, 0), { hiveCount: 3, spawnEvery: 180, hunterCap: 12, hunterMoveEvery: 9 });
-  assert.deepEqual(api.difficulty(1, 2), { hiveCount: 5, spawnEvery: 84, hunterCap: 20, hunterMoveEvery: 5 });
+  assert.deepEqual(api.difficulty(1, 0), { hiveCount: 3, spawnEvery: 180, hunterCap: 12, hunterMoveEvery: 9, shooterPercent: 5 });
+  assert.deepEqual(api.difficulty(1, 2), { hiveCount: 5, spawnEvery: 84, hunterCap: 20, hunterMoveEvery: 5, shooterPercent: 20 });
   assert.equal(api.difficulty(50, 2).hunterMoveEvery, 4, 'HARD keeps its four-tick floor');
 });
 

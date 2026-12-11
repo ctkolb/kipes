@@ -4,6 +4,8 @@
 // mode, game state and flow RNG after each flow step into a SHA-256 chain,
 // with a checkpoint every 250 game ticks. The separate input pin detects
 // changes to the scripted input even when the game has not used it yet.
+// S2 (item 18): with the shooter share 0 (state.tuning, set on every game the flow makes)
+// the game reproduces EXPECTED_S1 exactly; with the real share it equals EXPECTED_S2.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -54,17 +56,43 @@ function hiveSetup(flow) {
   g.player.facing = 2;
 }
 
+// What the S1 file hashed is the game without the keys a later stage added. A key removed here is
+// first checked: it must be absent or hold the value the comparison names. Every other key keeps its place.
+function projected(game, drop) {
+  const out = {};
+  for (const key of Object.keys(game)) {
+    if (!drop.includes(key)) out[key] = game[key];
+  }
+  return out;
+}
+
+// The reproduce run of S2: share 0 through the tuning seam; bolts empty or absent; no shooter ever exists.
+const REPRODUCE_S1 = { tuning: { shooterPercent: 0 }, drop: ['bolts', 'tuning'] };
+
+function assertReproducible(flow, reproduce, where) {
+  const g = flow.game;
+  assert.deepEqual(g.tuning, reproduce.tuning, where + ': tuning holds the override on every game');
+  assert.ok(g.bolts === undefined || (Array.isArray(g.bolts) && g.bolts.length === 0), where + ': bolts stay empty');
+  for (const h of g.hunters) {
+    for (const key of ['kind', 'id', 'cool']) assert.ok(!Object.hasOwn(h, key), where + ': no hunter has a ' + key);
+  }
+  assert.ok(!flow.events.includes('shooterFire'), where + ': no shooterFire event');
+}
+
 // Runs the flow up to the tick limit, counting only steps taken while playing.
 // Returns a digest checkpoint every CHECK game ticks.
-function digests(game, { seed, skill, scenario }, input, tickLimit) {
+function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
   const flow = game.createFlow(seed);
   flow.settings.skill = skill;
   let chain = '';
   const marks = [];
   const seen = {};
+  const tuned = new WeakSet();
   let ticks = 0;
   let setUp = scenario !== 'hive';
   let maxLevel = 1;
+  const reach = { shooterFire: 0, hit: 0, cancel: 0 };
+  let before = null;
   for (let i = 0; ticks < tickLimit && i < STEPS * 3; i++) {
     let step;
     if (flow.mode === 'title') step = { enter: true };
@@ -77,17 +105,30 @@ function digests(game, { seed, skill, scenario }, input, tickLimit) {
     } else if (scenario === 'hive' && ticks < 60) step = { dx: 0, dy: 0, fire: true };
     else step = input(i);
     const playing = flow.mode === 'playing';
+    before = playing && flow.game !== null ? { bolts: Array.isArray(flow.game.bolts) ? flow.game.bolts.length : 0, shots: flow.game.shots.length, lives: flow.game.lives } : null;
     game.flowStep(flow, step);
+    if (reproduce && flow.game !== null && !tuned.has(flow.game)) {
+      flow.game.tuning = Object.assign({}, reproduce.tuning);
+      tuned.add(flow.game);
+    }
     for (const e of flow.events) seen[e] = (seen[e] || 0) + 1;
     if (flow.game !== null) maxLevel = Math.max(maxLevel, flow.game.level.number);
-    const json = JSON.stringify([flow.mode, flow.game, flow.rng]);
+    if (reproduce && flow.game !== null) assertReproducible(flow, reproduce, 'step ' + i);
+    if (before !== null && flow.game !== null) {
+      const g = flow.game;
+      const bolts = Array.isArray(g.bolts) ? g.bolts.length : 0;
+      if (flow.events.includes('shooterFire')) reach.shooterFire += 1;
+      if (flow.events.includes('lifeLost') && g.contacts > 0 && before.bolts > 0 && bolts < before.bolts && !flow.events.includes('kill')) reach.hit += 1;
+      if (before.bolts > 0 && bolts < before.bolts && g.shots.length < before.shots && !flow.events.includes('lifeLost') && !flow.events.includes('kill') && !flow.events.includes('hiveHit') && !flow.events.includes('hiveDown')) reach.cancel += 1;
+    }
+    const json = JSON.stringify([flow.mode, flow.game !== null && reproduce ? projected(flow.game, reproduce.drop) : flow.game, flow.rng]);
     chain = crypto.createHash('sha256').update(chain + json).digest('hex');
     if (playing) {
       ticks += 1;
       if (ticks % CHECK === 0) marks.push(chain.slice(0, 16));
     }
   }
-  return { marks: marks, ticks: ticks, events: seen, level: maxLevel };
+  return { marks: marks, ticks: ticks, events: seen, level: maxLevel, reach: reach };
 }
 
 const RUNS = [];
@@ -124,7 +165,7 @@ const EXPECTED_S1 = {
   'hive:7/2': ['587aece257f9646b', '95fe6565fad18cac', '0166486fed65e888', '053b89f83dc4d191', '13406e8dd9b98efd', 'af8bfa2a595cd4bc', 'd2b0557d93c22afb', '2689952af42abbba'],
 };
 
-function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS } = {}) {
+function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reproduce = null, reach = null } = {}) {
   const { key, seed, skill, scenario } = run;
   const scriptSeed = seed * 7 + skill;
   const input = inputScript(scriptSeed);
@@ -132,7 +173,8 @@ function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS } = {})
   const pin = crypto.createHash('sha256').update(JSON.stringify(samples)).digest('hex');
   assert.equal(pin, INPUT_PIN[key], key + ': the scripted input matches its pin');
 
-  const got = digests(api, run, inputScript(scriptSeed), tickLimit);
+  const got = digests(api, run, inputScript(scriptSeed), tickLimit, reproduce);
+  if (reach !== null) for (const key of Object.keys(got.reach)) reach[key] += got.reach[key];
   assert.equal(got.ticks, 2000, key + ': exactly 2,000 game ticks ran');
   if (scenario === 'hive') {
     const { hiveHit, hiveDown, levelClear } = got.events;
@@ -151,15 +193,17 @@ function recordDigests(options) {
 }
 
 if (process.env.KIPES_RECORD) {
-  console.log(JSON.stringify(recordDigests(), null, 2));
+  // KIPES_RECORD=1 prints this stage's own marks (the real shares); KIPES_RECORD=reproduce prints the
+  // marks of the run that reproduces S1 (share 0), which must equal EXPECTED_S1. Both run every assertion first.
+  console.log(JSON.stringify(recordDigests(process.env.KIPES_RECORD === 'reproduce' ? { reproduce: REPRODUCE_S1 } : undefined), null, 2));
 } else {
   for (const run of RUNS) {
     const scenario = run.scenario === 'hive' ? 'hive run, ' : '';
     const skill = api.SKILLS[run.skill].name;
-    test('item 18 (S1): ' + scenario + 'seed ' + run.seed + ', skill ' + skill + ' equals the state recorded at the end of S1', () => {
+    test('item 18 (S2 reproduces S1): ' + scenario + 'seed ' + run.seed + ', skill ' + skill + ' with the shooter share 0 equals the state recorded at the end of S1', () => {
       const expected = EXPECTED_S1[run.key];
       assert.ok(Array.isArray(expected) && expected.length === STEPS / CHECK, 'eight checkpoints recorded at S1');
-      assert.deepEqual(checkedDigests(run), expected);
+      assert.deepEqual(checkedDigests(run, { reproduce: REPRODUCE_S1 }), expected);
     });
   }
 
