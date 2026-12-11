@@ -316,6 +316,8 @@ player off centre; a fourth difficulty level; any other power-up or weapon; shoo
 the eight directions or lead the player; touch controls; a review of v0.2.x as a whole. If an
 item cannot be done without touching an excluded area, STOP and ask.
 
+**S1 owner playtest (2026-12-11).** The owner opened `index.html` from disk and played the S1 build at commit bc1d318 in Firefox 162.0 (aarch64), on EASY, NORMAL and HARD, and said: "all seems good to me." No value was asked to change. The owner did not say which scroll modes or how many of the eight directions were played, nor whether the sound was heard; this record claims none of those. S1 (items 1 to 6 and the S1 part of 18) is closed on this statement and on the review and checks of the stage; the feel of the changes is the owner's judgment as quoted and no role adds to it.
+
 ## Pending
 
 - None for OG-1; see D-3.
