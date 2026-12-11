@@ -645,9 +645,14 @@
   // The scroll tracker remembers the last camera change and says when a view
   // change is to be shown at once.
 
-  // How long a glide lasts, in milliseconds: one player step.
-  function glideMs() {
-    return (RULES.playerMoveEvery * 1000) / RULES.tickHz;
+  function checkGlideTicks(ticks) {
+    if (!Number.isInteger(ticks) || ticks < 1) throw new RangeError('glide ticks must be a positive whole number');
+  }
+
+  // How long one player step lasts, in milliseconds.
+  function glideMs(ticks = RULES.playerMoveEvery) {
+    checkGlideTicks(ticks);
+    return (ticks * 1000) / RULES.tickHz;
   }
 
   function checkCamera(c, name) {
@@ -658,19 +663,20 @@
 
   // The pixel offset { x, y } to add to the maze: it starts one cell behind
   // (the picture of the old view) and shrinks in a straight line to 0 over
-  // glideMs(), rounded to whole pixels, so it only moves toward rest. A
+  // its step time, rounded to whole pixels, so it only moves toward rest. A
   // camera change of more than one cell on either axis is shown at once
   // (0, 0 on both axes), and so is an axis whose camera did not move. A time
   // before the step counts as its start.
-  function glideOffset(from, to, elapsedMs, scale) {
+  function glideOffset(from, to, elapsedMs, scale, ticks = RULES.playerMoveEvery) {
     checkCamera(from, 'from');
     checkCamera(to, 'to');
     if (typeof elapsedMs !== 'number' || Number.isNaN(elapsedMs)) throw new RangeError('elapsedMs must be a number');
     checkScale(scale);
+    const duration = glideMs(ticks);
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return { x: 0, y: 0 };
-    const left = 1 - Math.max(0, Math.min(1, elapsedMs / glideMs()));
+    const left = 1 - Math.max(0, Math.min(1, elapsedMs / duration));
     return {
       x: dx * Math.round(CELL_W * scale * left) || 0,
       y: dy * Math.round(CELL_H * scale * left) || 0,
@@ -693,27 +699,30 @@
   // level, the view size in cells and the font scale); a different key never
   // glides.
   function createScroll() {
-    return { key: null, from: null, to: null, at: 0 };
+    return { key: null, from: null, to: null, at: 0, ticks: RULES.playerMoveEvery };
   }
 
   // Notes the camera `cam` after the game tick `tick`. A new key, or snap
   // true (a respawn), shows the view at once; a camera change otherwise starts
-  // a glide from the old camera, finishing any glide still running.
-  function noteScroll(sc, key, cam, tick, snap) {
+  // a glide from the old camera for the given step time in ticks.
+  function noteScroll(sc, key, cam, tick, snap, ticks = RULES.playerMoveEvery) {
     checkKey(key);
     checkCamera(cam, 'cam');
     if (!Number.isSafeInteger(tick)) throw new RangeError('tick must be a whole number');
+    checkGlideTicks(ticks);
     if (snap === true || !sameKey(sc.key, key) || sc.to === null) {
       sc.key = key.slice();
       sc.from = { x: cam.x, y: cam.y };
       sc.to = { x: cam.x, y: cam.y };
       sc.at = tick;
+      sc.ticks = ticks;
       return;
     }
     if (cam.x === sc.to.x && cam.y === sc.to.y) return;
     sc.from = sc.to;
     sc.to = { x: cam.x, y: cam.y };
     sc.at = tick;
+    sc.ticks = ticks;
   }
 
   // Ends any glide at once (the game paused or ended).
@@ -730,11 +739,11 @@
     if (typeof leftoverMs !== 'number' || !Number.isFinite(leftoverMs) || leftoverMs < 0) throw new RangeError('leftoverMs must be a number of at least 0');
     checkScale(scale);
     if (sc.to === null || !sameKey(sc.key, key)) return { x: 0, y: 0 };
-    return glideOffset(sc.from, sc.to, ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs, scale);
+    return glideOffset(sc.from, sc.to, ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs, scale, sc.ticks);
   }
 
   // Whether a glide is still running: the camera moved by one cell (or less
-  // on each axis) and less than glideMs() has passed. The offset may already
+  // on each axis) and less than its step time has passed. The offset may already
   // round to 0 inside a glide; the glide is over only when its time is.
   function scrollActive(sc, key, tick, leftoverMs, scale) {
     scrollOffset(sc, key, tick, leftoverMs, scale);
@@ -742,7 +751,7 @@
     const dx = sc.to.x - sc.from.x;
     const dy = sc.to.y - sc.from.y;
     if ((dx === 0 && dy === 0) || Math.abs(dx) > 1 || Math.abs(dy) > 1) return false;
-    return ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs < glideMs();
+    return ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs < glideMs(sc.ticks);
   }
 
   // Up to two arrows that point from the player to the nearest hive, or ''
@@ -1378,6 +1387,10 @@
       if (!isFree(level, x, y + dy)) return false;
     }
     return true;
+  }
+
+  function playerStepTicks(dy) {
+    return RULES.playerMoveEvery;
   }
 
   function facingOf(dx, dy) {
@@ -2968,7 +2981,8 @@
       const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
       const g = flow.game;
       const cam = cameraFor(g.level, g.player, view.cols, view.rows - RULES.playfieldY);
-      noteScroll(scroll, scrollKey(view), cam, g.tick, flow.events.indexOf('lifeLost') >= 0);
+      const ticks = playerStepTicks(DIRS[g.player.facing].dy);
+      noteScroll(scroll, scrollKey(view), cam, g.tick, flow.events.indexOf('lifeLost') >= 0, ticks);
     }
 
     function gliding() {
