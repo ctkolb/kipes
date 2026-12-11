@@ -1136,6 +1136,8 @@
     startLives: 5,
     scoreHunter: 10,
     scoreShooter: 25,
+    shooterRange: 20,
+    shooterCooldown: 90,
     scoreHive: 100,
     scoreLevel: 250,
     respawnClearRadius: 12,
@@ -1471,6 +1473,7 @@
       gloat: 0,
       events: [],
       status: 'play',
+      bolts: [],
     };
   }
 
@@ -2039,6 +2042,40 @@
     }
   }
 
+  // The shooters fire, in array order. A shooter fires one projectile when
+  // its mood is 'chase', the hunters do not gloat, its cooldown is 0, none of
+  // its projectiles is in flight, and the player stands on one of the eight
+  // lines from it, at most shooterRange cells away, with every step to the
+  // player passing the step rule with hives solid (walls, hives, and the
+  // corner rule on a diagonal). The projectile stands on the cell next to the
+  // shooter on that line; the cooldown is shooterCooldown. No draw. Returns
+  // whether any shooter fired.
+  function fireShooters(state) {
+    const p = state.player;
+    let solid = null;
+    let fired = false;
+    for (let i = 0; i < state.hunters.length; i++) {
+      const hu = state.hunters[i];
+      if (hu.kind !== 'shooter' || hu.mood !== 'chase' || state.gloat > 0 || hu.cool !== 0 || !isCount(hu.id)) continue;
+      const ax = p.x - hu.x;
+      const ay = p.y - hu.y;
+      const n = Math.max(Math.abs(ax), Math.abs(ay));
+      if (n < 1 || n > RULES.shooterRange || (ax !== 0 && ay !== 0 && Math.abs(ax) !== Math.abs(ay))) continue;
+      if (Array.isArray(state.bolts) && state.bolts.some(function (b) { return b.by === hu.id; })) continue;
+      const dx = Math.sign(ax);
+      const dy = Math.sign(ay);
+      if (solid === null) solid = hiveMask(state);
+      let clear = true;
+      for (let k = 0; k < n && clear; k++) clear = hiveStepOpen(state.level, solid, hu.x + k * dx, hu.y + k * dy, dx, dy);
+      if (!clear) continue;
+      if (!Array.isArray(state.bolts)) state.bolts = [];
+      state.bolts.push({ x: hu.x + dx, y: hu.y + dy, facing: facingOf(dx, dy), acc: 0, by: hu.id });
+      hu.cool = RULES.shooterCooldown;
+      fired = true;
+    }
+    return fired;
+  }
+
   // Exactly one tick, in place. A bad input throws before anything changes.
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
@@ -2116,6 +2153,7 @@
         if (state.hunters.indexOf(huntersBefore[i]) < 0) scareNear(state, huntersBefore[i].x, huntersBefore[i].y);
       }
     }
+    if (fireShooters(state)) events.push('shooterFire');
     if (downed > 0) {
       events.push('hiveDown');
     } else {
@@ -2144,6 +2182,9 @@
       state.status = 'clear';
       state.score += (RULES.scoreLevel * state.level.number * skill.scorePercent) / 100;
       events.push('levelClear');
+    }
+    for (let i = 0; i < state.hunters.length; i++) {
+      if (state.hunters[i].kind === 'shooter' && isCount(state.hunters[i].cool) && state.hunters[i].cool > 0) state.hunters[i].cool -= 1;
     }
     state.tick += 1;
     return state;

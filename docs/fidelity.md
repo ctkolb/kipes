@@ -178,6 +178,8 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `startLives` | 5 | Lives of a new game on NORMAL; one is lost per hunter contact and none is ever added (D-8). | LIV-1, LIV-2, LIV-5 | lives |
 | `scoreHunter` | 10 | Points for each hunter a shot destroys, on NORMAL (D-8). | SCR-2 | scoring |
 | `scoreShooter` | 25 | Points for each shooter a shot destroys, on NORMAL, scaled by the skill and rounded down for each shooter: 12 on EASY, 25 on NORMAL, 50 on HARD (D-12). | SCR-2 | scoring |
+| `shooterRange` | 20 | Most cells between a shooter and the player on one of the eight lines for it to fire; every step between them must pass the step rule with walls and hives solid (D-12). | SHT-1 | shooters |
+| `shooterCooldown` | 90 | Ticks after a shooter fires before it can fire again: 3.0 s at 30 Hz. It counts down in the firing tick too, so the next shot is possible exactly 90 ticks later (D-12). | SHT-6 | shooters |
 | `scoreHive` | 100 | Points for each hive a shot destroys, on NORMAL; a hit that does not destroy it scores nothing (D-8). | SCR-3 | scoring |
 | `scoreLevel` | 250 | Points for clearing a level, times the level number, on NORMAL (D-9). | SCO-4 | scoring, levels |
 | `respawnClearRadius` | 12 | Chebyshev radius around the level start in which hunters are removed when the player respawns (D-9; was 6). | LIV-3 | lives |
