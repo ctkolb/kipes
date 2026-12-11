@@ -68,7 +68,7 @@ function shortest(level, from, to, hives) {
 
 test('S5-M1, PTH-4, TIM-4: hunters move only on beat ticks, at most one cell at a time', () => {
   need();
-  assert.equal(R.hunterMoveEvery, 6);
+  assert.equal(R.hunterMoveEvery, 7);
   const s = build(room(15, 3), 1, 1, 2);
   s.hunters.push(hunter(12, 1));
   let last = 12;
@@ -80,7 +80,7 @@ test('S5-M1, PTH-4, TIM-4: hunters move only on beat ticks, at most one cell at 
     assert.ok(Math.abs(s.hunters[0].x - last) <= 1);
     last = s.hunters[0].x;
   }
-  assert.deepEqual(moved, moved.map((m, t) => (t + 1) % 6 === 0), 'moves on the ticks whose number plus one divides by 6');
+  assert.deepEqual(moved, moved.map((m, t) => (t + 1) % 7 === 0), 'moves on the ticks whose number plus one divides by 7');
   assert.equal(s.hunters[0].y, 1);
 });
 
@@ -245,7 +245,7 @@ test('S5-M7, COL-6: a hunter that steps onto a shot is destroyed and the shot is
   s.hunters.push(hunter(5, 1));
   s.shots.push(shot(3, 1, 2));
   s.rng = api.createRng(seedWithFirstRoll(50));
-  s.tick = 5;
+  s.tick = 6;
   api.step(s, {});
   assert.deepEqual(s.hunters, []);
   assert.deepEqual(s.shots, []);

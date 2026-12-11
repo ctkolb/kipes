@@ -301,7 +301,7 @@ test('S5-C1, S5-C2, COL-3: a hunter that steps onto the player is removed and co
   needContact();
   const s = build(room(4, 3), 1, 1, 2);
   s.hunters.push(hunter(2, 1));
-  s.tick = 5;
+  s.tick = 6;
   const player = JSON.stringify(s.player);
   api.step(s, {});
   assert.deepEqual(s.hunters, []);
@@ -365,7 +365,7 @@ test('S5-C4, COL-5, COL-6: a hunter killed by a shot in the same tick never make
   s.hunters.push(hunter(2, 1));
   s.shots.push(shot(1, 2, 0));
   s.rng = api.createRng(seedWithFirstRoll(50));
-  s.tick = 5;
+  s.tick = 6;
   api.step(s, {});
   assert.deepEqual(s.hunters, [], 'the shot, resting on the player\'s cell, killed the hunter that arrived there');
   assert.deepEqual(s.shots, []);

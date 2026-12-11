@@ -160,7 +160,7 @@ test('S6-SC4, SCR-4: wall hits, misses, refused fire, moves, spawns and contact 
   const touch = build(room(5, 3), 1, 1);
   touch.rng = api.createRng(quietSeed(1));
   touch.hunters.push(hunter(2, 1));
-  touch.tick = 5;
+  touch.tick = 6;
   api.step(touch, {});
   assert.equal(touch.contacts, 1);
   assert.equal(touch.score, 0, 'contact');
@@ -207,7 +207,7 @@ test('SCR-5 (D-9): the shot that clears the level adds scoreLevel times the leve
 test('S6-SC5: a kill in each of the two hit resolutions of one tick scores both', () => {
   const s = build(room(11, 3), 1, 1);
   s.rng = api.createRng(quietSeed(1));
-  s.tick = 5;
+  s.tick = 6;
   s.hunters.push(hunter(4, 1), hunter(9, 1));
   s.shots.push(shot(3, 1, 2), shot(7, 1, 2));
   api.step(s, {});
@@ -219,7 +219,7 @@ test('S6-SC5: a kill in each of the two hit resolutions of one tick scores both'
 test('S6-SC5: a hunter that steps onto a shot on a beat tick scores once', () => {
   const s = build(room(9, 3), 1, 1);
   s.rng = api.createRng(quietSeed(1));
-  s.tick = 5;
+  s.tick = 6;
   s.hunters.push(hunter(7, 1));
   s.shots.push(shot(5, 1, 2));
   api.step(s, {});

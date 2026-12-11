@@ -96,9 +96,11 @@ const D9_NEW = {
   nameLength: 3,
 };
 const EARLIER = Object.assign({}, D5_VALUES, D6_VALUES, D7_VALUES, D8_VALUES);
-const APPROVED = Object.assign({}, EARLIER, D9_CHANGED, D9_NEW);
-// The value a key has now: the D-9 one where D-9 changed it, else the earlier one.
-const current = (key) => (Object.prototype.hasOwnProperty.call(D9_CHANGED, key) ? D9_CHANGED[key] : EARLIER[key]);
+const V021 = Object.assign({}, EARLIER, D9_CHANGED, D9_NEW);
+const V030_CHANGED = { spawnEvery: 120, hunterCapStep: 1, hunterMoveEvery: 7, hunterMoveEveryMin: 5 };
+const V030_NEW = {};
+const APPROVED = Object.assign({}, V021, V030_CHANGED, V030_NEW);
+const current = (key) => APPROVED[key];
 
 function entryOf(doc, id) {
   const start = doc.indexOf('## ' + id + ' ');
@@ -207,7 +209,7 @@ test('FID-2: docs/decisions.md D-7 records the owner-approved S5 decision text e
 test('FID-2: the nine S5 keys are in RULES with the D-7 values unless D-9 replaced them, and the S5 reading notes are in docs/fidelity.md', () => {
   need();
   for (const key of Object.keys(D7_VALUES)) assert.equal(api.RULES[key], current(key), key);
-  for (const key of ['hiveHits', 'spawnJitter', 'hunterMoveEvery', 'hunterWanderPercent']) assert.equal(api.RULES[key], D7_VALUES[key], key + ' is still the D-7 value');
+  for (const key of ['hiveHits', 'spawnJitter', 'hunterWanderPercent']) assert.equal(api.RULES[key], D7_VALUES[key], key + ' is still the D-7 value');
   const doc = read('docs/fidelity.md');
   assert.match(doc, /SHT-8[^\n]*`TBD`/, 'the accepted SHT-8 rule row keeps its text (D-3)');
   const start = doc.indexOf('Reading notes for S5');
@@ -241,7 +243,7 @@ test('FID-2: docs/decisions.md D-8 records the owner-approved S6 decision text e
 test('FID-2: the twelve S6 keys are in RULES with the D-8 values unless D-9 replaced them', () => {
   need();
   for (const key of Object.keys(D8_VALUES)) assert.equal(api.RULES[key], current(key), key);
-  for (const key of ['startLives', 'scoreHunter', 'scoreHive', 'hiveCountEvery', 'hunterMoveEveryLevels', 'hunterMoveEveryMin']) {
+  for (const key of ['startLives', 'scoreHunter', 'scoreHive', 'hiveCountEvery', 'hunterMoveEveryLevels']) {
     assert.equal(api.RULES[key], D8_VALUES[key], key + ' is still the D-8 value');
   }
   assert.equal(Object.keys(D8_VALUES).length, 12);
@@ -277,6 +279,14 @@ test('FID-2: the Numeric values table marks each row with the decision its value
     const m = /^\|\s*`(\w+)`\s*\|\s*(-?\d+)\s*\|([^|]*)\|/.exec(line);
     if (!m) continue;
     const key = m[1];
+    if (Object.hasOwn(V030_CHANGED, key)) {
+      assert.ok(m[3].includes('(D-12; was ' + V021[key] + ')'), key + ' names D-12 and its v0.2.1 value');
+      continue;
+    }
+    if (Object.hasOwn(V030_NEW, key)) {
+      assert.ok(m[3].includes('(D-12)'), key + ' names D-12');
+      continue;
+    }
     const isD9 = Object.prototype.hasOwnProperty.call(D9_CHANGED, key) || Object.prototype.hasOwnProperty.call(D9_NEW, key);
     assert.equal(/\(D-9[;)]/.test(m[3]), isD9, key + (isD9 ? ' is marked (D-9)' : ' is not marked (D-9)'));
     if (Object.prototype.hasOwnProperty.call(D9_CHANGED, key)) assert.ok(m[3].includes('was ' + EARLIER[key]), key + ' names its earlier value ' + EARLIER[key]);
@@ -293,6 +303,16 @@ test('FID-2: docs/fidelity.md lists the skill levels as the code has them', () =
     const row = '| ' + [s.name, signed(s.livesDelta), signed(s.hiveHitsDelta), signed(s.hiveDelta), s.spawnPercent, signed(s.capDelta), signed(s.beatDelta),
       s.sensePercent, s.scorePercent, s.compass ? 'yes' : 'no'].join(' | ') + ' |';
     assert.ok(doc.includes(row), 'skill row: ' + row);
+  }
+});
+
+test('FID-2: the D-12 skill rows list each cap step delta and hunter move floor delta', () => {
+  const doc = read('docs/fidelity.md');
+  for (const [key, values] of [['capStepDelta', [0, 0, 1]], ['beatMinDelta', [2, 0, -1]]]) {
+    assert.deepEqual(api.SKILLS.map((skill) => skill[key]), values, key);
+    const row = '| `' + key + '` | ' + values.join(' | ') + ' |';
+    const line = doc.split('\n').find((entry) => entry.startsWith(row));
+    assert.ok(line && line.includes('(D-12)'), row);
   }
 });
 

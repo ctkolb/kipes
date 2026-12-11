@@ -62,7 +62,7 @@ test('S6-LF1, LIV-1: a new game starts with startLives whole lives', () => {
 test('S6-LF2, COL-3, LIV-2: a hunter that steps onto the player costs one life once and the player respawns', () => {
   const s = build(room(9, 3), 5, 1, 1, 1);
   s.rng = api.createRng(quietSeed(1));
-  s.tick = 5;
+  s.tick = 6;
   s.player.facing = 6;
   s.player.moveWait = 2;
   s.hunters.push(hunter(6, 1));

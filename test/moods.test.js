@@ -70,9 +70,9 @@ test('D-9 skills: EASY is easier and HARD is harder in every number, and the sco
       for (const key of Object.keys(d)) assert.ok(Number.isInteger(d[key]) && d[key] >= 1, key + ' level ' + level);
     }
   }
-  assert.deepEqual(api.difficulty(1, 0), { hiveCount: 3, spawnEvery: 135, hunterCap: 12, hunterMoveEvery: 8 });
-  assert.deepEqual(api.difficulty(1, 2), { hiveCount: 5, spawnEvery: 63, hunterCap: 20, hunterMoveEvery: 5 });
-  assert.equal(api.difficulty(50, 2).hunterMoveEvery, R.hunterMoveEveryMin, 'HARD is never faster than the fastest beat');
+  assert.deepEqual(api.difficulty(1, 0), { hiveCount: 3, spawnEvery: 180, hunterCap: 12, hunterMoveEvery: 9 });
+  assert.deepEqual(api.difficulty(1, 2), { hiveCount: 5, spawnEvery: 84, hunterCap: 20, hunterMoveEvery: 5 });
+  assert.equal(api.difficulty(50, 2).hunterMoveEvery, 4, 'HARD keeps its four-tick floor');
 });
 
 test('D-9 skills: a bad skill throws a RangeError everywhere, before anything is made', () => {
@@ -130,7 +130,7 @@ test('D-9 skills: the hunter beat, the hunter cap and the senses in step come fr
     }
     return moves;
   });
-  assert.deepEqual(beats, [[8, 16, 24], [6, 12, 18, 24], [5, 10, 15, 20]]);
+  assert.deepEqual(beats, [[9, 18], [7, 14, 21], [5, 10, 15, 20]]);
 
   const noticed = [0, 1, 2].map((skill) => {
     const s = build(corridor(60), 1, 1, skill);

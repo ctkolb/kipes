@@ -42,21 +42,29 @@ function need() {
   assert.equal(typeof api.difficulty, 'function', 'difficulty must be exported by src/game.js');
 }
 
-// Level, hives, spawn interval, hunter cap, hunter beat on NORMAL (D-9 values).
+// The literal expectations are ordered EASY, NORMAL, HARD, for levels 1 to 12.
 const TABLE = [
-  [1, 4, 90, 16, 6],
-  [2, 4, 82, 18, 6],
-  [3, 5, 74, 20, 6],
-  [4, 5, 66, 22, 5],
-  [5, 6, 58, 24, 5],
-  [6, 6, 50, 26, 5],
-  [7, 7, 45, 28, 4],
-  [8, 7, 45, 30, 4],
-  [9, 8, 45, 30, 4],
-  [10, 8, 45, 30, 4],
+  {
+    hives: [3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 7, 7],
+    spawn: [180, 168, 156, 144, 132, 120, 108, 96, 84, 72, 67, 67],
+    cap: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+    down: [9, 9, 9, 8, 8, 8, 7, 7, 7, 7, 7, 7],
+  },
+  {
+    hives: [4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 8, 8],
+    spawn: [120, 112, 104, 96, 88, 80, 72, 64, 56, 48, 45, 45],
+    cap: [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
+    down: [7, 7, 7, 6, 6, 6, 5, 5, 5, 5, 5, 5],
+  },
+  {
+    hives: [5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 9, 9],
+    spawn: [84, 78, 72, 67, 61, 56, 50, 44, 39, 33, 31, 31],
+    cap: [20, 22, 24, 26, 28, 30, 32, 34, 34, 34, 34, 34],
+    down: [5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+  },
 ];
 // The first level on which all four numbers sit at their limits.
-const TOP = 9;
+const TOP = 15;
 
 test('S6-DF1, LVL-3: difficulty(1) equals the RULES base values, and NORMAL is the skill when none is given', () => {
   need();
@@ -65,11 +73,27 @@ test('S6-DF1, LVL-3: difficulty(1) equals the RULES base values, and NORMAL is t
   for (let n = 1; n <= 12; n++) assert.deepEqual(api.difficulty(n), api.difficulty(n, 1), 'level ' + n);
 });
 
-test('S6-DF2, LVL-3: the table for levels 1 to 10 is exact', () => {
+test('S6-DF2, LVL-3, items 5 and 6: difficulty for levels 1 to 12 on each skill is exact', () => {
   need();
-  for (const [n, hives, every, cap, beat] of TABLE) {
-    assert.deepEqual(api.difficulty(n), { hiveCount: hives, spawnEvery: every, hunterCap: cap, hunterMoveEvery: beat }, 'level ' + n);
+  for (const [skill, expected] of TABLE.entries()) {
+    for (let i = 0; i < 12; i++) {
+      assert.deepEqual(api.difficulty(i + 1, skill), {
+        hiveCount: expected.hives[i],
+        spawnEvery: expected.spawn[i],
+        hunterCap: expected.cap[i],
+        hunterMoveEvery: expected.down[i],
+      }, api.SKILLS[skill].name + ', level ' + (i + 1));
+    }
   }
+});
+
+test('item 5: the starting NORMAL hive count and cap, spawn step and limits, and skill spawn percentages and cap deltas stay', () => {
+  assert.equal(R.hiveCount, 4);
+  assert.equal(R.hunterCap, 16);
+  assert.equal(R.spawnEveryStep, 8);
+  assert.equal(R.spawnEveryMin, 45);
+  assert.equal(R.hunterCapMax, 30);
+  assert.deepEqual(api.SKILLS.map((skill) => [skill.spawnPercent, skill.capDelta]), [[150, -4], [100, 0], [70, 4]]);
 });
 
 test('S6-DF3, LVL-3: every level to the top one is harder in some parameter and easier in none; from there it is a plateau within bounds', () => {
@@ -103,7 +127,7 @@ test('S6-DF4: difficulty returns a fresh plain object and rejects a bad level', 
 
 test('S6-DF5, LVL-3: hunters take their beat from the level number', () => {
   need();
-  for (const [level, every] of [[1, 6], [4, 5], [7, 4]]) {
+  for (const [level, every] of [[1, 7], [4, 6], [7, 5]]) {
     const s = build(room(40, 3), 1, 1, level);
     s.rng = api.createRng(quietSeed(40));
     s.hunters.push({ x: 30, y: 1 });
@@ -124,7 +148,7 @@ test('S6-DF5, LVL-3: hunters take their beat from the level number', () => {
 
 test('S6-DF6, LVL-3: the hunter cap and the spawn timer come from the level number', () => {
   need();
-  for (const [level, cap, every] of [[1, 16, 90], [4, 22, 66], [7, 28, 45], [20, 30, 45]]) {
+  for (const [level, cap, every] of [[1, 16, 120], [4, 19, 96], [7, 22, 72], [20, 30, 45]]) {
     for (const [count, spawns] of [[cap - 1, true], [cap, false]]) {
       const s = build(room(40, 7), 20, 3, level);
       s.hives.push({ x: 20, y: 3, hp: 3, wait: 0 });
@@ -143,9 +167,9 @@ test('S6-DF6, LVL-3: the hunter cap and the spawn timer come from the level numb
 
 test('S6-DF7, LVL-3: placeHives starts the spawn timer from the level number', () => {
   need();
-  const waits = { 1: [], 7: [] };
+  const waits = { 1: [], 11: [] };
   for (let seed = 1; seed <= 30; seed++) {
-    for (const level of [1, 7]) {
+    for (const level of [1, 11]) {
       const s = api.newGame(seed);
       s.level.number = level;
       assert.equal(api.placeHives(s, 1), 1);
@@ -153,8 +177,8 @@ test('S6-DF7, LVL-3: placeHives starts the spawn timer from the level number', (
     }
   }
   for (const w of waits[1]) assert.ok(w >= R.spawnEvery - 1 && w <= R.spawnEvery - 1 + R.spawnJitter, 'level 1 wait ' + w);
-  for (const w of waits[7]) assert.ok(w >= R.spawnEveryMin - 1 && w <= R.spawnEveryMin - 1 + R.spawnJitter, 'level 7 wait ' + w);
-  assert.ok(Math.max.apply(null, waits[7]) < Math.max.apply(null, waits[1]));
+  for (const w of waits[11]) assert.ok(w >= R.spawnEveryMin - 1 && w <= R.spawnEveryMin - 1 + R.spawnJitter, 'level 11 wait ' + w);
+  assert.ok(Math.max.apply(null, waits[11]) < Math.max.apply(null, waits[1]));
 });
 
 // ---- level completion and the next-level transition (S6-LV1..LV9) ----
