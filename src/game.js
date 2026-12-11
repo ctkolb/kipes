@@ -585,7 +585,7 @@
   const SFX_LABELS = Object.freeze({
     fire: 'SHOT FIRED', kill: 'HUNTER DESTROYED', hiveHit: 'HIVE HIT', hiveDown: 'HIVE DESTROYED',
     spawn: 'HUNTER SPAWNS', alert: 'HUNTER ALERT', lifeLost: 'LIFE LOST', levelClear: 'LEVEL CLEAR',
-    gameOver: 'GAME OVER', highScore: 'HIGH SCORE', menu: 'MENU AND PAUSE',
+    gameOver: 'GAME OVER', highScore: 'HIGH SCORE', menu: 'MENU AND PAUSE', shooterFire: 'HUNTER FIRES',
   });
 
   // The settings screen for settings `st` with row `cursor` highlighted.
@@ -606,18 +606,18 @@
       text(b, 46, y, value, attr(on ? 15 : (value === 'OFF' ? 8 : 10), 0));
       if (on) put(b, 47 + value.length, y, 0x10, attr(14, 0));
     }
-    row(0, 4, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
-    if (inGame === true) text(b, 58, 4, 'FROM THE NEXT GAME', attr(8, 0));
-    row(1, 5, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
+    row(0, 3, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
+    if (inGame === true) text(b, 58, 3, 'FROM THE NEXT GAME', attr(8, 0));
+    row(1, 4, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
     if (typeof view === 'object' && view !== null && Number.isInteger(view.cols) && Number.isInteger(view.rows)) {
-      text(b, 58, 5, 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
+      text(b, 58, 4, 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
     }
-    row(2, 6, 'SOUND', st.sound ? 'ON' : 'OFF');
-    row(3, 7, 'VOLUME', String(st.volume));
-    row(4, 8, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
-    text(b, 22, 10, 'SOUND EFFECTS', attr(11, 0));
+    row(2, 5, 'SOUND', st.sound ? 'ON' : 'OFF');
+    row(3, 6, 'VOLUME', String(st.volume));
+    row(4, 7, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
+    text(b, 22, 8, 'SOUND EFFECTS', attr(11, 0));
     for (let i = 0; i < SFX.length; i++) {
-      row(SETTINGS_FIXED + i, 11 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
+      row(SETTINGS_FIXED + i, 9 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
     }
     row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
     centreText(b, 24, 'UP AND DOWN SELECT   LEFT AND RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
@@ -2185,7 +2185,10 @@
 
   // The switchable sound effects, in the order of the settings screen and of
   // the saved settings. Each name is also an event name.
-  const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu']);
+  const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu', 'shooterFire']);
+  // The first SAVED_BITS switches are the ones v0.2.1 saved, one bit each (0 to 2047);
+  // later switches are saved by the text of the settings only when they are off.
+  const SAVED_BITS = 11;
   const ZOOM_MAX = 8;
   const VOLUME_MAX = 5;
   // The two ways the view follows the player (v0.2.1): SMOOTH glides it
@@ -2663,6 +2666,7 @@
     gameOver: sound('gameOver', 8, [[392, 180], [330, 180], [262, 180], [196, 420]]),
     highScore: sound('highScore', 9, [[523, 90], [659, 90], [784, 90], [1047, 90], [0, 45], [784, 90], [1047, 280]]),
     menu: sound('menu', 1, [[880, 18]]),
+    shooterFire: sound('shooterFire', 3, [[220, 20], [330, 20], [494, 20], [740, 30]]),
     pause: sound('menu', 4, [[659, 50], [440, 70]]),
     start: sound('menu', 4, [[262, 70], [330, 70], [392, 70], [523, 150]]),
   });
@@ -2689,15 +2693,20 @@
   // value. Decoding never throws: anything it does not recognise becomes the
   // default, and a damaged score entry is dropped.
 
-  // 'v1.skill.zoom.sound.volume.sfx.name': sfx is one bit per SFX name.
+  // 'v1.skill.zoom.sound.volume.sfx.name': sfx is one bit per SFX name, for
+  // the first SAVED_BITS names (those v0.2.1 knew).
   function encodeSettings(st) {
     let bits = 0;
-    for (let i = 0; i < SFX.length; i++) {
+    for (let i = 0; i < SAVED_BITS; i++) {
       if (st.sfx[SFX[i]] === true) bits |= 1 << i;
     }
-    const text = ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
+    let text = ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
     // v0.2.1: STEP adds one trailing part; SMOOTH is the v0.2.0 text exactly.
-    return st.scroll === 1 ? text + '.1' : text;
+    if (st.scroll === 1) text += '.1';
+    // v0.3.0: HUNTER FIRES off adds a last part 'x1'; with it on the text is
+    // the v0.2.1 text byte for byte.
+    if (st.sfx.shooterFire !== true) text += '.x1';
+    return text;
   }
 
   function wholeIn(str, lo, hi) {
@@ -2714,22 +2723,34 @@
     const st = defaultSettings();
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
-    if ((parts.length !== 7 && parts.length !== 8) || parts[0] !== 'v1') return st;
-    if (parts.length === 8 && parts[7] !== '1') return st;
+    if (parts.length < 7 || parts.length > 9 || parts[0] !== 'v1') return st;
+    // After the seven parts: nothing, '1' (STEP), 'x1' (HUNTER FIRES off) or '1' then 'x1'.
+    let step = false;
+    let quiet = false;
+    if (parts.length === 8) {
+      step = parts[7] === '1';
+      quiet = parts[7] === 'x1';
+      if (!step && !quiet) return st;
+    } else if (parts.length === 9) {
+      if (parts[7] !== '1' || parts[8] !== 'x1') return st;
+      step = true;
+      quiet = true;
+    }
     const skill = wholeIn(parts[1], 0, SKILLS.length - 1);
     const zoom = wholeIn(parts[2], 0, ZOOM_MAX);
     const on = wholeIn(parts[3], 0, 1);
     const volume = wholeIn(parts[4], 1, VOLUME_MAX);
-    const bits = wholeIn(parts[5], 0, (1 << SFX.length) - 1);
+    const bits = wholeIn(parts[5], 0, (1 << SAVED_BITS) - 1);
     const name = cleanName(parts[6]);
     if (skill === null || zoom === null || on === null || volume === null || bits === null || name === null) return st;
     st.skill = skill;
     st.zoom = zoom;
     st.sound = on === 1;
     st.volume = volume;
-    for (let i = 0; i < SFX.length; i++) st.sfx[SFX[i]] = (bits & (1 << i)) !== 0;
+    for (let i = 0; i < SAVED_BITS; i++) st.sfx[SFX[i]] = (bits & (1 << i)) !== 0;
+    st.sfx.shooterFire = !quiet;
     st.name = name;
-    st.scroll = parts.length === 8 ? 1 : 0;
+    st.scroll = step ? 1 : 0;
     return st;
   }
 
