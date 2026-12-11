@@ -168,6 +168,14 @@
   drawn(FACE.angry, 3, '..####../.#....#./##....##/#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/.#....#./..####..');
   drawn(FACE.scared, 3, '..####../.#....#./#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/#..##..#/.#....#./..####..');
   drawn(FACE.grin, 3, '..####../.#....#./#.#..#.#/#.#..#.#/#......#/#.####.#/#.#..#.#/#..##..#/.#....#./..####..');
+  // A shooter wears the same expressions on a square head under a solid
+  // two-row helmet (codes 0x84-0x88, free in the code page like 0x80-0x83).
+  const SHOOTER_FACE = Object.freeze({ calm: 0x84, blink: 0x85, angry: 0x86, scared: 0x87, grin: 0x88 });
+  drawn(SHOOTER_FACE.calm, 3, '########/########/#.#..#.#/#.#..#.#/#......#/#.#..#.#/#..##..#/#......#/#......#/########');
+  drawn(SHOOTER_FACE.blink, 3, '########/########/#......#/#.#..#.#/#......#/#.#..#.#/#..##..#/#......#/#......#/########');
+  drawn(SHOOTER_FACE.angry, 3, '########/########/##....##/#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/#......#/########');
+  drawn(SHOOTER_FACE.scared, 3, '########/########/#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/#..##..#/#......#/########');
+  drawn(SHOOTER_FACE.grin, 3, '########/########/#.#..#.#/#.#..#.#/#......#/#.####.#/#.#..#.#/#..##..#/#......#/########');
   drawn(FACE.player, 3, '..####../.######./########/##.##.##/##.##.##/########/##.##.##/###..###/.######./..####..');
 
   // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
@@ -856,10 +864,18 @@
 
   // How a hunter looks: its mood picks the face and the colour. A calm
   // hunter blinks now and then, and every hunter grins while the game's
-  // gloat runs. A hunter without a mood looks like one that hunts.
+  // gloat runs. A hunter without a mood looks like one that hunts. A shooter
+  // has its own five faces, drawn black on the colour of the mood.
   function hunterLook(g, i) {
     const mood = g.hunters[i].mood;
     const colour = mood === 'calm' ? 10 : (mood === 'scared' ? 9 : 12);
+    if (g.hunters[i].kind === 'shooter') {
+      // A shooter's face is its own and is drawn black on the mood colour.
+      let own = mood === 'calm' ? SHOOTER_FACE.calm : (mood === 'scared' ? SHOOTER_FACE.scared : SHOOTER_FACE.angry);
+      if (g.gloat > 0) own = SHOOTER_FACE.grin;
+      else if (mood === 'calm' && Number.isInteger(g.tick) && (g.tick + i * 11) % 48 < 3) own = SHOOTER_FACE.blink;
+      return { code: own, attr: attr(0, colour) };
+    }
     let code = mood === 'calm' ? FACE.calm : (mood === 'scared' ? FACE.scared : FACE.angry);
     if (g.gloat > 0) code = FACE.grin;
     else if (mood === 'calm' && Number.isInteger(g.tick) && (g.tick + i * 11) % 48 < 3) code = FACE.blink;
@@ -1119,6 +1135,7 @@
     hunterWanderPercent: 10,
     startLives: 5,
     scoreHunter: 10,
+    scoreShooter: 25,
     scoreHive: 100,
     scoreLevel: 250,
     respawnClearRadius: 12,
@@ -1866,7 +1883,7 @@
           hu.wait -= 1;
           continue;
         }
-        hu.wait = downTicks - 1;
+        hu.wait = (hu.kind === 'shooter' ? 2 : 1) * downTicks - 1;
       }
       if (hu.x === p.x && hu.y === p.y) continue;
       if (dist === undefined) {
@@ -1896,7 +1913,7 @@
         const d = DIRS[to];
         hu.x += d.dx;
         hu.y += d.dy;
-        if (scheduled && d.dy === 0) hu.wait = Math.round((2 * downTicks) / 3) - 1;
+        if (scheduled && d.dy === 0) hu.wait = (hu.kind === 'shooter' ? 2 : 1) * Math.round((2 * downTicks) / 3) - 1;
         if (hu.mood !== undefined) hu.dir = to;
         moved++;
       }
@@ -2084,7 +2101,15 @@
     const second = resolveShotHits(state);
     const kills = first.hunters + second.hunters;
     const downed = first.hives + second.hives;
-    state.score += ((kills * RULES.scoreHunter + downed * RULES.scoreHive) * skill.scorePercent) / 100;
+    let shooterKills = 0;
+    if (kills > 0) {
+      for (let i = 0; i < huntersBefore.length; i++) {
+        if (state.hunters.indexOf(huntersBefore[i]) < 0 && huntersBefore[i].kind === 'shooter') shooterKills++;
+      }
+    }
+    // A shooter's award is scaled and rounded down for each shooter; the rest is as it was.
+    state.score += (((kills - shooterKills) * RULES.scoreHunter + downed * RULES.scoreHive) * skill.scorePercent) / 100
+      + shooterKills * Math.floor((RULES.scoreShooter * skill.scorePercent) / 100);
     if (kills > 0) {
       events.push('kill');
       for (let i = 0; i < huntersBefore.length; i++) {
