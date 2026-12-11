@@ -246,3 +246,26 @@ test('SCL-1 tracker: bad arguments throw a RangeError', () => {
   assert.throws(() => api.noteScroll(sc, 'key', at(0, 0), 0, false), RangeError);
   assert.throws(() => api.scrollOffset(sc, KEY, 0, -1, 2), RangeError);
 });
+
+test('item 4: a three-tick diagonal glide equals its two three-tick axis glides', () => {
+  assert.equal(api.glideMs(3), 100);
+  for (const scale of SCALES) {
+    for (const ms of [0, 20, 50, 70, 90, 100]) {
+      const from = at(8, 7);
+      const dx = api.glideOffset(from, at(7, 7), ms, scale, 3).x;
+      const dy = api.glideOffset(from, at(8, 8), ms, scale, 3).y;
+      assert.deepEqual(api.glideOffset(from, at(7, 8), ms, scale, 3), { x: dx, y: dy });
+    }
+  }
+});
+
+test('item 4: a three-tick tracker stays active until time ends even when the offset has rounded to zero', () => {
+  const tracker = api.createScroll();
+  api.noteScroll(tracker, KEY, at(1, 2), 40, false, 3);
+  api.noteScroll(tracker, KEY, at(2, 2), 41, false, 3);
+  assert.deepEqual(api.scrollOffset(tracker, KEY, 41, 50, 2), at(8, 0));
+  assert.deepEqual(api.scrollOffset(tracker, KEY, 41, 99, 2), at(0, 0));
+  assert.equal(api.scrollActive(tracker, KEY, 41, 99, 2), true);
+  assert.deepEqual(api.scrollOffset(tracker, KEY, 44, 0, 2), at(0, 0));
+  assert.equal(api.scrollActive(tracker, KEY, 44, 0, 2), false);
+});

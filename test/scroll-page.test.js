@@ -608,3 +608,68 @@ test('SCL-4 page (F5): when the last gliding frame still had an offset the first
   const after = p.shown.rects.slice(rects);
   assert.ok(after.some((r) => r === 'whole'), 'a whole paint ended the glide');
 });
+
+// Hold keys until the tick that moves the player, then release them. The
+// injected clock measures elapsed time from that tick, across later ticks.
+function takeTimedStep(p, h, keys, dx, dy) {
+  const g = h.flow.game;
+  const { x, y } = g.player;
+  for (const key of keys) p.down(key);
+  for (let i = 0; i < 150 && g.player.x === x && g.player.y === y; i++) p.advance(1);
+  for (const key of keys) p.up(key);
+  assert.deepEqual([g.player.x, g.player.y], [x + dx, y + dy], 'exactly the requested step was made');
+  const movedAt = g.tick;
+  const elapsed = () => ((g.tick - movedAt) * 1000 + h.loop.acc) / R.tickHz;
+  return (ms) => {
+    for (let i = 0; i < 150 && elapsed() < ms; i++) p.advance(1);
+    assert.ok(elapsed() >= ms && elapsed() < ms + 1.001, 'clock reached ' + elapsed() + ' ms');
+    assert.deepEqual([g.player.x, g.player.y], [x + dx, y + dy], 'the player took only one step');
+  };
+}
+
+test('item 4 page: a diagonal step with the camera held at the top glides across for three ticks', () => {
+  const p = page(1280, 800);
+  const h = start(p, { x: 100, y: 6, wallX: 130 });
+  const view = viewOf(p, h);
+  const g = h.flow.game;
+  const before = api.cameraFor(g.level, g.player, view.cols, view.rows - TOP);
+  const advanceTo = takeTimedStep(p, h, ['ArrowRight', 'ArrowDown'], 1, 1);
+  const after = api.cameraFor(g.level, g.player, view.cols, view.rows - TOP);
+  assert.deepEqual(after, { x: before.x + 1, y: 0 });
+  assert.equal(before.y, 0);
+  const row = (TOP + 3) * api.CELL_H * view.scale + 2;
+  advanceTo(70);
+  const rest = referenceNow(p, h);
+  assert.ok(barX(p, row) > rowBar(rest.data, rest.width, row), 'the vertical wall still witnesses the across glide');
+  advanceTo(100);
+  assert.ok(same(p, referenceNow(p, h)), 'the maze reaches its rest picture by 100 ms');
+});
+
+test('item 4 page: a step down still displaces a horizontal wall at 70 and 90 ms and is at rest at 100 ms', () => {
+  const p = page(1280, 800);
+  const h = start(p, { wallX: 200, wallY: 46 });
+  const advanceTo = takeTimedStep(p, h, ['ArrowDown'], 0, 1);
+  const column = 5 * api.CELL_W * viewOf(p, h).scale + 4;
+  for (const ms of [70, 90]) {
+    advanceTo(ms);
+    const rest = referenceNow(p, h);
+    const wall = colBar(rest.data, rest.width, rest.height, column);
+    assert.ok(wall > 0, 'the horizontal wall is visible at rest');
+    assert.ok(colBar(p.shown.data, p.shown.w, p.shown.h, column) > wall, 'the wall is displaced at ' + ms + ' ms');
+  }
+  advanceTo(100);
+  assert.ok(same(p, referenceNow(p, h)), 'the canvas is the reference at 100 ms');
+});
+
+test('item 4 page: one step down glides for five or six frames before reaching the rest picture', () => {
+  const p = page(1280, 800);
+  const h = start(p, { wallX: 200, wallY: 46 });
+  takeTimedStep(p, h, ['ArrowDown'], 0, 1);
+  let displaced = 0;
+  for (let i = 0; i < 8; i++) {
+    if (!same(p, referenceNow(p, h))) displaced++;
+    p.frame();
+  }
+  assert.ok(displaced === 5 || displaced === 6, 'displaced frames: ' + displaced);
+  assert.ok(same(p, referenceNow(p, h)), 'the final picture is exactly the reference');
+});
