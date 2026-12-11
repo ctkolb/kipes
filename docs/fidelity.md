@@ -149,7 +149,7 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `playfieldX` | 0 | Screen column of the view's left edge (D-5). | ASM-4 | maze |
 | `playfieldY` | 1 | Screen row of the view's top edge; row 0 is the HUD (D-5). | ASM-4 | maze, view |
 | `tickHz` | 30 | Fixed simulation ticks per second (D-5). | TIM-1 | architecture |
-| `playerMoveEvery` | 3 | Ticks between player steps: 10 cells per second at 30 Hz (D-5). | MOV-4 | movement |
+| `playerMoveEvery` | 3 | Ticks between player steps that change y, including diagonals (D-12). The original interval was three ticks (D-5). | MOV-4 | movement |
 | `playerMoveEveryAcross` | 2 | Ticks between east or west steps. A step that changes y, including a diagonal, uses `playerMoveEvery`. The view glides for the duration of the step that moved it (D-12). | MOV-4, SCL-1 | movement, scroll, scroll-page |
 | `playerStartX` | 125 | Start cell column: inside the room at the middle of the level (D-9; was 39). | LVL-1 | maze, movement |
 | `playerStartY` | 37 | Start cell row (D-9; was 11). | LVL-1 | maze, movement |
@@ -164,7 +164,7 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `mazeRoomMinSize` | 2 | Smallest hall width and height, in rooms (D-9; was 3 cells). | LVL-5 | maze |
 | `mazeRoomMaxSize` | 3 | Largest hall width and height, in rooms (D-9; was 5 cells). | LVL-5 | maze |
 | `shotCap` | 3 | Most shots in flight at once; a fire at the cap is refused (D-6). | SHT-6 | shooting |
-| `shotSpeed` | 1 | Cells a shot advances per tick: 30 cells per second at 30 Hz, three times the player (D-6). | SHT-1, SHT-3, TIM-4 | shooting |
+| `shotSpeed` | 1 | Cells per tick for shots in the six directions that change y (D-12). The original speed was one cell per tick (D-6). | SHT-1, SHT-3, TIM-4 | shooting |
 | `shotSpeedAcross` | 2 | Cells per tick for east and west shots, with hits checked on each cell. `shotSpeed` applies to the other six directions (D-12). | SHT-1, SHT-3, TIM-4 | shooting, collision |
 | `hiveCount` | 4 | Hives of level 1 on NORMAL (D-9; was 3). | SPN-1 | spawning, levels |
 | `hiveHits` | 3 | Hit points of a new hive on NORMAL: three hits destroy it, and a full volley of `shotCap` shots does (D-7). | SHT-8 | spawning, collision |
@@ -193,7 +193,7 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `calmRestPercent` | 10 | Percent chance per beat that a calm hunter stands still (D-9). | FCE-2 | moods |
 | `calmTurnPercent` | 5 | Percent chance per beat that a calm hunter picks a new heading although its own is free (D-9). | FCE-2 | moods |
 | `scareRadius` | 8 | Chebyshev radius around a destroyed hunter in which the other hunters are scared (D-9). | FCE-2 | moods |
-| `scareBeats` | 8 | Hunter beats a scared hunter flees before it hunts again (D-9). | FCE-2 | moods |
+| `scareBeats` | 8 | Fleeing acts of the scared hunter before it returns to hunting (D-12). The original count was eight (D-9). | FCE-2 | moods |
 | `gloatTicks` | 45 | Ticks the hunters grin after the player loses a life: 1.5 s at 30 Hz (D-9). | FCE-2 | moods, view |
 | `bannerTicks` | 60 | Ticks a new level shows its banner: 2.0 s at 30 Hz (D-9). | WLD-4 | view |
 | `scoreSlots` | 10 | Entries the leaderboard holds (D-9). | SCO-3 | menus, store |
@@ -268,6 +268,8 @@ Skill levels (`SKILLS` in `src/game.js`; test group `fidelity` checks this table
 | EASY | +2 | -1 | -1 | 150 | -4 | +2 | 60 | 50 | yes |
 | NORMAL | +0 | +0 | +0 | 100 | +0 | +0 | 100 | 100 | yes |
 | HARD | -2 | +1 | +1 | 70 | +4 | -2 | 150 | 200 | no |
+
+HARD's starting hunter down-step interval delta is -2 ticks (D-12; was -1).
 
 | Skill field | EASY | NORMAL | HARD | Meaning |
 |---|---|---|---|---|
