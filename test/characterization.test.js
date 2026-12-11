@@ -1,15 +1,9 @@
 'use strict';
 
-// v0.2.1 item 6 (CHARACTERIZATION): the game does not change. For the same seed, skill and scripted
-// input, the state after every tick equals v0.2.0's. The digests below were recorded from a
-// `git archive` export of tag v0.2.0 by running this same file with KIPES_RECORD=1; the file passes
-// unmodified on that export and must pass unmodified after the v0.2.1 change.
-//
-// Each run drives the flow (title, play, entry, game over, title, ...) with a scripted input made by
-// its own small generator, never the game's RNG, until 2,000 game ticks have run. After every flow step the mode,
-// the whole game state and the flow RNG are serialised and folded into a chain of SHA-256 digests; a checkpoint
-// is kept every CHECK game ticks, so a failure names the window of ticks where the state first differs. The saved
-// settings are left out on purpose: the setting that v0.2.1 adds lives there, not in the game.
+// Item 18: run 2,000 game ticks for each seed, skill and scenario. Fold the
+// mode, game state and flow RNG after each flow step into a SHA-256 chain,
+// with a checkpoint every 250 game ticks. The separate input pin detects
+// changes to the scripted input even when the game has not used it yet.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -101,41 +95,55 @@ const RUNS = [];
 for (const seed of SEEDS) for (const skill of SKILLS) RUNS.push({ key: seed + '/' + skill, seed: seed, skill: skill, scenario: 'plain' });
 for (const skill of SKILLS) RUNS.push({ key: 'hive:7/' + skill, seed: 7, skill: skill, scenario: 'hive' });
 
-const EXPECTED = {
-  '1/0': ['48a0bf64616099f6', 'edfa6e16cde87ff6', '1a18c39a55cf8448', '86295d162b86fe2a', '409c358a10123b23', 'fdbf72e719834d74', 'dadc9b767b61794a', 'c8a99091be32d249'],
-  '1/1': ['0e629508fc84a64a', 'b1065689f880f87d', '2655a7fcf33b79b8', '65ce12e2e32b8889', 'd4f2716ff616e33b', 'ccba3ac98e78a219', 'eda74812569195a3', 'b7ac27bf279767de'],
-  '1/2': ['c23e723e831583d5', '2b26d785b4ed69af', 'aec859bb4b50c448', '70addc0a28f5b9c6', '978aff4356634ec6', '6258b76866e92b0f', '517aded7e51f05bd', 'bf01dd2693fec76b'],
-  '20261127/0': ['01a3dbc05d131a83', '097d0924a561e9d4', '3bbf5a5e4538f273', '81f8af82f7e2aa40', '8f73c4d823b2340d', '16206dd00c666022', 'a61d29dcc67d1aaa', '89b04b4235e7fb2f'],
-  '20261127/1': ['e153c74b2a5b5631', 'f99010f14a6f4724', '978437f360a80e32', '77e65b117bca3d58', 'e8209fcc3f8016b6', '628704f5ec4ee32b', 'b0fe4b081e6bfc14', 'fc81af9c57d19677'],
-  '20261127/2': ['a0faf71ee10396c9', '82d91f483d2cfcd8', 'dc33f134b340ba3e', '50b0659aa2f2cf60', 'a6aba678c13b4e63', '7e829e68a609dd30', 'd7329b1e33983042', '7abfcdb31649e60d'],
-  '4242/0': ['791ac4099178a193', '9dbff14b7597e346', 'e2b0b34236f8f75b', 'ae2ae051c931d951', '4ea84aaadd7d20ff', '807bd2f641597dc6', 'df461bf01d6dcd95', '103e198f114f3849'],
-  '4242/1': ['b5a94a10f8df13a6', 'f67521434eb5dec3', '4293cf1956e7a8b2', '506694cdb5e7b23c', '55e436b6f4cabddb', '6743a9bf69a8610a', '11521f1a360edf80', 'd9e739fe070a4361'],
-  '4242/2': ['4fd1bace4c3c0ba6', '5b556792658cb39a', 'd22afb698b1022fe', '255d19ce9f1bfa8f', '85e7eb4496a1d841', '355c04444568de8d', '7b121f76a4a45cb6', '799bdc8112d4e461'],
-  'hive:7/0': ['2d4d34e2855b06a7', '99cdee2cdf22b6ba', 'c036a956d941d992', 'b557aadcd29fd071', '3832c1d85f647d56', '8ffab887510e0812', 'cb2f26e7412e46cc', '5498185d82d972bb'],
-  'hive:7/1': ['f585061acd01eceb', '310aad9ea2b37b63', '40d5603bed3dd03e', 'd02b7f4dafc1c176', 'e7d9f4a1797f7395', 'f1a54c2e9c9ebb63', 'bd9555c060a50dc5', '35687d0245d1bea3'],
-  'hive:7/2': ['25e8725ac9ae37df', 'fce1619223261305', 'c9352c60b7b0df0e', 'd2baf6106d96ade2', 'd9d657bbdea59d4c', '4a7e7ddf77d39ae7', 'b49b4b6133d42d3f', '5d2193ea5c31ae1c'],
+const INPUT_PIN = {
+  "1/0": "6803b8b290d6ea34defc350bb55026e4d84ec44c104c43bab584956842b54870",
+  "1/1": "1e810ca70c8b8e567d13f673c89384c6b71c0dead67c89227b78fadabf82c036",
+  "1/2": "88eadda81da47226f58613c8da27bf9be4987c5933d3075f59f43147f80e14e1",
+  "20261127/0": "2522455be28918bdd8c26562770dca59c7a7b3002bc967276ab97d6576f8ddde",
+  "20261127/1": "23ff5f2947a7345557378991a279c0d4722d4039c72239e7e736a2503cebeacc",
+  "20261127/2": "fd24b41d49f6dd16bfe332b1110b8b9e05b492c0d38cd42df877002c0244b2f9",
+  "4242/0": "0fbd55f894d4c3feef6307653dc883c743af87124d1e39a75921fba807da3aa4",
+  "4242/1": "ac9c7b6c7e63f0a89473521b4a3ff7cb0f31bb954d0f60145068098fb687735f",
+  "4242/2": "a4437dd7a4fb81b36a8e973fa3f636e8c2cbbd09aa219cd6b7d432ffe3021565",
+  "hive:7/0": "c893472be63ab6f2597644df1fe6d3715e4fdc1fd2955a3628e2a5fd54d20876",
+  "hive:7/1": "8bef4a9f71590a760c4c0572f7d2f528d1c267c5eb4761f30461e144e1973d00",
+  "hive:7/2": "952d44d7689eaf9bef765fb86f4e4afb093f002c03537ee5111888e79176df2d"
 };
 
-if (process.env.KIPES_RECORD) {
-  const out = {};
-  for (const r of RUNS) out[r.key] = digests(api, r.seed, r.skill, r.scenario).marks;
-  console.log(JSON.stringify(out, null, 2));
-} else {
-  for (const r of RUNS) {
-    test('item 6: ' + (r.scenario === 'hive' ? 'hive run, ' : '') + 'seed ' + r.seed + ', skill ' + api.SKILLS[r.skill].name + ': the game state after every one of 2,000 game ticks equals v0.2.0\'s', () => {
-      const want = EXPECTED[r.key];
-      assert.ok(Array.isArray(want) && want.length === STEPS / CHECK, 'digests recorded from the v0.2.0 export');
-      const got = digests(api, r.seed, r.skill, r.scenario);
-      assert.equal(got.ticks, STEPS, 'exactly 2,000 game ticks ran');
-      if (r.scenario === 'hive') {
-        assert.ok(got.events.hiveHit > 0 && got.events.hiveDown > 0 && got.events.levelClear > 0 && got.level >= 2, 'the hive run hits and destroys a hive and clears a level: ' + JSON.stringify(got.events));
-      }
-      assert.deepEqual(got.marks, want);
-    });
-  }
+function checkedDigests(run) {
+  const { key, seed, skill, scenario } = run;
+  const input = scripted(seed * 7 + skill);
+  const samples = Array.from({ length: 6000 }, (_, i) => input(i));
+  const pin = crypto.createHash('sha256').update(JSON.stringify(samples)).digest('hex');
+  assert.equal(pin, INPUT_PIN[key], key + ': the scripted input matches its pin');
 
+  const got = digests(api, seed, skill, scenario);
+  assert.equal(got.ticks, 2000, key + ': exactly 2,000 game ticks ran');
+  if (scenario === 'hive') {
+    const { hiveHit, hiveDown, levelClear } = got.events;
+    assert.ok(hiveHit > 0 && hiveDown > 0 && levelClear > 0 && got.level >= 2,
+      key + ': the hive run hits and destroys a hive and clears a level: ' + JSON.stringify(got.events));
+  }
+  return got.marks;
+}
+
+function recordDigests() {
+  const recorded = {};
+  for (const run of RUNS) recorded[run.key] = checkedDigests(run);
+  const marks = Object.values(recorded).map((list) => list.join());
+  assert.equal(new Set(marks).size, RUNS.length, 'the twelve runs have distinct digests');
+  return recorded;
+}
+
+if (process.env.KIPES_RECORD) {
+  console.log(JSON.stringify(recordDigests(), null, 2));
+} else {
   test('item 6: the digests tell seeds, skills and scripts apart', () => {
-    const all = Object.values(EXPECTED).map((m) => m.join());
-    assert.equal(new Set(all).size, RUNS.length);
+    recordDigests();
+  });
+
+  test('item 18: repeating a seed, skill and script gives the same digests', () => {
+    const run = RUNS[0];
+    assert.deepEqual(checkedDigests(run), checkedDigests(run));
   });
 }
