@@ -516,3 +516,19 @@ test('item 3: direct moveHunters returns zero on an empty list without using the
   assert.equal(api.moveHunters(s, 0), 0);
   assert.deepEqual(s, { hunters: [] });
 });
+
+test('item 3: a hunter without a numeric wait acts on its first down beat', () => {
+  for (const wait of ['2', true, null, undefined]) {
+    const s = build(room(15, 3), 1, 1);
+    const actor = { ...hunter(12, 1), wait };
+    s.hunters.push(actor);
+    s.rng = api.createRng(seedWithFirstRoll(50));
+    const before = JSON.stringify(s.hunters);
+    for (let t = 1; t < 7; t++) {
+      api.step(s, {});
+      assert.equal(JSON.stringify(s.hunters), before, 'first beat has not arrived for ' + String(wait));
+    }
+    api.step(s, {});
+    assert.deepEqual(actor, { ...hunter(11, 1), wait: 4 }, 'acts on tick 7 for ' + String(wait));
+  }
+});
