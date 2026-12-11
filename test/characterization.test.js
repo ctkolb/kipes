@@ -110,6 +110,21 @@ const INPUT_PIN = {
   "hive:7/2": "952d44d7689eaf9bef765fb86f4e4afb093f002c03537ee5111888e79176df2d"
 };
 
+const EXPECTED_S1 = {
+  '1/0': ['6c18db33cbf2aa9a', 'cf2446661e532fd0', '93b6c3e9604190af', 'c75da7c6e6d0a52d', '8eee0cd5e093345d', '52ae746f7e226064', '687246a08a46d310', '7a8b0018749be538'],
+  '1/1': ['543c70159cd830b6', '75fb8d9d5b8be96e', '037f12b8e41e74ec', 'de11699087fb35d1', '2a1abf2cfb4eb257', '41e4b5301d4b9302', '4f72211b4b7a69b1', '6dbf27c17159675b'],
+  '1/2': ['211256f2cd8314c5', '77fb8f53ad9c691d', '2000ee81a001c457', '0f9595dc4c601a09', '5aafceefef75a9c4', '3976fde5b76ae6a7', '99c28db15758ba80', 'de96a9ed7e4925a2'],
+  '20261127/0': ['e48002f53559ebd3', 'f7a93f0b73d5cc66', 'd51cd262da29d598', 'd731bb801f881d10', '94f24d98485fe089', '003669aeb6740691', '4d3ae8f5dc9915b4', '0138d4638e0ecddb'],
+  '20261127/1': ['4bc20c0934f30193', 'cd4fbfe9f54d857a', '54f09ddd48b04adc', 'f17c03c478851f58', '0c129edf46ec53c3', '147e12ab998ce053', '07c388edb91e24db', 'b1a0dc5cdb905fe8'],
+  '20261127/2': ['9b123fbe3f0bcafd', 'bd4f31ae61ed9fad', 'dd5e1f01d9c328a2', '3870058f5c74e7fc', '9bb27f8fd0ad0227', '3450e9729772a2e0', '14b8e8617772d45f', 'a3f61aed2446cf6c'],
+  '4242/0': ['60a779d7aeacfe20', '93da1ad7009a550a', 'a7e4ab6da4bbfb0a', '5ccc4d61f8f32783', '5bd3f43edb2f6ed8', 'f4460bbc347de762', 'f753803499866b68', '8001bbc8e37ee913'],
+  '4242/1': ['a568a83abe5c2df8', 'dec27e6ca74c2182', '062f81852f845465', '16fe4a9ebfffd39a', '0055d606b801b046', '132e992f1042125d', '72e8e022cf3a5c18', 'fe820470363ecdf4'],
+  '4242/2': ['5cbab7c31acd774a', 'fd358b16a24ea90d', '05c39f1073246fa0', '99e298bbb7abc169', '52f90e7773279bca', '70ba36047910f060', 'a8acfaa76f488faa', '5dfc47bd5873080b'],
+  'hive:7/0': ['f4b36b794b187b6b', 'f45a059a9fae7926', 'fe2d78fe73befe25', 'e0e5e82d57810e10', '445f5d08792e4ed1', 'ac77ba05d350bf21', '2e8b79ec88762458', '0730208e3d3d1ee7'],
+  'hive:7/1': ['5bace648e966c748', '9d00b0d786067e1b', 'd2f0058f955e549c', 'b8ebe12c60fb5a13', '670cbdc67dc0823c', '9d9d4b768686eeb6', '82ebc15174432ea1', 'ccafe58ac0b68e0a'],
+  'hive:7/2': ['587aece257f9646b', '95fe6565fad18cac', '0166486fed65e888', '053b89f83dc4d191', '13406e8dd9b98efd', 'af8bfa2a595cd4bc', 'd2b0557d93c22afb', '2689952af42abbba'],
+};
+
 function checkedDigests(run) {
   const { key, seed, skill, scenario } = run;
   const input = scripted(seed * 7 + skill);
@@ -138,6 +153,16 @@ function recordDigests() {
 if (process.env.KIPES_RECORD) {
   console.log(JSON.stringify(recordDigests(), null, 2));
 } else {
+  for (const run of RUNS) {
+    const scenario = run.scenario === 'hive' ? 'hive run, ' : '';
+    const skill = api.SKILLS[run.skill].name;
+    test('item 18 (S1): ' + scenario + 'seed ' + run.seed + ', skill ' + skill + ' equals the state recorded at the end of S1', () => {
+      const expected = EXPECTED_S1[run.key];
+      assert.ok(Array.isArray(expected) && expected.length === STEPS / CHECK, 'eight checkpoints recorded at S1');
+      assert.deepEqual(checkedDigests(run), expected);
+    });
+  }
+
   test('item 6: the digests tell seeds, skills and scripts apart', () => {
     recordDigests();
   });
