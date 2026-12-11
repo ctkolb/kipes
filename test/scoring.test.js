@@ -242,7 +242,7 @@ test('S6-SC6, SCR-4: resolveShotHits and advanceShots never change the score; ad
   assert.equal(s.score, 0);
 });
 
-test('S6-SC7, SCR-4: over many seeded games the score is a non-negative multiple of 10 that never falls', () => {
+test('S6-SC7, SCR-4, item 8: over many seeded games the score is a non-negative multiple of 5 that never falls', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const s = api.newGame(seed);
     api.placeHives(s, 3);
@@ -250,8 +250,73 @@ test('S6-SC7, SCR-4: over many seeded games the score is a non-negative multiple
     let last = 0;
     for (let t = 0; t < 1500; t++) {
       api.step(s, { dx: api.rngInt(pick, 3) - 1, dy: api.rngInt(pick, 3) - 1, fire: api.rngInt(pick, 2) === 0 });
-      assert.ok(Number.isInteger(s.score) && s.score >= last && s.score % 10 === 0, 'seed ' + seed + ' tick ' + t);
+      assert.ok(Number.isInteger(s.score) && s.score >= last && s.score % 5 === 0, 'seed ' + seed + ' tick ' + t);
       last = s.score;
+    }
+  }
+});
+
+// ---- item 8: a shooter scores 25, scaled by the skill and rounded down for each shooter ----
+
+const shooter = (x, y) => ({ x: x, y: y, mood: 'calm', dir: 2, scared: 0, kind: 'shooter', id: 7, cool: 0 });
+
+// Two hunters on separate rows, each with a shot one cell short of it: both are destroyed in the next tick.
+function killTick(skill, kinds) {
+  const s = build(room(9, 5), 1, 2);
+  s.skill = skill;
+  const rows = [1, 3];
+  kinds.forEach((kind, i) => {
+    s.hunters.push(kind === 'shooter' ? shooter(5, rows[i]) : hunter(5, rows[i]));
+    s.shots.push(shot(4, rows[i], 2));
+  });
+  api.step(s, {});
+  assert.deepEqual(s.hunters, [], kinds.join(' and ') + ' were both destroyed');
+  return s.score;
+}
+
+test('item 8: a shooter scores exactly 12 on EASY, 25 on NORMAL, 50 on HARD; an ordinary hunter 5, 10, 20', () => {
+  assert.equal(api.RULES.scoreShooter, 25);
+  for (const [skill, shooterScore, plain] of [[0, 12, 5], [1, 25, 10], [2, 50, 20]]) {
+    const one = build(room(9, 3), 1, 1);
+    one.skill = skill;
+    one.hunters.push(shooter(5, 1));
+    one.shots.push(shot(4, 1, 2));
+    api.step(one, {});
+    assert.equal(one.score, shooterScore, api.SKILLS[skill].name + ' shooter');
+    const two = build(room(9, 3), 1, 1);
+    two.skill = skill;
+    two.hunters.push(hunter(5, 1));
+    two.shots.push(shot(4, 1, 2));
+    api.step(two, {});
+    assert.equal(two.score, plain, api.SKILLS[skill].name + ' ordinary hunter');
+  }
+});
+
+test('item 8: two shooters destroyed in one tick on EASY score twice the single award', () => {
+  assert.equal(killTick(0, ['shooter', 'shooter']), 24, 'rounded for each shooter, not for the total (25 would be the total rounded)');
+  assert.equal(killTick(1, ['shooter', 'shooter']), 50);
+  assert.equal(killTick(2, ['shooter', 'shooter']), 100);
+});
+
+test('item 8: a shooter and an ordinary hunter in one tick', () => {
+  assert.equal(killTick(0, ['shooter', 'hunter']), 12 + 5);
+  assert.equal(killTick(1, ['hunter', 'shooter']), 10 + 25);
+  assert.equal(killTick(2, ['shooter', 'hunter']), 50 + 20);
+});
+
+test('item 8: the score stays a whole number and never falls, with shooters on every skill', () => {
+  for (let skill = 0; skill < 3; skill++) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = api.newGame(seed, skill);
+      api.placeHives(s, 3);
+      s.tuning = { shooterPercent: 100 };
+      const pick = api.createRng(seed + 200);
+      let last = 0;
+      for (let t = 0; t < 900; t++) {
+        api.step(s, { dx: api.rngInt(pick, 3) - 1, dy: api.rngInt(pick, 3) - 1, fire: api.rngInt(pick, 2) === 0 });
+        assert.ok(Number.isInteger(s.score) && s.score >= last, 'skill ' + skill + ' seed ' + seed + ' tick ' + t);
+        last = s.score;
+      }
     }
   }
 });

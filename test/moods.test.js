@@ -455,3 +455,68 @@ test('D-9, ARC-4: a game with moods stays plain data and replays identically fro
   assert.ok(a.hunters.length > 0, 'hives made hunters');
   assert.ok(a.hunters.every((h) => ['calm', 'chase', 'scared'].includes(h.mood)));
 });
+
+// ---- item 8: a shooter has the same moods and scares its neighbours when destroyed ----
+
+const shooterOf = (x, y, mood, dir, scared) => ({ ...moody(x, y, mood, dir, scared), kind: 'shooter', id: 11, cool: 0 });
+
+test('item 8: a shooter has the four moods and scares its neighbours when destroyed', () => {
+  // calm to chase with the alert event, on its act
+  const alert = build(corridor(40), 1, 1);
+  alert.hives.push(hive(40, 1, 3));
+  alert.hunters.push({ ...shooterOf(12, 1, 'calm'), wait: 0 });
+  api.step(alert, {});
+  assert.deepEqual(alert.events, ['alert']);
+  assert.equal(alert.hunters[0].mood, 'chase');
+  assert.equal(alert.hunters[0].kind, 'shooter');
+  // chase back to calm when the path is longer than the lose distance
+  const lose = build(corridor(80), 1, 1);
+  lose.hives.push(hive(80, 1, 3));
+  lose.hunters.push({ ...shooterOf(60, 1, 'chase'), wait: 0 });
+  api.step(lose, {});
+  assert.equal(lose.hunters[0].mood, 'calm');
+  // a shooter destroyed scares an ordinary hunter and another shooter nearby, on the kill tick
+  const s = build(corridor(40), 1, 1);
+  s.hives.push(hive(40, 1, 3));
+  s.rng = api.createRng(seedAbove(20, 3));
+  s.hunters.push(shooterOf(6, 1, 'chase', 6), moody(12, 1, 'calm', 2), { ...shooterOf(14, 1, 'chase', 6), wait: 9 });
+  s.shots.push(shot(5, 1, 2));
+  api.step(s, {});
+  assert.deepEqual(s.events.includes('kill'), true);
+  assert.equal(s.hunters.length, 2);
+  for (const hu of s.hunters) {
+    assert.equal(hu.mood, 'scared');
+    assert.equal(hu.scared, R.scareBeats);
+  }
+  assert.equal(s.hunters[1].wait, 8, 'the scare leaves the wait alone: it only counted down');
+  assert.equal(s.score, 25, 'a shooter is worth 25 on NORMAL');
+});
+
+test('item 8: a shooter scared one tick after its act, and one tick before its next act, flees across at its own step time and hunts again on the exact tick', () => {
+  for (const [label, wait] of [['one tick after its act', 9], ['one tick before its next act', 1]]) {
+    const s = build(room(45, 3), 1, 1);
+    s.hives.push(hive(40, 1, 3));
+    s.rng = api.createRng(seedAbove(20, 3));
+    const actor = { ...shooterOf(14, 1, 'chase', 6), wait: wait };
+    s.hunters.push(actor, moody(10, 1, 'calm', 6));
+    s.shots.push(shot(9, 1, 2));
+    api.step(s, {});
+    assert.equal(actor.mood, 'scared', label);
+    assert.equal(actor.scared, R.scareBeats, label);
+    assert.equal(actor.wait, wait - 1, label + ': the kill leaves the due tick alone');
+    // the shooter's across time is 10 ticks at step time down 7
+    const first = wait;
+    let acts = 0;
+    for (let t = 1; t <= first + 7 * 10; t++) {
+      const x = actor.x;
+      api.step(s, {});
+      if (actor.x !== x) {
+        acts++;
+        assert.equal(actor.x, x + 1, label + ': it flees east, away from the player');
+        assert.equal(actor.wait, 9, label + ': a step across waits twice the across time');
+      }
+      assert.equal(actor.mood, t === first + 70 ? 'chase' : 'scared', label + ' tick ' + t);
+    }
+    assert.equal(acts, 8, label + ': eight fleeing acts');
+  }
+});

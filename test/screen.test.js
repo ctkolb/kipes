@@ -398,3 +398,82 @@ test('S7-INT1: screenFor rejects a corrupt mode with a RangeError', () => {
   assert.throws(() => game.screenFor(flow), RangeError);
   assert.throws(() => game.screenFor(undefined), RangeError);
 });
+
+// ---- item 8: a shooter has its own face and colour in every mood ----
+
+const SHOOTER_FACE = { calm: 0x84, blink: 0x85, angry: 0x86, scared: 0x87, grin: 0x88 };
+
+test('item 8: a shooter is drawn with its own face and colour in every mood, different from an ordinary hunter\'s cell in that mood', () => {
+  needPlaying();
+  const rows = [
+    ['calm', 10, SHOOTER_FACE.calm, game.FACE.calm],
+    ['chase', 12, SHOOTER_FACE.angry, game.FACE.angry],
+    ['scared', 9, SHOOTER_FACE.scared, game.FACE.scared],
+  ];
+  for (const [mood, colour, face, plainFace] of rows) {
+    const s = scene();
+    s.tick = 10;
+    s.hunters = [
+      { x: 10, y: 5, mood: mood, dir: 2, scared: 3, kind: 'shooter', id: 1, cool: 0 },
+      { x: 12, y: 5, mood: mood, dir: 2, scared: 3 },
+    ];
+    const b = game.playingScreen(s);
+    const own = at(b, 10, 5);
+    const plain = at(b, 12, 5);
+    assert.deepEqual(own, { code: face, attr: game.attr(0, colour) }, mood + ': a black face on the mood colour');
+    assert.deepEqual(plain, { code: plainFace, attr: game.attr(colour, 0) }, mood + ': the ordinary hunter is as before');
+    assert.notEqual(own.code, plain.code);
+    assert.notEqual(own.attr, plain.attr);
+    assert.ok(game.hasGlyph(face));
+  }
+  const blink = scene();
+  blink.hunters = [{ x: 10, y: 5, mood: 'calm', dir: 2, scared: 0, kind: 'shooter', id: 1, cool: 0 }];
+  let blinks = 0;
+  for (let t = 0; t < 48; t++) {
+    blink.tick = t;
+    const c = at(game.playingScreen(blink), 10, 5);
+    if (c.code === SHOOTER_FACE.blink) blinks++;
+    assert.ok(c.code === SHOOTER_FACE.calm || c.code === SHOOTER_FACE.blink);
+    assert.equal(c.attr, game.attr(0, 10));
+  }
+  assert.equal(blinks, 3, 'a calm shooter blinks three ticks in 48, with its own blink face');
+  const grin = scene();
+  grin.gloat = 1;
+  grin.hunters = [
+    { x: 10, y: 5, mood: 'chase', dir: 2, scared: 0, kind: 'shooter', id: 1, cool: 0 },
+    { x: 12, y: 5, mood: 'scared', dir: 2, scared: 2, kind: 'shooter', id: 2, cool: 0 },
+  ];
+  const g = game.playingScreen(grin);
+  assert.deepEqual(at(g, 10, 5), { code: SHOOTER_FACE.grin, attr: game.attr(0, 12) });
+  assert.deepEqual(at(g, 12, 5), { code: SHOOTER_FACE.grin, attr: game.attr(0, 9) });
+});
+
+test('item 8: a shooter looks the same on the maze layer: a gliding frame at rest equals the picture of the screen', () => {
+  needPlaying();
+  const s = scene();
+  s.tick = 10;
+  s.hunters = [
+    { x: 38, y: 11, mood: 'calm', dir: 2, scared: 0, kind: 'shooter', id: 1, cool: 0 },
+    { x: 40, y: 11, mood: 'chase', dir: 2, scared: 0, kind: 'shooter', id: 2, cool: 0 },
+    { x: 42, y: 11, mood: 'scared', dir: 2, scared: 4, kind: 'shooter', id: 3, cool: 0 },
+  ];
+  const opts = { cols: 80, rows: 25, hi: 0 };
+  for (const scale of [1, 2]) {
+    const out = game.glideFrame(game.createGlideCache(), s, opts, scale, { x: 0, y: 0 }, null);
+    const want = game.rasterize(game.playingScreen(s, opts), scale);
+    assert.ok(Buffer.compare(Buffer.from(out.frame.data.buffer, out.frame.data.byteOffset, out.frame.data.length), Buffer.from(want.data.buffer, want.data.byteOffset, want.data.length)) === 0, 'scale ' + scale);
+    const shifted = game.glideFrame(game.createGlideCache(), s, opts, scale, { x: 3, y: 0 }, null);
+    assert.equal(shifted.frame.width, want.width);
+  }
+});
+
+test('item 8: the shooter faces are bitmap glyphs of the font, eight pixels wide', () => {
+  for (const code of Object.values(SHOOTER_FACE)) {
+    assert.ok(game.hasGlyph(code), '0x' + code.toString(16));
+    const g = game.GLYPHS[code];
+    assert.equal(g.length, 16);
+    assert.ok(g[3] === 0xff && g[4] === 0xff, 'the solid two-row helmet on rows 3 and 4');
+    assert.ok(g[12] === 0xff, 'the chin row');
+  }
+  assert.equal(new Set(Object.values(SHOOTER_FACE).map((c) => game.GLYPHS[c].join())).size, 5, 'five different faces');
+});

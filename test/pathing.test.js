@@ -532,3 +532,76 @@ test('item 3: a hunter without a numeric wait acts on its first down beat', () =
     assert.deepEqual(actor, { ...hunter(11, 1), wait: 4 }, 'acts on tick 7 for ' + String(wait));
   }
 });
+
+// ---- item 8: a shooter's steps take twice the time of an ordinary hunter's ----
+
+const makeShooter = (actor) => Object.assign(actor, { kind: 'shooter', id: 3, cool: 0 });
+
+test('item 8: a shooter\'s step takes twice an ordinary hunter\'s, in each direction, on each skill and level', () => {
+  for (const [skill, level, down] of [[0, 1, 9], [0, 4, 8], [1, 1, 7], [1, 4, 6], [1, 7, 5], [2, 4, 4]]) {
+    const across = Math.round((2 * down) / 3);
+    for (const [heading, { dx, dy }] of api.DIRS.entries()) {
+      const { s, actor } = calmActor(heading, skill, level, down);
+      makeShooter(actor);
+      const ticks = dy === 0 ? 2 * across : 2 * down;
+      api.step(s, {});
+      assert.deepEqual([actor.x, actor.y], [60 + dx, 9 + dy], 'first act, heading ' + heading);
+      assert.equal(actor.wait, ticks - 1, 'skill ' + skill + ' level ' + level + ' heading ' + heading);
+      for (let t = 1; t < ticks; t++) {
+        api.step(s, {});
+        assert.deepEqual([actor.x, actor.y], [60 + dx, 9 + dy], 'waiting at ' + t);
+      }
+      api.step(s, {});
+      assert.deepEqual([actor.x, actor.y], [60 + 2 * dx, 9 + 2 * dy], 'acts again exactly ' + ticks + ' ticks later');
+    }
+  }
+});
+
+test('item 8: the shooter\'s across time is twice the rounded across time, not the rounded double', () => {
+  // D = 7: across 5 gives 10; rounding 2 * 14 / 3 would give 9.
+  const { s, actor } = calmActor(2, 1, 1, 7);
+  makeShooter(actor);
+  api.step(s, {});
+  assert.equal(actor.wait, 9);
+  const { s: s2, actor: down } = calmActor(4, 1, 1, 7);
+  makeShooter(down);
+  api.step(s2, {});
+  assert.equal(down.wait, 13);
+});
+
+test('item 8: a shooter\'s act without a step waits twice the step time down', () => {
+  const rows = ['###########', '#.......#.#', '###########'];
+  for (const [kind, s, actor] of [
+    ['blocked', build(rows, 1, 1), { ...hunter(9, 1), mood: 'calm', dir: 2, scared: 0 }],
+    ['no path', build(rows, 1, 1), hunter(9, 1)],
+    ['contact', build(rows, 1, 1), hunter(1, 1)],
+  ]) {
+    makeShooter(actor);
+    s.tick = 6;
+    s.hunters = [actor];
+    api.step(s, {});
+    assert.equal(actor.wait, 13, kind);
+    for (let elapsed = 1; elapsed < 14; elapsed++) {
+      if (kind === 'contact') break;
+      const rng = JSON.stringify(s.rng);
+      api.step(s, {});
+      assert.equal(actor.wait, 13 - elapsed, kind + ' at ' + elapsed);
+      assert.equal(JSON.stringify(s.rng), rng, kind + ' draws nothing while it waits');
+    }
+  }
+});
+
+test('item 8: a shooter and an ordinary hunter share the first beat of the old rhythm', () => {
+  const s = build(room(3, 24), 1, 1);
+  const plain = hunter(1, 18);
+  const shoot = makeShooter(hunter(1, 20));
+  s.hunters.push(plain, shoot);
+  const first = [];
+  for (let t = 1; t <= 8; t++) {
+    s.rng = api.createRng(seedWithFirstRoll(50));
+    api.step(s, {});
+    if (shoot.y !== 20 && first.length === 0) first.push(t);
+  }
+  assert.deepEqual(first, [7], 'a new shooter first acts on the next v0.2.1 beat tick');
+  assert.equal(plain.y, 17);
+});

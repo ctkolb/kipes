@@ -441,3 +441,18 @@ test('S5-C4, COL-5, COL-6: a hunter killed by a shot in the same tick never make
   assert.deepEqual(s.shots, []);
   assert.equal(s.contacts, 0, 'no contact: the shot resolved first');
 });
+
+test('item 8: a shooter\'s contact costs a life like any hunter\'s', () => {
+  for (const kind of ['plain', 'shooter']) {
+    const s = build(room(9, 3), 1, 1, 2);
+    s.hunters.push(kind === 'shooter' ? { x: 1, y: 1, mood: 'chase', dir: 2, scared: 0, kind: 'shooter', id: 3, cool: 0 } : { x: 1, y: 1, mood: 'chase', dir: 2, scared: 0 });
+    s.hunters.push({ x: 7, y: 1, mood: 'calm', dir: 2, scared: 0 });
+    api.step(s, {});
+    assert.equal(s.contacts, 1, kind);
+    assert.equal(s.lives, api.RULES.startLives - 1, kind);
+    assert.deepEqual(s.events.includes('lifeLost'), true, kind);
+    assert.equal(s.gloat, api.RULES.gloatTicks, kind);
+    assert.equal(s.score, 0, 'a contact is not a kill');
+    assert.equal(s.hunters.length >= 0, true);
+  }
+});
