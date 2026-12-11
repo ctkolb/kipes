@@ -66,7 +66,7 @@ function shortest(level, from, to, hives) {
   return -1;
 }
 
-test('S5-M1, PTH-4, TIM-4: hunters move only on beat ticks, at most one cell at a time', () => {
+test('S5-M1, PTH-4, TIM-4: a hunter moves on its own act ticks, at most one cell at a time', () => {
   need();
   assert.equal(R.hunterMoveEvery, 7);
   const s = build(room(15, 3), 1, 1, 2);
@@ -75,13 +75,173 @@ test('S5-M1, PTH-4, TIM-4: hunters move only on beat ticks, at most one cell at 
   const moved = [];
   for (let t = 0; t < 18; t++) {
     api.step(s, {});
-    assert.deepEqual(Object.keys(s.hunters[0]).sort(), ['x', 'y'], 'hunters carry no timer field');
+    assert.deepEqual(Object.keys(s.hunters[0]).sort(), t < 6 ? ['x', 'y'] : ['wait', 'x', 'y']);
     moved.push(s.hunters[0].x !== last);
     assert.ok(Math.abs(s.hunters[0].x - last) <= 1);
     last = s.hunters[0].x;
   }
-  assert.deepEqual(moved, moved.map((m, t) => (t + 1) % 7 === 0), 'moves on the ticks whose number plus one divides by 7');
+  assert.deepEqual(moved, moved.map((_, t) => [6, 11, 16].includes(t)), 'first act on tick 7, then every 5 ticks across');
   assert.equal(s.hunters[0].y, 1);
+});
+
+// A calm hunter far enough away to keep its heading. Choose a seed whose
+// first two acts neither turn nor rest.
+function calmActor(heading, skill, level, firstBeat) {
+  const s = build(room(86, 19), 1, 9);
+  s.skill = skill;
+  s.level.number = level;
+  s.tick = firstBeat - 1;
+  for (let seed = 0; ; seed++) {
+    const twin = api.createRng(seed);
+    const keepHeading = R.calmRestPercent + R.calmTurnPercent;
+    if (api.rngInt(twin, 100) >= keepHeading && api.rngInt(twin, 100) >= keepHeading) {
+      s.rng = api.createRng(seed);
+      break;
+    }
+  }
+  const actor = { ...hunter(60, 9), mood: 'calm', dir: heading, scared: 0 };
+  s.hunters.push(actor);
+  return { s, actor };
+}
+
+test('item 3: step time across is two thirds of the step time down, for every value', () => {
+  for (const [skill, level, down, across] of [[0, 1, 9, 6], [0, 4, 8, 5], [1, 1, 7, 5], [1, 4, 6, 4], [1, 7, 5, 3], [2, 4, 4, 3]]) {
+    for (const [heading, dx] of [[2, 1], [6, -1]]) {
+      const { s, actor } = calmActor(heading, skill, level, down);
+      api.step(s, {});
+      assert.equal(actor.x, 60 + dx);
+      assert.equal(actor.wait, across - 1, 'down ' + down);
+      for (let t = 1; t < across; t++) {
+        api.step(s, {});
+        assert.equal(actor.x, 60 + dx, 'still waiting at ' + t);
+      }
+      api.step(s, {});
+      assert.equal(actor.x, 60 + 2 * dx, 'acts again after ' + across);
+    }
+  }
+});
+
+test('item 3: the next act tick after a step in each of the eight directions', () => {
+  const timings = [7, 7, 5, 7, 7, 7, 5, 7];
+  for (const [heading, { dx, dy }] of api.DIRS.entries()) {
+    const { s, actor } = calmActor(heading, 1, 1, 7);
+    const seen = [];
+    for (let t = 7; t <= 7 + timings[heading]; t++) {
+      const before = [actor.x, actor.y];
+      api.step(s, {});
+      if (actor.x !== before[0] || actor.y !== before[1]) seen.push([t, actor.x, actor.y]);
+    }
+    assert.deepEqual(seen, [[7, 60 + dx, 9 + dy], [7 + timings[heading], 60 + 2 * dx, 9 + 2 * dy]], 'heading ' + heading);
+  }
+});
+
+test('item 3: an act without a step is followed by the next act exactly D ticks later', () => {
+  const { s: rest, actor: resting } = calmActor(2, 1, 1, 7);
+  rest.rng = api.createRng(seedWithFirstRoll(0));
+  const rows = ['###########', '#.......#.#', '###########'];
+  for (const [kind, s, actor] of [
+    ['rest', rest, resting],
+    ['blocked', build(rows, 1, 1), { ...hunter(9, 1), mood: 'calm', dir: 2, scared: 0 }],
+    ['no path', build(rows, 1, 1), hunter(9, 1)],
+    ['contact', build(rows, 1, 1), hunter(1, 1)],
+  ]) {
+    s.tick = 6;
+    s.hunters = [actor];
+    const position = [actor.x, actor.y];
+    api.step(s, {});
+    assert.deepEqual([actor.x, actor.y], position, kind);
+    assert.equal(actor.wait, 6, kind);
+    if (kind === 'contact') {
+      assert.equal(s.contacts, 1);
+      continue;
+    }
+    const rng = JSON.stringify(s.rng);
+    for (let elapsed = 1; elapsed < 7; elapsed++) {
+      api.step(s, {});
+      assert.equal(actor.wait, 6 - elapsed, kind);
+      assert.deepEqual([actor.x, actor.y], position, kind);
+      assert.equal(JSON.stringify(s.rng), rng);
+    }
+    api.step(s, {});
+    assert.ok(actor.wait === 6 || (kind === 'rest' && actor.wait === 4), kind + ' acts at the next due tick');
+    if (kind !== 'no path') assert.notEqual(JSON.stringify(s.rng), rng, kind + ' rolls only when due');
+  }
+});
+
+test('item 3: a mixed walk across, down, across and idle acts on the exact ticks', () => {
+  const { s, actor } = calmActor(2, 1, 1, 7);
+  const keep = seedWithFirstRoll(50);
+  for (const [tick, direction, expected, wait] of [
+    [7, 2, [61, 9], 4], [12, 4, [61, 10], 6], [19, 6, [60, 10], 4],
+    [24, 6, [60, 10], 6], [31, 2, [61, 10], 4],
+  ]) {
+    const before = [actor.x, actor.y];
+    const rng = JSON.stringify(s.rng);
+    while (s.tick + 1 < tick) {
+      api.step(s, {});
+      assert.deepEqual([actor.x, actor.y], before);
+      assert.equal(JSON.stringify(s.rng), rng);
+    }
+    actor.dir = direction;
+    s.rng = api.createRng(tick === 24 ? seedWithFirstRoll(0) : keep);
+    api.step(s, {});
+    assert.deepEqual([actor.x, actor.y], expected, 'tick ' + tick);
+    assert.equal(actor.wait, wait);
+  }
+});
+
+test('item 3: hunters due on one tick act in array order against live cells', () => {
+  for (const frontFirst of [true, false]) {
+    const s = build(room(14, 3), 1, 1);
+    const front = { ...hunter(5, 1), wait: 0 };
+    const back = { ...hunter(6, 1), wait: 0 };
+    s.hunters = frontFirst ? [front, back] : [back, front];
+    const { s: quiet } = calmActor(2, 1, 1, 7);
+    s.rng = quiet.rng;
+    api.step(s, {});
+    assert.equal(front.x, 4);
+    assert.equal(back.x, frontFirst ? 5 : 6);
+    assert.equal(back.wait, frontFirst ? 4 : 6);
+    assert.equal(new Set(s.hunters.map((hu) => hu.x)).size, 2);
+    assert.deepEqual(s.hunters, frontFirst ? [front, back] : [back, front]);
+  }
+});
+
+test('item 3: a hunter that never steps across keeps the v0.2.1 beat', () => {
+  const s = build(room(3, 24), 1, 1);
+  const actor = hunter(1, 18);
+  s.hunters.push(actor);
+  const moves = [];
+  for (let t = 1; t <= 29; t++) {
+    const y = actor.y;
+    s.rng = api.createRng(seedWithFirstRoll(50));
+    api.step(s, {});
+    if (actor.y !== y) moves.push([t, actor.y]);
+    if (t < 7) assert.equal(Object.hasOwn(actor, 'wait'), false, 'before its first old beat');
+  }
+  assert.deepEqual(moves, [[7, 17], [14, 16], [21, 15], [28, 14]]);
+});
+
+test('item 3: a due hunter follows the player position of this tick', () => {
+  const s = build(room(14, 3), 1, 1);
+  const actor = { ...hunter(6, 1), wait: 0 };
+  s.hunters.push(actor);
+  s.rng = api.createRng(seedWithFirstRoll(50));
+  api.step(s, {});
+  assert.equal(actor.x, 5);
+  s.player.x = 9;
+  for (let i = 0; i < 4; i++) api.step(s, {});
+  assert.equal(actor.x, 5);
+  s.rng = api.createRng(seedWithFirstRoll(50));
+  api.step(s, {});
+  assert.equal(actor.x, 6, 'the route now leads east');
+});
+
+test('item 3: the direct moveHunters call ignores and preserves wait', () => {
+  const s = build(room(13, 3), 1, 1);
+  s.hunters.push({ ...hunter(8, 1), wait: 5 }, hunter(10, 1));
+  assert.equal(api.moveHunters(s, 0), 2);
+  assert.deepEqual(s.hunters, [{ ...hunter(7, 1), wait: 5 }, hunter(9, 1)]);
 });
 
 test('S5-M2, PTH-1, PTH-2: with no wander a hunter reaches the player in exactly the shortest-path number of steps', () => {
@@ -252,13 +412,14 @@ test('S5-M7, COL-6: a hunter that steps onto a shot is destroyed and the shot is
   assert.equal(s.contacts, 0);
 });
 
-test('S5-M7: on a tick that is not a beat the same set-up leaves both standing', () => {
+test('S5-M7: a waiting hunter and a shot one cell short of it remain even on a global beat tick', () => {
   need();
   const s = build(room(9, 3), 1, 1, 2);
-  s.hunters.push(hunter(6, 1));
+  s.tick = 6;
+  s.hunters.push({ ...hunter(6, 1), wait: 1 });
   s.shots.push(shot(3, 1, 2));
   api.step(s, {});
-  assert.deepEqual(s.hunters, [hunter(6, 1)]);
+  assert.deepEqual(s.hunters, [{ ...hunter(6, 1), wait: 0 }]);
   assert.deepEqual(s.shots, [shot(5, 1, 2)]);
 });
 
@@ -279,9 +440,9 @@ test('S5-M3, S5-M6, PTH-3, PTH-5: over random play hunters stay on free cells, o
     }
     let moves = 0;
     for (let t = 0; t < 1200; t++) {
-      const before = JSON.stringify(s.hunters);
+      const before = JSON.stringify(cells(s.hunters));
       api.step(s, { dx: api.rngInt(pick, 3) - 1, dy: api.rngInt(pick, 3) - 1, fire: api.rngInt(pick, 4) === 0 });
-      if (JSON.stringify(s.hunters) !== before) moves++;
+      if (JSON.stringify(cells(s.hunters)) !== before) moves++;
       const seen = new Set();
       for (const h of s.hunters) {
         assert.ok(api.isFree(s.level, h.x, h.y), 'a hunter on a free cell, seed ' + seed);

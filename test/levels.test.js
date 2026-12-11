@@ -125,9 +125,9 @@ test('S6-DF4: difficulty returns a fresh plain object and rejects a bad level', 
   }
 });
 
-test('S6-DF5, LVL-3: hunters take their beat from the level number', () => {
+test('S6-DF5, LVL-3: hunters take their first beat and later across cadence from the level number', () => {
   need();
-  for (const [level, every] of [[1, 7], [4, 6], [7, 5]]) {
+  for (const [level, down, across] of [[1, 7, 5], [4, 6, 4], [7, 5, 3]]) {
     const s = build(room(40, 3), 1, 1, level);
     s.rng = api.createRng(quietSeed(40));
     s.hunters.push({ x: 30, y: 1 });
@@ -141,7 +141,7 @@ test('S6-DF5, LVL-3: hunters take their beat from the level number', () => {
       if (xs[t] !== (t === 0 ? 30 : xs[t - 1])) moves.push(t);
     }
     const expected = [];
-    for (let t = 0; t < 24; t++) if ((t + 1) % every === 0) expected.push(t);
+    for (let t = down - 1; t < 24; t += across) expected.push(t);
     assert.deepEqual(moves, expected, 'level ' + level);
   }
 });
