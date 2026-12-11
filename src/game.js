@@ -1807,7 +1807,7 @@
   // path to the player is senses.notice steps or shorter, then it turns to
   // 'chase' and the event 'alert' is noted. 'chase': a chaseStep, until the
   // path is longer than senses.lose or gone, then it is 'calm' again.
-  // 'scared': a fleeStep for each of its `scared` beats, then 'chase'.
+  // 'scared': a fleeStep for each of its `scared` acts, then 'chase'.
   // senses defaults to the RULES distances. When every hunter has a mood the
   // paths are only searched as far as the senses reach, so a scared hunter
   // beyond them stands still. Returns how many hunters moved.
@@ -1824,20 +1824,37 @@
       notice = senses.notice;
       lose = senses.lose;
     }
+    return actHunters(state, wanderPercent, notice, lose);
+  }
+
+  // The tick path gives a down interval. Until its first act, a hunter uses
+  // the old shared beat. After that, wait counts the ticks before its act.
+  // The direct moveHunters path runs one act for every hunter.
+  function actHunters(state, wanderPercent, notice, lose, downTicks) {
     const hunters = state.hunters;
-    if (hunters.length === 0) return 0;
+    const scheduled = downTicks !== undefined;
+    const firstBeat = scheduled && (state.tick + 1) % downTicks === 0;
     const w = state.level.w;
     const p = state.player;
-    const solid = hiveMask(state);
-    let moody = true;
-    for (let i = 0; i < hunters.length; i++) {
-      if (hunters[i].mood === undefined) moody = false;
-    }
-    const dist = playerDistances(state, solid, moody ? Math.max(notice, lose) : undefined);
+    let solid;
+    let dist;
     let moved = 0;
     for (let i = 0; i < hunters.length; i++) {
       const hu = hunters[i];
+      if (scheduled) {
+        if (hu.wait > 0) {
+          hu.wait -= 1;
+          continue;
+        }
+        if (!isCount(hu.wait) && !firstBeat) continue;
+        hu.wait = downTicks - 1;
+      }
       if (hu.x === p.x && hu.y === p.y) continue;
+      if (dist === undefined) {
+        solid = hiveMask(state);
+        const moody = hunters.every(function (hunter) { return hunter.mood !== undefined; });
+        dist = playerDistances(state, solid, moody ? Math.max(notice, lose) : undefined);
+      }
       const here = dist[hu.y * w + hu.x];
       let to = -1;
       if (hu.mood === undefined) {
@@ -1857,8 +1874,10 @@
         to = hu.mood === 'chase' ? chaseStep(state, solid, dist, hu, here, wanderPercent) : calmStep(state, solid, hu);
       }
       if (to >= 0) {
-        hu.x += DIRS[to].dx;
-        hu.y += DIRS[to].dy;
+        const d = DIRS[to];
+        hu.x += d.dx;
+        hu.y += d.dy;
+        if (scheduled && d.dy === 0) hu.wait = Math.round((2 * downTicks) / 3) - 1;
         if (hu.mood !== undefined) hu.dir = to;
         moved++;
       }
@@ -1955,7 +1974,7 @@
   }
 
   // Every hunter with a mood within scareRadius (Chebyshev) of the cell
-  // (x, y) turns 'scared' for scareBeats hunter beats.
+  // (x, y) turns 'scared' for scareBeats of its own acts.
   function scareNear(state, x, y) {
     for (let i = 0; i < state.hunters.length; i++) {
       const hu = state.hunters[i];
@@ -1971,7 +1990,7 @@
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
   // wall, and a diagonal step past one cuts its corner. Order: move, fire,
-  // shots move, hits resolve, hunters move (only on a beat tick), hits resolve
+  // shots move, hits resolve, due hunters act, hits resolve
   // again, score, scare, contact, hives spawn, level clear. Each hunter or
   // hive a shot destroys adds scoreHunter or scoreHive to the score, once,
   // scaled by the skill; hunters near a destroyed hunter are scared. Each
@@ -2022,7 +2041,7 @@
       first.hunters += hit.hunters;
       first.hives += hit.hives;
     }
-    if ((state.tick + 1) % level.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent, { notice: skill.noticeDist, lose: skill.loseDist });
+    actHunters(state, RULES.hunterWanderPercent, skill.noticeDist, skill.loseDist, level.hunterMoveEvery);
     const second = resolveShotHits(state);
     const kills = first.hunters + second.hunters;
     const downed = first.hives + second.hives;
