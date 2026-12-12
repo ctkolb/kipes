@@ -206,6 +206,25 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `scoreSlots` | 10 | Entries the leaderboard holds (D-9). | SCO-3 | menus, store |
 | `nameLength` | 3 | Initials of a leaderboard entry (D-9). | SCO-3 | menus, store |
 
+Other first values for v0.3.0
+
+| Value | Rule | Decision |
+|---|---|---|
+| Hunter step across | Two thirds of the step time down, rounded to the nearest tick. Down intervals 9, 8, 7, 6, 5 and 4 give across intervals 6, 5, 5, 4, 3 and 3. | (D-12) |
+| Shooter step | Twice the ordinary hunter's interval for the same skill and direction. The same multiplier applies to the down interval after an act without a step. | (D-12) |
+| Shooter share by level | Add one quarter of the initial share per level and round down. Cap the share at twice its initial value. | (D-12) |
+| Wave width and cap | Up to three parallel lanes, one centre and two sides. A live wave uses one slot of the existing three-shot cap. It can destroy three side-by-side hunters and take one hit point from an individual hive. | (D-12) |
+| Drop flash period | White for three ticks, then dark grey for three ticks, repeated for the last 90 ticks. | (D-12) |
+| Gun HUD field | Four cells after HIVES, with the drop glyph, a space and seconds rounded up at 30 ticks per second. It ranks just before HIVES when space is limited. | (D-12) |
+| HUNTER FIRES sound | Priority 3. Frequency and duration in Hz and ms are `[[220,20],[330,20],[494,20],[740,30]]`. | (D-12) |
+| POWER-UP appears sound | Priority 4. Notes are `[[784,30],[1047,30],[1319,45]]`. | (D-12) |
+| POWER-UP taken sound | Priority 4. Notes are `[[523,40],[659,40],[784,40],[1047,40],[1319,90]]`. | (D-12) |
+| POWER-UP runs out sound | Priority 3. Notes are `[[659,50],[494,50],[330,90]]`. | (D-12) |
+| Shooter and projectile glyphs | Shooter faces 0x84 to 0x88 have black foreground and the corresponding ordinary hunter mood as background. Projectile 0x04 is light red on black. | (D-12) |
+| Drop and wave glyphs | Drop 0x0f is light cyan on black until the flash. Wave disc 0x07 and ring 0x09 are light cyan on black. The centre shows the disc on even ticks and the ring on odd ticks. The sides use the opposite glyph. | (D-12) |
+| Saved switch endings | The eleven legacy switches keep bits 0–2047. Optional STEP part `.1` comes first. The last part is `.x1` for HUNTER FIRES off, `.x2` for POWER-UP off, or `.x3` for both off. Both on preserve the old bytes. | (D-12) |
+| Settings rows | The 80 by 25 screen has the thirteen effects on rows 9 through 21. HUNTER FIRES is row 20, POWER-UP is row 21, and BACK is row 22. | (D-12) |
+
 Reading notes for S3 (test notes, not changes to the accepted rules above):
 
 - MOV-3 corner rule: strict. A diagonal step needs the destination and both orthogonal neighbours free (movement tests).
@@ -527,3 +546,29 @@ Added on 2026-11-28 with version 0.2.1. It uses the result words of the S8 secti
 | Display with more than one device pixel to a CSS pixel. | MET by test in a stand-in window only | `scroll-page: ... two device pixels to a CSS pixel`. | Not seen on a real display. |
 | Other browsers and the saved text of a STEP setting in a real cookie. | NOT_CHECKED | Stand-ins for cookie and local storage. | |
 | Review. | Reviewed once; fix round 1 made | `kipes-S1-R-CODE-r2` reviewed `f08bdaf` (READY_WITH_CHANGES: 1 MEDIUM, 4 LOW); fixes are described above. | No second review of the fixes yet. The reviewer is the same vendor as the builder (to be recorded at closure). |
+
+## v0.3.0 rules (D-12)
+
+The v0.3.0 brief and first values are in `docs/decisions.md` D-12. Rows below use the brief's item numbers.
+
+| Items | Rule | Tests |
+|---|---|---|
+| 1–4 | East and west steps take two ticks, and other steps take three. Across shots move two cells per tick and resolve each cell in turn. Hunters use their own step timers. The glide lasts the duration of the step, and carries projectiles, drops and wave cells with the maze. | movement, shooting, pathing, scroll, scroll-page, glide-frame |
+| 5–6 | NORMAL has a level-one spawn interval of 120 ticks before jitter, four hives and a cap of 16. EASY and NORMAL add one hunter to the cap per level, and HARD adds two. Level-one hunter down intervals are 9, 7 and 5 ticks on EASY, NORMAL and HARD. The floors are 7, 5 and 4 ticks. | levels, hives |
+| 7–9 | A hive rolls for a shooter only when it spawns a hunter and the shooter share is positive. Shooters have the ordinary moods, their own look, twice the step intervals and a base award of 25. A hunting shooter can fire along a clear line up to 20 cells away, after at least 90 ticks and with no projectile in flight. | hives, levels, moods, pathing, scoring, screen, shooters |
+| 10–11 | Projectiles fly one cell at a time, stop at walls and hives, and pass through hunters and drops. They cost a life on contact. Shots and projectiles cancel on the same cell or when meeting head-on between sub-steps. Cancellation precedes target hits on that cell. | shooters, lives, wave |
+| 12 | Each shot kill has one drop roll in hunter order after hunter acts and before spawning. A drop appears where the hunter was destroyed, lasts 600 ticks, flashes for the last 90 and is replaced if another drop lands on the same cell. Hunters removed by contact or respawn do not roll. Drops are removed when the level clears. | powerup, screen |
+| 13 | A successful step onto a drop picks it up before fire and starts or resets a 450-tick gun timer. The pickup tick counts. Life loss clears the timer without the expiry cue. A new level carries the remaining time. | powerup, view, wave |
+| 14 | Each lane follows the ordinary shot speed and may be clipped separately. Side origins must be free. Diagonal lanes need both hive support cells clear and damage a hive on an open destination. Fresh lanes resolve hits from their launch cells. Refused fire leaves existing flight and timers running. Level clear removes the live wave cells immediately. | wave, shooting, scoring, lives |
+| 15 | The maze layer draws walls, drops, projectiles, ordinary shots, wave cells, hives and hunters in that order. The face and banner cover the maze in the final picture. A covered or off-screen lane still hits. The passed cell of an across lane is tested during the tick. | wave, glide-frame |
+| 16–17 | HUNTER FIRES and POWER-UP have independent switches. The three power-up cues share one switch and one voice. A drop cue outranks its kill cue, and a still-playing life-loss cue can block the next power-up cue. Legacy settings and scores load with both new switches on. | sound, menus, view, store |
+| 18 | S3 reproduces S1 with both shares at zero, and S2 with only the drop share at zero. S3 has its own real-share checkpoints. Each of the three extra power-up runs reaches a drop, pickup and fresh wave with its pinned input. | characterization |
+| 19–20 | The page uses one classic script, opens from disk and uses only whole-pixel bitmap painting through `putImageData`. The release record lists the first values, saved-setting rules and verification results. | static, arch, fidelity, release |
+
+## v0.3.0 reconciliation (D-12)
+
+**Test run.** From the repository root, `node --test` on Node v26.15.0 ran 748 tests, 748 pass, 0 fail. The base of the v0.3.0 run had 548 passing tests. The S3 builder report gives the commit, the per-cut evidence and the existing tests changed by each brief item.
+
+**Recorded state.** S3 re-derived the archived S1 and S2 checkpoints and reproduced their marks with each required zero-share override. The two earlier literals and both earlier input pins are byte-identical. S3 records 18 real-share runs, each with 2,000 playing ticks and eight checkpoints. AL-4 in `docs/accepted-limits.md` records the limits of the legacy shooter reach counters.
+
+**NOT_CHECKED.** The S3 owner playtest from disk (item 21) and the independent S3 code review and digest derivation are pending. In-browser appearance, sound and frame pacing of the S3 build are outside the builder's headless checks. The S2 playtest is recorded separately in D-12.

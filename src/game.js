@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
 
   // ---- PALETTE -----------------------------------------------------------
   // The 16 standard DOS/VGA colours. An attribute byte is bg << 4 | fg;

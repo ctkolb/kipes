@@ -316,6 +316,55 @@ test('FID-2: the D-12 skill rows list each cap step delta, hunter move floor del
   }
 });
 
+test('item 20: the Numeric values section records the v0.3.0 first values outside RULES', () => {
+  const section = numericSection();
+  for (const [name, words] of [
+    ['Hunter step across', 'Two thirds'], ['Shooter step', 'Twice'],
+    ['Shooter share by level', 'one quarter'], ['Wave width and cap', 'three parallel lanes'],
+    ['Drop flash period', 'three ticks'], ['Gun HUD field', 'Four cells after HIVES'],
+    ['Shooter and projectile glyphs', '0x84 to 0x88'], ['Drop and wave glyphs', '0x0f'],
+    ['Saved switch endings', '2047'], ['Settings rows', 'rows 9 through 21'],
+  ]) {
+    const line = section.split('\n').find((row) => row.startsWith('| ' + name + ' | '));
+    assert.ok(line && line.includes(words) && line.includes('(D-12)'), name);
+  }
+  for (const [label, key] of [['HUNTER FIRES', 'shooterFire'], ['POWER-UP appears', 'powerUp'], ['POWER-UP taken', 'powerUpTaken'], ['POWER-UP runs out', 'powerUpEnd']]) {
+    const line = section.split('\n').find((row) => row.startsWith('| ' + label + ' sound | '));
+    assert.ok(line && line.includes('Priority ' + api.SOUNDS[key].priority) && line.includes(JSON.stringify(api.SOUNDS[key].notes)) && line.includes('(D-12)'), label);
+  }
+});
+
+test('item 20: the rules and reconciliation record current verification and outstanding owner checks', () => {
+  const doc = read('docs/fidelity.md');
+  const start = doc.indexOf('## v0.3.0 rules (D-12)');
+  const end = doc.indexOf('## v0.3.0 reconciliation (D-12)');
+  assert.ok(start > 0 && end > start);
+  const rules = doc.slice(start, end);
+  for (const item of ['1–4', '5–6', '7–9', '10–11', '12', '13', '14', '15', '16–17', '18', '19–20']) {
+    assert.ok(rules.includes('| ' + item + ' |'), 'brief item ' + item);
+  }
+  const rec = doc.slice(end);
+  const count = /\b(\d+) tests, (\d+) pass, 0 fail\b/.exec(rec);
+  assert.ok(count && count[1] === count[2] && Number(count[1]) > 692);
+  assert.match(rec, /NOT_CHECKED.*owner playtest from disk.*independent S3 code review/);
+  assert.match(rec, /18 real-share runs, each with 2,000 playing ticks and eight checkpoints/);
+});
+
+test('item 20: D-12 records the first values, superseded rules and S2 playtest, with AL-4 recorded separately', () => {
+  const entry = entryOf(read('docs/decisions.md'), 'D-12');
+  for (const phrase of [
+    'Every number below is a first value', 'D-6 (shot speed', 'D-9 (the hunter and spawn values',
+    'D-11 item 6', 'spawnEvery` is 120 ticks', 'EASY 8 percent, NORMAL 4, HARD 2',
+    'lies for 600 ticks (20 seconds), flashes for its last 90 ticks',
+    'The wave gun then lasts 450 ticks (15', 'S2 owner playtest (2026-12-12)',
+    'Firefox 162.0 (aarch64)', 'shooters and projectiles on EASY, NORMAL and HARD',
+  ]) assert.ok(entry.includes(phrase), 'D-12 includes ' + phrase);
+  const limits = read('docs/accepted-limits.md');
+  for (const id of ['AL-1', 'AL-2', 'AL-3', 'AL-4']) assert.ok(limits.includes(id));
+  assert.match(limits, /AL-4.*shooter reach counters.*review r16/);
+  assert.match(limits, /Disposition: accepted, LOW\./);
+});
+
 test('FID-2: docs/fidelity.md has the v0.2.0 rules, their reading notes and a reconciliation that says what was not checked', () => {
   const doc = read('docs/fidelity.md');
   const rules = doc.indexOf('\n## v0.2.0 rules (D-9)');

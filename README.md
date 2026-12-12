@@ -2,13 +2,19 @@
 
 A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
 
-Version 0.2.1. The view now glides between its positions instead of jumping a whole character cell at each step (`docs/decisions.md`, entry D-11); the game itself is v0.2.0's. The owner played v0.2.0 before its release (entry D-10). The owner also watched the glide in Firefox and said: "All looked great." (entry D-11); other browsers are not observed. The rules new in v0.2.0, and the numbers behind them, are a first set that the owner has not reviewed one by one: see entry D-9.
+Version 0.3.0. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
 
 ## Play
 
 Open `index.html` directly from disk (`file://`) in a current desktop browser. Nothing is downloaded or installed.
 
-Destroy every hive to clear the level; each level has more hives and faster, more numerous hunters. A hunter that touches you costs a life.
+Destroy every hive to clear the level. Later levels add hives and increase hunter pressure. A hunter that touches you or a projectile that reaches you costs a life.
+
+- An east or west step takes two ticks. A north, south or diagonal step takes three. Your shots move two cells per tick across and one per tick in the other directions, checking every cell they pass.
+- On NORMAL, a level-one hive spawns a hunter about every five seconds on average. EASY spawns less often and HARD more often. A level-one hunter's step that changes row takes nine ticks on EASY, seven on NORMAL and five on HARD. Its east and west steps take two thirds as long, rounded to the nearest tick.
+- A shooter is a helmeted hunter with a dark face on its mood colour. It takes twice as long to step as an ordinary hunter. When hunting with a clear line to you in one of eight directions, it can fire a red diamond projectile. Your shots and waves cancel those projectiles when they meet.
+- When a shot destroys a hunter, a light-cyan power-up can appear on that cell. The chances are 8% on EASY, 4% on NORMAL and 2% on HARD. The drop lasts 20 seconds and flashes for its last three seconds.
+- Step onto a drop for 15 seconds of wave fire. Each wave is up to three cells wide. Each lane can hit separately or stop at a wall, a corner or a target. The wave takes one shot slot while any lane survives. A second pickup resets the timer. The gun carries into the next level and is lost with a life.
 
 | Key | Action |
 |---|---|
@@ -24,7 +30,7 @@ The game also pauses when the window loses focus, and a click on `P=PAUSE` in th
 
 ### What is on screen
 
-- The top row shows the score, the best score, lives, the level, the hives left with arrows that point to the nearest hive, and the difficulty.
+- The top row shows the score, the best score, lives, the level, the hives left with arrows that point to the nearest hive, and the difficulty. While you have the wave gun, a cyan symbol and its remaining seconds appear after HIVES. The countdown has priority over HIVES in a narrow view.
 - You are the solid white face. Hives are the magenta blocks; they fade as you hit them and flash white just before a hunter comes out.
 - Hunters are the outlined faces. A green one is calm and has not noticed you. A red one is hunting you. A blue one is scared and running away: that happens to hunters near one you destroy. They all grin when they catch you.
 - The maze is larger than the screen, and the view follows you. The maze slides under you in small steps (see Scroll under Settings below); the top row, the new-level banner and your face stay where they are.
@@ -35,14 +41,16 @@ SETTINGS on the title screen, or in the pause menu:
 
 - **Difficulty**: EASY, NORMAL or HARD (also on the title screen). It changes your lives, how tough and how many the hives are, how fast and how many the hunters are, how far away they notice you, and what everything scores. HARD has no arrows to the nearest hive. A change made during a game applies from the next game.
 - **Font size**: AUTO, or 1X to 8X. A smaller font shows more of the maze at once; a larger font shows less. AUTO is the largest size at which 80 by 25 characters fit the window.
-- **Scroll**: SMOOTH (the default) or STEP. SMOOTH lets the maze glide, in whole-pixel steps of less than a cell, to the position the view takes at each of your steps, and reaches it before your next step. STEP jumps a whole character cell at each step, exactly as v0.2.0 did. Walls, hives, hunters and shots move with the maze; hunters, shots and you still step from cell to cell. A new level, a life lost, a font size change or a window resize shows the new view at once, and pausing or ending the game finishes a glide at once.
-- **Sound** and **volume**, and a separate switch for each of the eleven sound effects.
+- **Scroll**: SMOOTH (the default) or STEP. SMOOTH glides the maze in whole pixels for the duration of the step. STEP moves the view by whole cells. Walls, hives, hunters, shots, projectiles, power-ups and waves move with the maze. A new level, life lost, font size change or window resize shows the new view at once. Pausing or ending the game finishes a glide at once.
+- **Sound** and **volume**, and a separate switch for each of thirteen sound effects. **HUNTER FIRES** controls the shooter cue. **POWER-UP** controls the cues for a drop appearing, being taken and running out.
 
 ### Scores and saved data
 
-Destroying a hunter scores 10, a hive 100, and clearing a level 250 times the level number; EASY scores half and HARD double. The ten best games are kept on a leaderboard, shown when a game ends; a score that makes the list asks for three initials.
+On NORMAL, destroying an ordinary hunter scores 10, a shooter 25 and a hive 100. Clearing a level scores 250 times the level number. EASY scores half, rounded down for a shooter, and HARD double. The leaderboard keeps the ten best games and asks for three initials when your score makes the list.
 
 The leaderboard and the settings are saved in the browser as cookies (`mazearcade_scores`, `mazearcade_settings`) and, under the same names, in local storage. The second copy is there because some browsers, Chrome among them, keep no cookies for a page opened from disk. Nothing is sent anywhere. Clearing the site data of the page resets both.
+
+Settings and scores from v0.2.0 and v0.2.1 still load, with both new sound switches on. With both switches on, saved settings keep the v0.2.1 format. Switching either off adds an ending that v0.2.1 treats as an unrecognised settings value and loads defaults.
 
 Sound starts after your first key press or click, because browsers do not let a page make sound before that.
 
@@ -62,4 +70,4 @@ Tests run headless: game logic uses a seeded random generator and a fixed tick, 
 - `src/game.js`: game logic, text-mode renderer (including the glide), input, sound, saved data, fixed-tick loop and page wiring in one classic script.
 - `test/`: Node tests.
 - `docs/fidelity.md`: controls, rules and values, with test references and a record of what was and was not checked.
-- `docs/decisions.md`: dated owner decisions. `docs/accepted-limits.md`: accepted limits (none recorded).
+- `docs/decisions.md`: dated owner decisions. `docs/accepted-limits.md`: accepted limits AL-1 through AL-4.
