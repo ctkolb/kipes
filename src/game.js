@@ -820,11 +820,8 @@
   // The HUD of row 0 for a game in a view `cols` wide, as a list of
   // { key, x, str, attr } in screen order. From left to right: score, best
   // score, lives, level, hives left (with the hive compass when the skill
-  // has one) and skill; the pause hint sits at the right edge. In a view too
-  // narrow for all of them each field is kept, in order of importance, only
-  // when it still fits: score, lives, level, hives, best score, pause hint,
-  // skill. Below NARROW_COLS columns the fields sit one space apart and
-  // LEVEL is written LVL, so the four that matter fit the smallest view.
+  // has one), gun time and skill. The pause hint sits at the right edge.
+  // In a narrow view the field with the lower rank gets space first.
   const NARROW_COLS = 56;
 
   function hudLayout(g, opts) {
@@ -836,14 +833,16 @@
     let hives = 'HIVES ' + g.hives.length;
     if (skill.compass) hives += ' ' + hiveCompass(g);
     while (hives.length < 10) hives += ' ';
+    const gun = g.gun > 0 ? '\x0f ' + String(Math.ceil(g.gun / RULES.tickHz)).padStart(2) : '';
     const all = [
       { key: 'score', str: 'SCORE ' + sixDigits(g.score), attr: attr(14, 0), rank: 0 },
-      { key: 'hi', str: 'HI ' + sixDigits(Math.max(v.hi, g.score)), attr: attr(7, 0), rank: 4 },
+      { key: 'hi', str: 'HI ' + sixDigits(Math.max(v.hi, g.score)), attr: attr(7, 0), rank: 5 },
       { key: 'lives', str: 'LIVES ' + g.lives, attr: attr(10, 0), rank: 1 },
       { key: 'level', str: (narrow ? 'LVL ' : 'LEVEL ') + g.level.number, attr: attr(11, 0), rank: 2 },
-      { key: 'hives', str: hives, attr: attr(13, 0), rank: 3 },
-      { key: 'skill', str: skill.name, attr: attr(9, 0), rank: 6 },
-      { key: 'pause', str: 'P=PAUSE', attr: attr(7, 0), rank: 5 },
+      { key: 'hives', str: hives, attr: attr(13, 0), rank: 4 },
+      { key: 'gun', str: gun, attr: attr(11, 0), rank: 3 },
+      { key: 'skill', str: skill.name, attr: attr(9, 0), rank: 7 },
+      { key: 'pause', str: 'P=PAUSE', attr: attr(7, 0), rank: 6 },
     ];
     const kept = {};
     let used = 1;
@@ -852,6 +851,7 @@
       for (let i = 0; i < all.length; i++) {
         if (all[i].rank === rank) seg = all[i];
       }
+      if (seg.str.length === 0) continue;
       const need = seg.str.length + (used > 1 ? gap : 0);
       if (used + need > v.cols - 1) continue;
       used += need;
@@ -1161,6 +1161,7 @@
     boltPer: 12,
     powerUpTicks: 600,
     powerUpFlashTicks: 90,
+    gunTicks: 450,
     scoreHive: 100,
     scoreLevel: 250,
     respawnClearRadius: 12,
@@ -1498,6 +1499,7 @@
       status: 'play',
       bolts: [],
       powerUps: [],
+      gun: 0,
     };
   }
 
@@ -2208,7 +2210,7 @@
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
   // wall, and a diagonal step past one cuts its corner. Order: move, a
-  // projectile on the player's cell is a hit, fire, then two sub-steps of
+  // pickup, a projectile on the player's cell is a hit, fire, then two sub-steps of
   // flight (shots move, a shot and a projectile on one cell cancel, hits
   // resolve, projectiles move, they cancel again, a projectile on the
   // player's cell is a hit), due hunters act, hits resolve
@@ -2227,7 +2229,7 @@
   // beat, the hunter cap, the spawn interval and the hunters' senses.
   // state.events is replaced each tick by the names of what happened in it:
   // 'fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn',
-  // 'levelClear', 'shooterFire', 'powerUp'. A state may carry a plain `tuning`
+  // 'levelClear', 'shooterFire', 'powerUp', 'powerUpTaken', 'powerUpEnd'. A state may carry a plain `tuning`
   // object (a test seam, never made by newGame) to override either share.
   function step(state, input) {
     const move = readInput(input);
@@ -2248,6 +2250,14 @@
       p.y += move.dy;
       p.facing = facingOf(move.dx, move.dy);
       p.moveWait = playerStepTicks(move.dy) - 1;
+      if (Array.isArray(state.powerUps)) {
+        const at = indexAt(state.powerUps, p.x, p.y);
+        if (at >= 0) {
+          state.powerUps.splice(at, 1);
+          state.gun = RULES.gunTicks;
+          events.push('powerUpTaken');
+        }
+      }
     }
     agePowerUps(state);
     let bolted = boltHits(state);
@@ -2321,6 +2331,7 @@
     state.contacts += bolted;
     if (touched > 0) {
       state.lives = Math.max(0, state.lives - touched);
+      if (state.gun > 0) state.gun = 0;
       events.push('lifeLost');
       if (state.lives > 0) {
         respawn(state);
@@ -2340,6 +2351,10 @@
     }
     for (let i = 0; i < state.hunters.length; i++) {
       if (state.hunters[i].kind === 'shooter' && isCount(state.hunters[i].cool) && state.hunters[i].cool > 0) state.hunters[i].cool -= 1;
+    }
+    if (state.gun > 0) {
+      state.gun -= 1;
+      if (state.gun === 0) events.push('powerUpEnd');
     }
     state.tick += 1;
     return state;
