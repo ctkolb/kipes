@@ -2285,6 +2285,7 @@
     if (state.status !== 'over' && spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter, shooterPercent: share }) > 0) events.push('spawn');
     if (downed > 0 && state.hives.length === 0 && state.status === 'play') {
       state.status = 'clear';
+      if (Array.isArray(state.bolts)) state.bolts.length = 0;
       state.score += (RULES.scoreLevel * state.level.number * skill.scorePercent) / 100;
       events.push('levelClear');
     }

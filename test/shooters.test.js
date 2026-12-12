@@ -778,3 +778,18 @@ test('item 11: a shooter\'s fire is one projectile and never a wave: the whole l
   assert.deepEqual(s.bolts, [bolt(29, 1, facingOf(-1, 0), 5)]);
   assert.deepEqual(s.shots, []);
 });
+
+test('F1, item 10: the tick that clears the level leaves no projectile in flight, and later ticks cost no life', () => {
+  const s = build(room(13, 5), 4, 2, 1);
+  s.hives.push({ x: 6, y: 2, hp: 1, wait: STILL });
+  s.shots.push(shot(5, 2, 2));
+  s.bolts.push(bolt(2, 2, 2));
+  const lives = s.lives;
+  run(s);
+  assert.equal(s.status, 'clear');
+  assert.ok(s.events.includes('levelClear'));
+  assert.deepEqual(s.bolts, []);
+  for (let i = 0; i < 3; i++) run(s);
+  assert.equal(s.lives, lives);
+  assert.equal(s.contacts, 0);
+});
