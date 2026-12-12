@@ -184,6 +184,10 @@
   // 0x0f is the power-up's flare.
   drawn(0x0f, 3, '...##.../#..##..#/.#.##.#./..####../########/########/..####../.#.##.#./#..##..#/...##...');
 
+  // 0x07 and 0x09 are the wave front's alternating disc and ring.
+  drawn(0x07, 5, '..####../.######./.######./.######./.######./..####..');
+  drawn(0x09, 5, '..####../.##..##./.#....#./.#....#./.##..##./..####..');
+
   // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
   drawn(0xf9, 7, '...##.../...##...');
   drawn(0xfe, 6, '..####../..####../..####../..####..');
@@ -898,28 +902,15 @@
     });
   }
 
-  // The screen shown while playing: the HUD on row 0 and, below it, the part
-  // of the level around the player (cameraFor), drawn from the game state
-  // without changing it. opts is { cols, rows, hi }: the size of the view in
-  // cells (80x25) and the best score so far (0). Walls are line pieces; a
-  // hive wears down with its hit points and flashes just before it spawns.
-  // For the first bannerTicks ticks of a level a banner names it. Only
-  // glyphs the font has are used. A game that is not shaped like a game
-  // state, or a bad view, throws a RangeError before anything is drawn.
-  function playingScreen(g, opts) {
-    const hud = hudLayout(g, opts);
-    const v = viewOf(opts);
-    const b = createBuffer(v.cols, v.rows);
-    fill(b, 0x20, attr(7, 0));
-    for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
-    const top = RULES.playfieldY;
-    const vh = v.rows - top;
-    const cam = cameraFor(g.level, g.player, v.cols, vh);
+  // The moving part of the picture, shared by the playing screen and the
+  // layer that glides. The caller supplies the top-left level cell to draw.
+  function drawMaze(g, b, cam, top) {
+    const vh = b.rows - top;
     for (let sy = 0; sy < vh; sy++) {
       const y = cam.y + sy;
       if (y < 0 || y >= g.level.rows.length) continue;
       const row = g.level.rows[y];
-      for (let sx = 0; sx < v.cols; sx++) {
+      for (let sx = 0; sx < b.cols; sx++) {
         const x = cam.x + sx;
         if (x >= 0 && x < row.length && row.charAt(x) === '#') put(b, sx, top + sy, wallCode(g.level, x, y), attr(3, 0));
       }
@@ -927,11 +918,19 @@
     function place(x, y, code, at) {
       const sx = x - cam.x;
       const sy = y - cam.y;
-      if (sx >= 0 && sy >= 0 && sx < v.cols && sy < vh) put(b, sx, top + sy, code, at);
+      if (sx >= 0 && sy >= 0 && sx < b.cols && sy < vh) put(b, sx, top + sy, code, at);
     }
     drawPowerUps(g, place);
     if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
-    g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
+    g.shots.forEach(function (s) {
+      if (s.wave === undefined) place(s.x, s.y, 0xf9, attr(14, 0));
+    });
+    const even = g.tick % 2 === 0;
+    g.shots.forEach(function (s) {
+      if (s.wave === undefined) return;
+      const disc = (s.part === 0) === even;
+      place(s.x, s.y, disc ? 0x07 : 0x09, attr(11, 0));
+    });
     g.hives.forEach(function (h) {
       const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
       const about = typeof h.wait === 'number' && h.wait < 8;
@@ -941,6 +940,20 @@
       const look = hunterLook(g, i);
       place(h.x, h.y, look.code, look.attr);
     });
+    return place;
+  }
+
+  // The HUD and the player's face and banner are fixed over the moving maze.
+  // opts supplies the view size in cells and the best score so far.
+  function playingScreen(g, opts) {
+    const hud = hudLayout(g, opts);
+    const v = viewOf(opts);
+    const b = createBuffer(v.cols, v.rows);
+    fill(b, 0x20, attr(7, 0));
+    for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
+    const top = RULES.playfieldY;
+    const cam = cameraFor(g.level, g.player, v.cols, v.rows - top);
+    const place = drawMaze(g, b, cam, top);
     place(g.player.x, g.player.y, FACE.player, attr(15, 0));
     if (Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
       const banner = ' LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE ' : ' HIVES ');
@@ -991,32 +1004,7 @@
     b.codes = new Uint8Array(b.cols * b.rows);
     b.attrs = new Uint8Array(b.cols * b.rows);
     fill(b, 0x20, attr(7, 0));
-    for (let sy = -1; sy <= vh; sy++) {
-      const y = cam.y + sy;
-      if (y < 0 || y >= g.level.rows.length) continue;
-      const row = g.level.rows[y];
-      for (let sx = -1; sx <= v.cols; sx++) {
-        const x = cam.x + sx;
-        if (x >= 0 && x < row.length && row.charAt(x) === '#') put(b, sx + 1, sy + 1, wallCode(g.level, x, y), attr(3, 0));
-      }
-    }
-    function place(x, y, code, at) {
-      const sx = x - cam.x;
-      const sy = y - cam.y;
-      if (sx >= -1 && sy >= -1 && sx <= v.cols && sy <= vh) put(b, sx + 1, sy + 1, code, at);
-    }
-    drawPowerUps(g, place);
-    if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
-    g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
-    g.hives.forEach(function (h) {
-      const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
-      const about = typeof h.wait === 'number' && h.wait < 8;
-      place(h.x, h.y, code, attr(about ? 15 : 13, 0));
-    });
-    g.hunters.forEach(function (h, i) {
-      const look = hunterLook(g, i);
-      place(h.x, h.y, look.code, look.attr);
-    });
+    drawMaze(g, b, { x: cam.x - 1, y: cam.y - 1 }, 0);
     return b;
   }
 
