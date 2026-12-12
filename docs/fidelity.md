@@ -176,10 +176,10 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `hunterMoveEvery` | 7 | Base hunter interval in ticks on level 1, NORMAL (D-12; was 6). | PTH-4, TIM-4 | pathing |
 | `hunterWanderPercent` | 10 | Percent chance per step of a hunting hunter that it takes a random legal step instead of the chase step (D-7). | PTH-2 | pathing |
 | `startLives` | 5 | Lives of a new game on NORMAL; one is lost per hunter contact and none is ever added (D-8). | LIV-1, LIV-2, LIV-5 | lives |
-| `scoreHunter` | 10 | Points for each hunter a shot destroys, on NORMAL (D-8). | SCR-2 | scoring |
+| `scoreHunter` | 10 | Points for each ordinary hunter a shot destroys, on NORMAL; a shooter scores `scoreShooter` instead (D-8). | SCR-2 | scoring |
 | `scoreShooter` | 25 | Points for each shooter a shot destroys, on NORMAL, scaled by the skill and rounded down for each shooter: 12 on EASY, 25 on NORMAL, 50 on HARD (D-12). | SCR-2 | scoring |
 | `shooterRange` | 20 | Most cells between a shooter and the player on one of the eight lines for it to fire; every step between them must pass the step rule with walls and hives solid (D-12). | SHT-1 | shooters |
-| `shooterCooldown` | 90 | Ticks after a shooter fires before it can fire again: 3.0 s at 30 Hz. It counts down in the firing tick too, so the next shot is possible exactly 90 ticks later (D-12). | SHT-6 | shooters |
+| `shooterCooldown` | 90 | Ticks after a shooter fires before it can fire again: 3.0 s at 30 Hz. It counts down in the firing tick too, so the next shot is possible exactly 90 ticks later (D-12). | D-12 item 9 | shooters |
 | `boltPer` | 12 | Ticks over which a projectile's speed is counted: `boltDown` and `boltAcross` of the skill are cells per this many ticks, carried tick to tick, one cell at a time (D-12). | SHT-1 | shooters |
 | `scoreHive` | 100 | Points for each hive a shot destroys, on NORMAL; a hit that does not destroy it scores nothing (D-8). | SCR-3 | scoring |
 | `scoreLevel` | 250 | Points for clearing a level, times the level number, on NORMAL (D-9). | SCO-4 | scoring, levels |
