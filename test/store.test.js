@@ -411,17 +411,67 @@ test('item 17: the switch off survives a round trip, with SMOOTH and with STEP',
   assert.deepEqual(api.decodeSettings(api.encodeSettings(mixed)), mixed);
 });
 
-test('item 17: each legal ending is read (none, .1, .x1, .1.x1) and each malformed one decodes to the defaults', () => {
+test('item 17: each legal ending is read and each malformed one decodes to the defaults', () => {
   const head = 'v1.2.4.0.5.2046.CTK';
-  const legal = [[head, 0, true], [head + '.1', 1, true], [head + '.x1', 0, false], [head + '.1.x1', 1, false]];
-  for (const [text, scroll, fires] of legal) {
+  const legal = [
+    [head, 0, true, true], [head + '.1', 1, true, true],
+    [head + '.x1', 0, false, true], [head + '.1.x1', 1, false, true],
+    [head + '.x2', 0, true, false], [head + '.1.x2', 1, true, false],
+    [head + '.x3', 0, false, false], [head + '.1.x3', 1, false, false],
+  ];
+  for (const [text, scroll, fires, powerUp] of legal) {
     const st = api.decodeSettings(text);
-    assert.deepEqual([st.skill, st.name, st.scroll, st.sfx.shooterFire], [2, 'CTK', scroll, fires], text);
+    assert.deepEqual([st.skill, st.name, st.scroll, st.sfx.shooterFire, st.sfx.powerUp], [2, 'CTK', scroll, fires, powerUp], text);
   }
-  for (const end of ['.x1.1', '.x0', '.x2', '.x3', '.x', '.X1', '.x1.x1', '.x01', '.1.1.x1', '.1.x1.x1', '.1.x2', '.x11', '.1.x', '.0.x1', '.2.x1', '.x1.x1.1']) {
+  for (const end of ['.x1.1', '.x0', '.x', '.X1', '.x1.x1', '.x01', '.1.1.x1', '.1.x1.x1', '.x11', '.1.x', '.0.x1', '.2.x1', '.x1.x1.1']) {
     assert.deepEqual(api.decodeSettings(head + end), api.defaultSettings(), end);
   }
   assert.deepEqual(api.decodeSettings('v1.2.4.0.5.2048.CTK'), api.defaultSettings(), 'bits stay within the eleven old switches');
+});
+
+test('item 17: POWER-UP and HUNTER FIRES use separate bits in the optional ending', () => {
+  for (const scroll of [0, 1]) {
+    const base = scroll ? V021_STEP : V020;
+    for (const [suffix, hunterFires, powerUp] of [['', true, true], ['.x1', false, true], ['.x2', true, false], ['.x3', false, false]]) {
+      const st = api.decodeSettings(base);
+      assert.equal(st.sfx.powerUp, true, 'legacy text defaults POWER-UP to on');
+      st.sfx.shooterFire = hunterFires;
+      st.sfx.powerUp = powerUp;
+      assert.equal(api.encodeSettings(st), base + suffix);
+      assert.deepEqual(api.decodeSettings(base + suffix), st);
+    }
+  }
+  for (const end of ['.x4', '.x03', '.x2.1', '.x3.x1', '.1.x02', '.1.x4', '.1.x2.1']) {
+    assert.deepEqual(api.decodeSettings(V020 + end), api.defaultSettings(), end);
+  }
+});
+
+test('item 17: the page loads legacy settings and scores, persists POWER-UP off, and restores the legacy bytes when on', () => {
+  for (const [saved, scroll] of [[V020, 0], [V021_STEP, 1]]) {
+    const scores = 'CTK.9000.7.2|AB.4500.3.1';
+    const f = pageWindow({ settings: saved, scores });
+    const h = api.boot(f.win, { seed: 1 });
+    const st = h.flow.settings;
+    assert.deepEqual([st.skill, st.zoom, st.sound, st.volume, st.name, st.scroll], [2, 4, false, 5, 'CTK', scroll]);
+    assert.deepEqual([st.sfx.fire, st.sfx.shooterFire, st.sfx.powerUp], [false, true, true]);
+    assert.deepEqual(h.flow.scores, [entry('CTK', 9000, 7, 2), entry('AB', 4500, 3, 1)]);
+    f.tick(1);
+    assert.equal(f.writes.length, 0);
+    for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) f.key(key);
+    assert.equal(h.flow.mode, 'settings');
+    for (let i = 0; i < 17; i++) f.key('ArrowDown');
+    assert.equal(h.flow.cursor, 17);
+    f.key('Enter');
+    assert.equal(st.sfx.powerUp, false);
+    assert.equal(f.box.get('mazearcade_settings'), saved + '.x2');
+    const next = pageWindow({ settings: saved + '.x2', scores });
+    assert.equal(api.boot(next.win, { seed: 1 }).flow.settings.sfx.powerUp, false);
+    f.key('Enter');
+    assert.equal(st.sfx.powerUp, true);
+    assert.equal(f.box.get('mazearcade_settings'), saved);
+    assert.equal(f.jar.get('mazearcade_scores'), encodeURIComponent(scores));
+    assert.equal(f.box.has('mazearcade_scores'), false, 'the existing score table was never rewritten');
+  }
 });
 
 test('item 17: the page saves HUNTER FIRES off with the xN ending and the v0.2.1 text again when it is on', () => {

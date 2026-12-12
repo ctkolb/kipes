@@ -123,7 +123,7 @@ test('D-9 title: SETTINGS and HIGH SCORES open their screens and come back to th
 
 test('D-9 settings: one row per setting, one per sound effect and BACK; the cursor wraps', () => {
   const f = settingsFlow();
-  assert.equal(api.SFX.length, 12);
+  assert.equal(api.SFX.length, 13);
   press(f, { menuY: -1 });
   assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
   press(f, { menuY: 1 });
@@ -194,7 +194,7 @@ test('SCL-5 settings: the sound-effect rows and BACK come after SCROLL, and the 
   press(f, { menuY: -1 });
   press(f, { menuY: -1 });
   assert.equal(f.cursor, 3);
-  assert.equal(BACK_ROW, 17);
+  assert.equal(BACK_ROW, 18);
   press(f, { menuY: -1 }, 4);
   assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
 });
@@ -217,7 +217,7 @@ test('D-9 settings: every sound effect has its own switch, and switching one on 
     assert.equal(f.settings.sfx[name], false);
     press(f, { menuY: 1 });
   });
-  assert.ok(api.SFX.every((name) => f.settings.sfx[name] === false), 'all eleven can be off at once');
+  assert.ok(api.SFX.every((name) => f.settings.sfx[name] === false), 'all effects can be off at once');
   assert.equal(f.settings.sound, true, 'the master switch is separate');
 });
 
@@ -503,15 +503,14 @@ test('item 16: the settings screen fits 80 by 25 with the new row; every row is 
     assert.equal(at('S E T T I N G S'), 2);
     assert.deepEqual(['DIFFICULTY', 'FONT SIZE', 'SOUND  ', 'VOLUME', 'SCROLL'].map(at), [3, 4, 5, 6, 7]);
     assert.equal(at('SOUND EFFECTS'), 8);
-    const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES'];
-    assert.deepEqual(labels.map(at), labels.map((_, i) => 9 + i), 'rows 9 to 20 in the order of SFX');
-    assert.equal(rows[21].slice(2, 78).trim(), '', 'row 21 stays empty until the next switch');
+    const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
+    assert.deepEqual(labels.map(at), labels.map((_, i) => 9 + i), 'rows 9 to 21 in the order of SFX');
     assert.equal(at('BACK'), 22);
     assert.equal(at('UP AND DOWN SELECT'), 24);
     const pointers = [];
     for (let y = 0; y < 25; y++) if (api.get(b, 20, y).code === 0x10) pointers.push(y);
     assert.equal(pointers.length, 1);
-    assert.equal(pointers[0], cursor < 5 ? cursor + 3 : (cursor < 17 ? cursor + 4 : 22), 'the pointer is on the row of the cursor');
+    assert.equal(pointers[0], cursor < 5 ? cursor + 3 : (cursor < 18 ? cursor + 4 : 22), 'the pointer is on the row of the cursor');
     for (let y = 3; y <= 22; y++) {
       const inside = rows[y].slice(2, 78);
       assert.ok(inside.length === 76, 'row ' + y + ' is inside the frame');
@@ -546,6 +545,17 @@ test('item 16: the new row switches like the others, from the title and from the
     assert.deepEqual(f.events, ['shooterFire'], 'switching on plays it as a sample');
     press(f, { menuX: -1 });
     assert.equal(f.settings.sfx.shooterFire, false, 'left flips it too');
+    press(f, { menuY: 1 });
+    assert.equal(f.cursor, 17);
+    assert.equal(api.SFX[f.cursor - SFX_ROW], 'powerUp');
+    const before = copy(f.settings.sfx);
+    press(f, { enter: true });
+    before.powerUp = false;
+    assert.deepEqual(f.settings.sfx, before, 'only POWER-UP changes');
+    assert.deepEqual(f.events, []);
+    press(f, { menuX: 1 });
+    assert.equal(f.settings.sfx.powerUp, true);
+    assert.deepEqual(f.events, ['powerUp']);
     press(f, { menuY: 1 });
     assert.equal(f.cursor, BACK_ROW);
     press(f, { enter: true });

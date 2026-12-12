@@ -438,10 +438,10 @@ test('D-9 settings screen: every setting and every sound effect has a labelled r
   assert.match(row('FONT SIZE'), /FONT SIZE\s+\x11 3X \x10\s+VIEW 80 BY 22/, 'the highlighted row has arrows, and the view size is shown');
   assert.match(row('SOUND  '), /SOUND\s+ON/);
   assert.match(row('VOLUME'), /VOLUME\s+4/);
-  const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES'];
+  const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
   assert.equal(labels.length, api.SFX.length);
   const ys = labels.map((label) => text.findIndex((r) => r.includes(label + ' ')));
-  assert.ok(ys.every((y, i) => y > 0 && (i === 0 || y === ys[i - 1] + 1)), 'twelve rows in the order of SFX');
+  assert.ok(ys.every((y, i) => y > 0 && (i === 0 || y === ys[i - 1] + 1)), 'thirteen rows in the order of SFX');
   labels.forEach((label, i) => assert.match(text[ys[i]], new RegExp(label + '\\s+' + (api.SFX[i] === 'spawn' ? 'OFF' : 'ON') + '\\s')));
   assert.ok(row('BACK'));
   assert.equal(api.settingsScreen(api.defaultSettings(), 1).codes.includes(0x41), true);
@@ -768,4 +768,16 @@ test('item 16: the settings screen shows HUNTER FIRES with its value, and the di
   assert.match(off[20], /HUNTER FIRES\s+OFF/);
   assert.equal(api.get(api.settingsScreen(st, 0), 46, 20).attr, api.attr(8, 0), 'OFF is dark grey like the others');
   assert.equal(off.some((r) => r.includes('FROM THE NEXT GAME')), false);
+});
+
+test('item 16: POWER-UP shows its own ON and OFF values in row 21', () => {
+  const st = api.defaultSettings();
+  const selected = api.settingsScreen(st, 17);
+  assert.match(rowsOf(selected)[21], /POWER-UP\s+\x11 ON \x10/);
+  assert.equal(api.get(selected, 20, 21).code, 0x10);
+  st.sfx.powerUp = false;
+  const unselected = api.settingsScreen(st, 0);
+  assert.match(rowsOf(unselected)[21], /POWER-UP\s+OFF/);
+  assert.match(rowsOf(unselected)[20], /HUNTER FIRES\s+ON/);
+  assert.equal(api.get(unselected, 46, 21).attr, api.attr(8, 0));
 });
