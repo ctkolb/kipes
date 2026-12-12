@@ -589,6 +589,7 @@
     fire: 'SHOT FIRED', kill: 'HUNTER DESTROYED', hiveHit: 'HIVE HIT', hiveDown: 'HIVE DESTROYED',
     spawn: 'HUNTER SPAWNS', alert: 'HUNTER ALERT', lifeLost: 'LIFE LOST', levelClear: 'LEVEL CLEAR',
     gameOver: 'GAME OVER', highScore: 'HIGH SCORE', menu: 'MENU AND PAUSE', shooterFire: 'HUNTER FIRES',
+    powerUp: 'POWER-UP',
   });
 
   // The settings screen for settings `st` with row `cursor` highlighted.
@@ -2333,7 +2334,7 @@
 
   // The switchable sound effects, in the order of the settings screen and of
   // the saved settings. Each name is also an event name.
-  const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu', 'shooterFire']);
+  const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu', 'shooterFire', 'powerUp']);
   // The first SAVED_BITS switches are the ones v0.2.1 saved, one bit each (0 to 2047);
   // later switches are saved by the text of the settings only when they are off.
   const SAVED_BITS = 11;
@@ -2815,6 +2816,9 @@
     highScore: sound('highScore', 9, [[523, 90], [659, 90], [784, 90], [1047, 90], [0, 45], [784, 90], [1047, 280]]),
     menu: sound('menu', 1, [[880, 18]]),
     shooterFire: sound('shooterFire', 3, [[220, 20], [330, 20], [494, 20], [740, 30]]),
+    powerUp: sound('powerUp', 4, [[784, 30], [1047, 30], [1319, 45]]),
+    powerUpTaken: sound('powerUp', 4, [[523, 40], [659, 40], [784, 40], [1047, 40], [1319, 90]]),
+    powerUpEnd: sound('powerUp', 3, [[659, 50], [494, 50], [330, 90]]),
     pause: sound('menu', 4, [[659, 50], [440, 70]]),
     start: sound('menu', 4, [[262, 70], [330, 70], [392, 70], [523, 150]]),
   });
@@ -2851,9 +2855,9 @@
     let text = ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
     // v0.2.1: STEP adds one trailing part; SMOOTH is the v0.2.0 text exactly.
     if (st.scroll === 1) text += '.1';
-    // v0.3.0: HUNTER FIRES off adds a last part 'x1'; with it on the text is
-    // the v0.2.1 text byte for byte.
-    if (st.sfx.shooterFire !== true) text += '.x1';
+    // v0.3.0: 'xN' records the new switches that are off, in bits 1 and 2.
+    const quiet = (st.sfx.shooterFire !== true ? 1 : 0) | (st.sfx.powerUp === false ? 2 : 0);
+    if (quiet !== 0) text += '.x' + quiet;
     return text;
   }
 
@@ -2872,18 +2876,12 @@
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
     if (parts.length < 7 || parts.length > 9 || parts[0] !== 'v1') return st;
-    // After the seven parts: nothing, '1' (STEP), 'x1' (HUNTER FIRES off) or '1' then 'x1'.
-    let step = false;
-    let quiet = false;
-    if (parts.length === 8) {
-      step = parts[7] === '1';
-      quiet = parts[7] === 'x1';
-      if (!step && !quiet) return st;
-    } else if (parts.length === 9) {
-      if (parts[7] !== '1' || parts[8] !== 'x1') return st;
-      step = true;
-      quiet = true;
-    }
+    // The optional scroll and switch parts appear in that order.
+    const step = parts[7] === '1';
+    if (parts.length === 9 && !step) return st;
+    const extra = parts[step ? 8 : 7];
+    if (extra !== undefined && !/^x[1-3]$/.test(extra)) return st;
+    const quiet = extra === undefined ? 0 : Number(extra[1]);
     const skill = wholeIn(parts[1], 0, SKILLS.length - 1);
     const zoom = wholeIn(parts[2], 0, ZOOM_MAX);
     const on = wholeIn(parts[3], 0, 1);
@@ -2896,7 +2894,8 @@
     st.sound = on === 1;
     st.volume = volume;
     for (let i = 0; i < SAVED_BITS; i++) st.sfx[SFX[i]] = (bits & (1 << i)) !== 0;
-    st.sfx.shooterFire = !quiet;
+    st.sfx.shooterFire = (quiet & 1) === 0;
+    st.sfx.powerUp = (quiet & 2) === 0;
     st.name = name;
     st.scroll = step ? 1 : 0;
     return st;
