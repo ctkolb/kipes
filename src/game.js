@@ -1543,7 +1543,39 @@
     return { x: p.x + d.dx, y: p.y + d.dy, facing: p.facing };
   }
 
-  // Moves shots one cell along their facing, holding a fresh shot in place.
+  // A wave follows the wall rule and also needs clear diagonal support cells.
+  // A hive on the destination is entered and hit.
+  function canWaveStep(state, x, y, d) {
+    if (!canStep(state.level, x, y, d.dx, d.dy)) return false;
+    return d.dx === 0 || d.dy === 0 ||
+      (indexAt(state.hives, x + d.dx, y) < 0 && indexAt(state.hives, x, y + d.dy) < 0);
+  }
+
+  function waveStart(state) {
+    const p = state.player;
+    const d = DIRS[p.facing];
+    const fresh = [];
+    for (let part = -1; part <= 1; part++) {
+      const x = p.x - part * d.dy;
+      const y = p.y + part * d.dx;
+      if (part !== 0 && (!isFree(state.level, x, y) || indexAt(state.hives, x, y) >= 0)) continue;
+      if (!canWaveStep(state, x, y, d)) continue;
+      fresh.push({ x: x + d.dx, y: y + d.dy, facing: p.facing, wave: state.tick, part: part });
+    }
+    return fresh;
+  }
+
+  function shotSlots(shots) {
+    const waves = new Set();
+    let ordinary = 0;
+    for (let i = 0; i < shots.length; i++) {
+      if (shots[i].wave === undefined) ordinary++;
+      else waves.add(shots[i].wave);
+    }
+    return ordinary + waves.size;
+  }
+
+  // Moves shots one cell along their facing, holding the fresh cells in place.
   // An across-only sub-step also leaves the other directions in place.
   // A shot whose next cell cannot be entered is removed. Order is kept.
   function moveShots(state, held, acrossOnly) {
@@ -1552,8 +1584,9 @@
     for (let i = 0; i < shots.length; i++) {
       const s = shots[i];
       const d = DIRS[s.facing];
-      if (s !== held && (!acrossOnly || d.dy === 0)) {
-        if (!canStep(state.level, s.x, s.y, d.dx, d.dy)) continue;
+      if (!held.includes(s) && (!acrossOnly || d.dy === 0)) {
+        const open = s.wave === undefined ? canStep(state.level, s.x, s.y, d.dx, d.dy) : canWaveStep(state, s.x, s.y, d);
+        if (!open) continue;
         s.x += d.dx;
         s.y += d.dy;
       }
@@ -1629,8 +1662,9 @@
     }
     let hunters = 0;
     let hives = 0;
+    const fresh = [held];
     for (let k = 0; k < cells; k++) {
-      moveShots(state, held);
+      moveShots(state, fresh);
       const hit = resolveShotHits(state);
       hunters += hit.hunters;
       hives += hit.hives;
@@ -2261,10 +2295,16 @@
     }
     agePowerUps(state);
     let bolted = boltHits(state);
-    let fresh = null;
-    if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
-    if (fresh !== null) {
-      state.shots.push(fresh);
+    let fresh = [];
+    if (move.fire && shotSlots(state.shots) < RULES.shotCap) {
+      if (state.gun > 0) fresh = waveStart(state);
+      else {
+        const ordinary = shotStart(state);
+        if (ordinary !== null) fresh.push(ordinary);
+      }
+    }
+    if (fresh.length > 0) {
+      state.shots.push(...fresh);
       events.push('fire');
     }
     const huntersBefore = state.hunters.slice();
@@ -2344,8 +2384,7 @@
     if (state.status !== 'over' && spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter, shooterPercent: share }) > 0) events.push('spawn');
     if (downed > 0 && state.hives.length === 0 && state.status === 'play') {
       state.status = 'clear';
-      if (Array.isArray(state.bolts)) state.bolts.length = 0;
-      if (Array.isArray(state.powerUps)) state.powerUps.length = 0;
+      clearLevelTransients(state);
       state.score += (RULES.scoreLevel * state.level.number * skill.scorePercent) / 100;
       events.push('levelClear');
     }
@@ -2360,6 +2399,19 @@
     return state;
   }
 
+  // These objects disappear as soon as the level ends. Ordinary shots are
+  // replaced when nextLevel builds the new board, as before.
+  function clearLevelTransients(state) {
+    if (Array.isArray(state.bolts)) state.bolts.length = 0;
+    if (Array.isArray(state.powerUps)) state.powerUps.length = 0;
+    let kept = 0;
+    for (let i = 0; i < state.shots.length; i++) {
+      const shot = state.shots[i];
+      if (shot.wave === undefined) state.shots[kept++] = shot;
+    }
+    state.shots.length = kept;
+  }
+
   // Puts the hives of the level now in state.level: difficulty(number).hiveCount
   // of them, or fewer when the level has no room. Returns how many were placed.
   // A level that got none is already won, so the status becomes 'clear' and the
@@ -2368,7 +2420,7 @@
     const placed = placeHives(state, difficulty(state.level.number, state.skill).hiveCount);
     if (placed === 0) {
       state.status = 'clear';
-      if (Array.isArray(state.powerUps)) state.powerUps.length = 0;
+      clearLevelTransients(state);
     }
     return placed;
   }
