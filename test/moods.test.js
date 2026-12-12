@@ -436,6 +436,7 @@ test('D-9 events: each tick lists what happened in it, and a quiet tick lists no
 test('D-9 events: every event name is a switchable sound effect', () => {
   const names = ['fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn', 'levelClear', 'shooterFire', 'powerUp'];
   for (const name of names) assert.ok(api.SFX.includes(name), name);
+  for (const name of ['powerUpTaken', 'powerUpEnd']) assert.ok(api.SFX.includes(api.SOUNDS[name].group), name);
 });
 
 test('D-9, ARC-4: a game with moods stays plain data and replays identically from its seed', () => {

@@ -159,3 +159,138 @@ test('item 12: the flow chooses the drop cue over a kill unless POWER-UP is off'
     assert.equal(api.soundFor(f.events, f.settings), name);
   }
 });
+
+test('item 13: only a successful step onto a drop takes it and starts the gun', () => {
+  for (const [input, wait] of [[{}, 0], [{ dx: -1 }, 1], [{ dy: -1 }, 0]]) {
+    const s = room();
+    s.player.x = 4;
+    s.player.moveWait = wait;
+    s.level.rows[2] = '#...#...........#';
+    s.powerUps = [{ x: 4, y: 3, left: 30 }];
+    api.step(s, input);
+    assert.deepEqual([s.player.x, s.player.y, s.gun], [4, 3, 0]);
+    assert.deepEqual(s.powerUps, [{ x: 4, y: 3, left: 29 }]);
+    assert.deepEqual(s.events, []);
+  }
+  const s = room();
+  s.powerUps = [{ x: 3, y: 3, left: 30 }];
+  api.step(s, { dx: 1 });
+  assert.equal(s.player.x, 3);
+  assert.equal(s.gun, 449);
+  assert.deepEqual(s.powerUps, []);
+  assert.deepEqual(s.events, ['powerUpTaken']);
+});
+
+test('item 13: a respawn onto a drop needs a step off and back to take it', () => {
+  const s = room();
+  s.player.x = 6;
+  s.powerUps = [{ x: 2, y: 3, left: 30 }];
+  s.hunters.push(hunter(6, 3));
+  api.step(s);
+  assert.equal(s.player.x, 2);
+  assert.deepEqual(s.powerUps, [{ x: 2, y: 3, left: 29 }]);
+  assert.deepEqual(s.events, ['lifeLost']);
+  api.step(s, { dx: 1 });
+  api.step(s);
+  assert.equal(s.gun, 0);
+  api.step(s, { dx: -1 });
+  assert.equal(s.player.x, 2);
+  assert.equal(s.gun, 449);
+  assert.deepEqual(s.powerUps, []);
+  assert.deepEqual(s.events, ['powerUpTaken']);
+});
+
+test('item 13: the last tick is a pickup opportunity and the next is too late', () => {
+  const s = room();
+  s.powerUps = [{ x: 3, y: 3, left: 1 }];
+  const late = structuredClone(s);
+  api.step(s, { dx: 1 });
+  assert.deepEqual([s.player.x, s.gun, s.events], [3, 449, ['powerUpTaken']]);
+  assert.deepEqual(s.powerUps, []);
+  api.step(late);
+  api.step(late, { dx: 1 });
+  assert.deepEqual([late.player.x, late.gun, late.events], [3, 0, []]);
+  assert.deepEqual(late.powerUps, []);
+});
+
+test('item 13: a second pickup replaces the time remaining, including on the old final tick', () => {
+  for (const gun of [1, 37]) {
+    const s = room();
+    s.gun = gun;
+    s.powerUps = [{ x: 3, y: 3, left: 30 }];
+    api.step(s, { dx: 1 });
+    assert.equal(s.gun, 449);
+    assert.deepEqual(s.events, ['powerUpTaken']);
+  }
+});
+
+test('item 13: all 450 ticks including the pickup tick count, with exactly one end event', () => {
+  const s = room();
+  s.powerUps = [{ x: 3, y: 3, left: 30 }];
+  api.step(s, { dx: 1 });
+  assert.deepEqual([s.gun, s.events], [449, ['powerUpTaken']]);
+  for (let left = 448; left >= 1; left--) {
+    api.step(s);
+    assert.deepEqual([s.gun, s.events], [left, []]);
+  }
+  api.step(s);
+  assert.deepEqual([s.gun, s.events], [0, ['powerUpEnd']]);
+  api.step(s);
+  assert.deepEqual([s.gun, s.events], [0, []]);
+});
+
+test('item 13: each source of a life loss removes the gun without an end cue, including the last life', () => {
+  for (const [source, lives, gun] of [['hunter', 5, 30], ['hunter', 1, 1], ['bolt', 5, 1], ['bolt', 1, 30]]) {
+    const s = room();
+    s.lives = lives;
+    s.gun = gun;
+    if (source === 'hunter') s.hunters.push(hunter(2, 3));
+    else s.bolts.push(bolt(2, 3));
+    api.step(s);
+    assert.equal(s.lives, lives - 1);
+    assert.equal(s.gun, 0);
+    assert.deepEqual(s.events, ['lifeLost']);
+    assert.equal(s.status, lives === 1 ? 'over' : 'play');
+  }
+});
+
+test('items 10 and 13: stepping onto both a drop and projectile picks it up, fires, then loses the gun with a life', () => {
+  const s = room();
+  s.powerUps = [{ x: 3, y: 3, left: 30 }];
+  s.bolts.push(bolt(3, 3));
+  api.step(s, { dx: 1, fire: true });
+  assert.deepEqual(s.events, ['powerUpTaken', 'fire', 'lifeLost']);
+  assert.deepEqual(s.powerUps, []);
+  assert.deepEqual([s.gun, s.lives, s.player.x, s.contacts], [0, 4, 2, 1]);
+});
+
+test('item 13: the gun keeps its remaining time when the last hive falls and into the next level', () => {
+  const s = room();
+  s.gun = 31;
+  s.hives.push({ x: 3, y: 3, hp: 1 });
+  api.step(s, { fire: true });
+  assert.equal(s.status, 'clear');
+  assert.equal(s.gun, 30);
+  api.nextLevel(s);
+  assert.equal(s.level.number, 2);
+  assert.equal(s.gun, 30);
+  api.step(s);
+  assert.equal(s.gun, 29);
+});
+
+test('items 13 and 16: the flow emits taken and end cues, while each competing switch works independently', () => {
+  for (const [powerUp, fire, taken] of [[true, true, 'powerUpTaken'], [false, true, 'fire'], [true, false, 'powerUpTaken'], [false, false, null]]) {
+    const f = api.createFlow(3);
+    api.flowStep(f, { enter: true });
+    f.game = room();
+    f.game.powerUps = [{ x: 3, y: 3, left: 30 }];
+    Object.assign(f.settings.sfx, { powerUp, fire });
+    api.flowStep(f, { dx: 1, fire: true });
+    assert.deepEqual(f.events, ['powerUpTaken', 'fire']);
+    assert.equal(api.soundFor(f.events, f.settings), taken);
+    f.game.gun = 1;
+    api.flowStep(f);
+    assert.deepEqual(f.events, ['powerUpEnd']);
+    assert.equal(api.soundFor(f.events, f.settings), powerUp ? 'powerUpEnd' : null);
+  }
+});

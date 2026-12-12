@@ -160,6 +160,41 @@ test('D-9 view: a bad view throws a RangeError before anything is drawn', () => 
 
 // ---- HUD ----
 
+test('item 13: the HUD shows 15 down to 1 seconds in light cyan, after HIVES where both fit', () => {
+  const s = scene(1);
+  const wide = { cols: 80, rows: 25 };
+  const narrow = { cols: 40, rows: 12 };
+  for (let seconds = 15; seconds > 0; seconds--) {
+    for (const ticks of [seconds * 30, (seconds - 1) * 30 + 1]) {
+      s.gun = ticks;
+      for (const view of [wide, narrow]) {
+        const fields = api.hudLayout(s, view);
+        const gun = fields.find((field) => field.key === 'gun');
+        assert.ok(gun, 'countdown visible at ' + view.cols + ' columns');
+        assert.equal(gun.str, '\x0f ' + String(seconds).padStart(2));
+        assert.equal(gun.attr, api.attr(11, 0));
+        assert.equal(rowText(api.playingScreen(s, view), 0).slice(gun.x, gun.x + 4), gun.str);
+        assert.equal(api.get(api.playingScreen(s, view), gun.x, 0).attr, gun.attr);
+        const hives = fields.findIndex((field) => field.key === 'hives');
+        if (view === wide) {
+          assert.ok(hives >= 0);
+          assert.equal(fields[hives + 1], gun);
+        } else {
+          assert.equal(hives, -1, 'HIVES gives way to the countdown');
+          assert.equal(fields.find((field) => field.key === 'level').x < gun.x, true);
+        }
+      }
+    }
+  }
+  s.gun = 0;
+  for (const view of [wide, narrow]) {
+    const fields = api.hudLayout(s, view);
+    assert.ok(fields.some((field) => field.key === 'hives'));
+    assert.ok(!fields.some((field) => field.key === 'gun'));
+    assert.ok(!rowText(api.playingScreen(s, view), 0).includes('\x0f'));
+  }
+});
+
 test('D-9 HUD: at 80 columns every field shows, each in its own colour', () => {
   const g = api.newGame(3);
   api.beginLevel(g);
