@@ -289,3 +289,158 @@ test('item 14: advanceShots still accepts one held shot and applies the wave cor
   assert.deepEqual(s.shots, [held, lane(9, 11, 3, 79, 1)]);
   assert.deepEqual(held, lane(9, 9, 3, 79, 0));
 });
+
+const fingerprint = (x, y) => x + ',' + y;
+const isWaveGlyph = (code) => code === 0x07 || code === 0x09;
+
+function glyphPositions(buffer, origin, top) {
+  const hits = [];
+  for (let y = top; y < buffer.rows; y++) {
+    for (let x = 0; x < buffer.cols; x++) {
+      if (isWaveGlyph(api.get(buffer, x, y).code)) hits.push(fingerprint(origin.x + x, origin.y + y - top));
+    }
+  }
+  return hits.sort();
+}
+
+function wavePicture(s, view) {
+  const cam = api.cameraFor(s.level, s.player, view.cols, view.rows - 1);
+  const cache = api.createGlideCache();
+  const { buffer } = api.glideFrame(cache, s, view, 1, { x: 0, y: 0 }, null);
+  const screen = glyphPositions(buffer, cam, 1);
+  const world = glyphPositions(cache.worldCells, { x: cam.x - 1, y: cam.y - 1 }, 0);
+  return { screen, world, cam, buffer };
+}
+
+test('item 15: each live lane is drawn on its own cell on every tick in open space and through clipping', () => {
+  const view = { cols: 40, rows: 25 };
+  const fixtures = DIRECTIONS.map((_, facing) => room(facing));
+  const along = room();
+  for (let x = 10; x <= 17; x++) wall(along, x, 7);
+  const passage = room();
+  for (let x = 9; x <= 16; x++) for (const y of [7, 9]) wall(passage, x, y);
+  fixtures.push(along, passage);
+  for (const s of fixtures) {
+    api.step(s, { fire: true });
+    let flights = 0;
+    for (let tick = 0; tick < 40; tick++) {
+      const live = waveCells(s).map(({ x, y }) => fingerprint(x, y)).sort();
+      const picture = wavePicture(s, view);
+      assert.deepEqual(picture.world, live);
+      assert.deepEqual(picture.screen, live);
+      if (live.length === 0) break;
+      flights++;
+      const [dx, dy] = DIRECTIONS[s.player.facing];
+      const steps = dy === 0 ? 2 : 1;
+      const free = (x, y) => s.level.rows[y]?.[x] === '.';
+      const want = new Set();
+      const probes = new Set();
+      for (const xy of picture.world) {
+        const [x, y] = xy.split(',').map(Number);
+        for (let i = 1; i <= steps; i++) {
+          const toX = x + i * dx;
+          const toY = y + i * dy;
+          if (!free(toX, toY) || !free(toX - dx, toY) || !free(toX, toY - dy)) break;
+          want.add(fingerprint(toX, toY));
+        }
+        for (let i = 0; i <= steps; i++) {
+          for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+            const px = x + i * dx + ox;
+            const py = y + i * dy + oy;
+            if (free(px, py)) probes.add(fingerprint(px, py));
+          }
+        }
+      }
+      const observed = [];
+      for (const xy of probes) {
+        const trial = structuredClone(s);
+        trial.hunters.push(hunter(...xy.split(',').map(Number)));
+        api.step(trial);
+        if (trial.score > s.score) {
+          assert.deepEqual(trial.hunters, []);
+          assert.deepEqual(trial.events, ['kill']);
+          observed.push(xy);
+        }
+      }
+      assert.deepEqual(observed.sort(), [...want].sort(), 'hit cells for facing ' + s.player.facing + ' at tick ' + s.tick);
+      api.step(s);
+    }
+    assert.ok(flights >= 3, 'the flight includes multiple observed ticks');
+    assert.deepEqual(s.shots, []);
+  }
+});
+
+test('item 15: both glyphs ripple with tick parity, keep their phase after clipping and show above a drop and an ordinary shot', () => {
+  const s = room();
+  const view = { cols: 40, rows: 25 };
+  assert.equal(api.hasGlyph(0x07), true);
+  assert.equal(api.hasGlyph(0x09), true);
+  wall(s, 10, 7);
+  api.step(s, { fire: true });
+  s.powerUps.push({ x: 9, y: 8, left: 100 });
+  s.shots.push(shot(9, 8));
+  const check = () => {
+    const { cam, buffer } = wavePicture(s, view);
+    for (const { x, y, part } of waveCells(s)) {
+      const code = (part === 0) === (s.tick % 2 === 0) ? 0x07 : 0x09;
+      assert.deepEqual(api.get(buffer, x - cam.x, y - cam.y + 1), { code, attr: api.attr(11, 0) });
+    }
+  };
+  const trial = structuredClone(s);
+  trial.hunters.push(hunter(10, 8));
+  api.step(trial);
+  assert.deepEqual(trial.hunters, []);
+  assert.deepEqual(trial.events, ['kill']);
+  assert.deepEqual(positions(trial), [[11, 9, 1]]);
+  assert.equal(trial.shots.length, 1, 'the ordinary shot and middle lane were both spent');
+  check();
+  api.step(s);
+  assert.deepEqual(positions(s), [[11, 8, 0], [11, 9, 1]]);
+  check();
+  api.step(s);
+  check();
+});
+
+test('item 15: the banner, the player face and the view edge cover live lanes without changing their hits', () => {
+  const view = { cols: 40, rows: 12 };
+  for (const cover of ['banner', 'player', 'edge']) {
+    const s = room();
+    const cam = api.cameraFor(s.level, s.player, view.cols, view.rows - 1);
+    let cell;
+    let ahead;
+    let next;
+    if (cover === 'banner') {
+      cell = [12, cam.y + 1];
+      s.hives.push(hive(19, 16));
+      s.since = s.tick;
+      s.shots.push(lane(...cell, 4, 79, 0));
+      ahead = next = [cell[0], cell[1] + 1];
+    } else if (cover === 'player') {
+      cell = [8, 8];
+      s.player.x = 10;
+      s.hunters.push(hunter(10, 8));
+      s.shots.push(lane(6, 8, 2, 79, 0));
+      api.step(s);
+      assert.deepEqual([s.player.x, s.player.y, s.events], [8, 8, ['lifeLost']]);
+      ahead = [9, 8];
+      next = [10, 8];
+    } else {
+      cell = [12, cam.y + view.rows - 1];
+      s.shots.push(lane(...cell, 0, 79, 0));
+      ahead = next = [cell[0], cell[1] - 1];
+    }
+    const hidden = wavePicture(s, view);
+    assert.deepEqual(hidden.world, [fingerprint(...cell)], cover);
+    assert.deepEqual(hidden.screen, [], cover);
+    if (cover === 'banner') assert.equal(api.get(hidden.buffer, cell[0] - hidden.cam.x, 2).attr, api.attr(15, 1));
+    if (cover === 'player') assert.equal(api.get(hidden.buffer, cell[0] - hidden.cam.x, cell[1] - hidden.cam.y + 1).code, api.FACE.player);
+    const trial = structuredClone(s);
+    trial.hunters.push(hunter(...ahead));
+    api.step(trial);
+    assert.deepEqual(trial.hunters, [], cover);
+    assert.deepEqual(trial.events, ['kill'], cover);
+    assert.deepEqual(wavePicture(trial, view).world, [], 'spent lane is gone');
+    api.step(s);
+    assert.deepEqual(wavePicture(s, view).screen, [fingerprint(...next)], cover);
+  }
+});
