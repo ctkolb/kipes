@@ -103,6 +103,32 @@ function assertReproducible(flow, reproduce, where) {
   assert.ok(!flow.events.includes('shooterFire'), where + ': no shooterFire event');
 }
 
+// What the projectiles did in the tick the flow just took, from the game's own step and events, never from the
+// digests. `start` is a copy of the state the tick began from. The same input is stepped on two more copies, each
+// changed in one way, so the game's own rules decide each answer.
+// A hit: a projectile entered the player's cell. A projectile and a hunter are the only two sources of a lost life, so
+// the copy without hunters loses a life exactly when a projectile hit. A hunter contact that clears a distant
+// projectile on respawn loses a life in the real tick, but not in that copy.
+// A cancellation: a shot and a projectile were removed together. In the copy without the shots in flight (and
+// without a new one) the projectile is still there. A projectile that left the level on a wall, or was cleared by a
+// respawn or by the end of a level, is gone from that copy too (a level end is excluded by its event).
+function reachOf(game, start, step, before, flow) {
+  const g = flow.game;
+  const found = { hit: false, cancel: false };
+  if (g !== before.game || g.tick !== before.tick + 1) return found;
+  const input = { dx: step.dx, dy: step.dy, fire: step.fire };
+  const hunterless = structuredClone(start);
+  hunterless.hunters = [];
+  game.step(hunterless, input);
+  found.hit = flow.events.includes('lifeLost') && hunterless.events.includes('lifeLost');
+  const shotless = structuredClone(start);
+  shotless.shots = [];
+  game.step(shotless, { dx: step.dx, dy: step.dy, fire: false });
+  const left = (Array.isArray(g.bolts) ? g.bolts.length : 0);
+  found.cancel = shotless.bolts.length > left && !flow.events.includes('levelClear');
+  return found;
+}
+
 // Runs the flow up to the tick limit, counting only steps taken while playing.
 // Returns a digest checkpoint every CHECK game ticks.
 function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
@@ -131,7 +157,9 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
     else if (scenario === 'shooter') step = shooterInput(ticks);
     else step = input(i);
     const playing = flow.mode === 'playing';
-    before = playing && flow.game !== null ? { bolts: Array.isArray(flow.game.bolts) ? flow.game.bolts.length : 0, shots: flow.game.shots.length, lives: flow.game.lives } : null;
+    before = playing && flow.game !== null ? { game: flow.game, tick: flow.game.tick } : null;
+    // A tick that starts with a projectile in flight is replayed on copies (see reachOf).
+    const start = before !== null && Array.isArray(flow.game.bolts) && flow.game.bolts.length > 0 ? structuredClone(flow.game) : null;
     game.flowStep(flow, step);
     if (reproduce && flow.game !== null && !tuned.has(flow.game)) {
       flow.game.tuning = Object.assign({}, reproduce.tuning);
@@ -141,11 +169,12 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
     if (flow.game !== null) maxLevel = Math.max(maxLevel, flow.game.level.number);
     if (reproduce && flow.game !== null) assertReproducible(flow, reproduce, 'step ' + i);
     if (before !== null && flow.game !== null) {
-      const g = flow.game;
-      const bolts = Array.isArray(g.bolts) ? g.bolts.length : 0;
       if (flow.events.includes('shooterFire')) reach.shooterFire += 1;
-      if (flow.events.includes('lifeLost') && g.contacts > 0 && before.bolts > 0 && bolts < before.bolts && !flow.events.includes('kill')) reach.hit += 1;
-      if (before.bolts > 0 && bolts < before.bolts && g.shots.length < before.shots && !flow.events.includes('lifeLost') && !flow.events.includes('kill') && !flow.events.includes('hiveHit') && !flow.events.includes('hiveDown')) reach.cancel += 1;
+      if (start !== null) {
+        const found = reachOf(game, start, step, before, flow);
+        if (found.hit) reach.hit += 1;
+        if (found.cancel) reach.cancel += 1;
+      }
     }
     const json = JSON.stringify([flow.mode, flow.game !== null && reproduce ? projected(flow.game, reproduce.drop) : flow.game, flow.rng]);
     chain = crypto.createHash('sha256').update(chain + json).digest('hex');
@@ -333,6 +362,47 @@ if (process.env.KIPES_RECORD) {
     assert.ok(swapped > 0, 'a game object the harness has not seen was made');
     assert.deepEqual(got.marks, plain, 'the same digests: the tuning is not part of what is hashed');
     assert.notDeepEqual(digests(api, RUNS[0], scripted(7), 300, { tuning: { shooterPercent: 0 }, drop: ['bolts'] }).marks, plain, 'tuning left in the hashed state is a different digest');
+  });
+
+  // F2: the reach counters, each on a one-tick fixture in a small open room (13 by 5, the player at 5,2, HARD).
+  // The room is made by the stand-in's createFlow, so the tick is a real flow step of the real game.
+  const idle = () => ({ dx: 0, dy: 0, fire: false });
+  const fixtureReach = (setup) => digests(Object.assign({}, api, {
+    createFlow(seed) {
+      const f = api.createFlow(seed);
+      f.mode = 'playing';
+      f.game = api.newGame(seed, 2);
+      Object.assign(f.game, {
+        level: { number: 1, w: 13, h: 5, rows: ['#############', '#...........#', '#...........#', '#...........#', '#############'], start: { x: 5, y: 2 } },
+        player: { x: 5, y: 2, facing: 2, moveWait: 0 },
+      });
+      setup(f.game);
+      return f;
+    },
+  }), { key: 'reach', seed: 1, skill: 2, scenario: 'plain' }, idle, 1).reach;
+  const aShot = (x, y, facing) => ({ x: x, y: y, facing: facing });
+  const aBolt = (x, y, facing) => ({ x: x, y: y, facing: facing, by: 1, acc: 0 });
+  const NONE = { shooterFire: 0, hit: 0, cancel: 0 };
+
+  test('F2, item 18: a shot that meets a projectile counts one cancellation and no hit', () => {
+    assert.deepEqual(fixtureReach((g) => { g.shots.push(aShot(7, 3, 2)); g.bolts.push(aBolt(9, 3, 6)); }), { shooterFire: 0, hit: 0, cancel: 1 });
+  });
+
+  test('F2, item 18: a shot and a projectile that both despawn on walls in one tick, on different rows, count no cancellation', () => {
+    assert.deepEqual(fixtureReach((g) => { g.shots.push(aShot(11, 1, 2)); g.bolts.push(aBolt(1, 3, 6)); }), NONE);
+  });
+
+  test('F2, item 18: a projectile that enters the player\'s cell counts one hit and no cancellation', () => {
+    assert.deepEqual(fixtureReach((g) => { g.bolts.push(aBolt(4, 2, 2)); }), { shooterFire: 0, hit: 1, cancel: 0 });
+  });
+
+  test('F2, item 18: a hunter contact that clears a distant projectile on respawn counts no hit and no cancellation', () => {
+    const got = fixtureReach((g) => { g.hunters.push({ x: 5, y: 2, wait: 1000 }); g.bolts.push(aBolt(9, 3, 2)); });
+    assert.deepEqual(got, NONE);
+  });
+
+  test('F2, item 18: a projectile that hits while a hunter touches the player in the same tick still counts one hit', () => {
+    assert.deepEqual(fixtureReach((g) => { g.hunters.push({ x: 5, y: 2, wait: 1000 }); g.bolts.push(aBolt(4, 2, 2)); }), { shooterFire: 0, hit: 1, cancel: 0 });
   });
 
   test('item 6: the digests tell seeds, skills and scripts apart', () => {
