@@ -4,8 +4,8 @@
 // mode, game state and flow RNG after each flow step into a SHA-256 chain,
 // with a checkpoint every 250 game ticks. The separate input pin detects
 // changes to the scripted input even when the game has not used it yet.
-// S2 (item 18): with the shooter share 0 (state.tuning, set on every game the flow makes)
-// the game reproduces EXPECTED_S1 exactly; with the real share it equals EXPECTED_S2.
+// S3 (item 18): with both shares 0 the game reproduces EXPECTED_S1; with
+// only the drop share 0 it reproduces EXPECTED_S2 with shooters in play.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -90,17 +90,27 @@ function projected(game, drop) {
   return out;
 }
 
-// The reproduce run of S2: share 0 through the tuning seam; bolts empty or absent; no shooter ever exists.
-const REPRODUCE_S1 = { tuning: { shooterPercent: 0 }, drop: ['bolts', 'tuning'] };
+const REPRODUCE_S1 = { tuning: { shooterPercent: 0, dropPercent: 0 }, drop: ['bolts', 'powerUps', 'gun', 'tuning'] };
+const REPRODUCE_S2 = { tuning: { dropPercent: 0 }, drop: ['powerUps', 'gun', 'tuning'] };
 
 function assertReproducible(flow, reproduce, where) {
   const g = flow.game;
   assert.deepEqual(g.tuning, reproduce.tuning, where + ': tuning holds the override on every game');
-  assert.ok(g.bolts === undefined || (Array.isArray(g.bolts) && g.bolts.length === 0), where + ': bolts stay empty');
-  for (const h of g.hunters) {
-    for (const key of ['kind', 'id', 'cool']) assert.ok(!Object.hasOwn(h, key), where + ': no hunter has a ' + key);
+  assert.ok(g.powerUps === undefined || (Array.isArray(g.powerUps) && g.powerUps.length === 0), where + ': powerUps stay empty');
+  assert.ok(g.gun === undefined || g.gun === 0, where + ': gun stays at zero');
+  for (const shot of g.shots) {
+    for (const key of ['wave', 'part']) assert.ok(!Object.hasOwn(shot, key), where + ': no shot has a ' + key);
   }
-  assert.ok(!flow.events.includes('shooterFire'), where + ': no shooterFire event');
+  for (const event of ['powerUp', 'powerUpTaken', 'powerUpEnd']) {
+    assert.ok(!flow.events.includes(event), where + ': no ' + event + ' event');
+  }
+  if (reproduce.tuning.shooterPercent === 0) {
+    assert.ok(g.bolts === undefined || (Array.isArray(g.bolts) && g.bolts.length === 0), where + ': bolts stay empty');
+    for (const h of g.hunters) {
+      for (const key of ['kind', 'id', 'cool']) assert.ok(!Object.hasOwn(h, key), where + ': no hunter has a ' + key);
+    }
+    assert.ok(!flow.events.includes('shooterFire'), where + ': no shooterFire event');
+  }
 }
 
 // What the projectiles did in the tick the flow just took, from the game's own step and events, never from the
@@ -189,7 +199,7 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
 const RUNS = [];
 for (const seed of SEEDS) for (const skill of SKILLS) RUNS.push({ key: seed + '/' + skill, seed: seed, skill: skill, scenario: 'plain' });
 for (const skill of SKILLS) RUNS.push({ key: 'hive:7/' + skill, seed: 7, skill: skill, scenario: 'hive' });
-// The runs S2 adds. They have shooters, so they exist only with the real share (never in the reproduce run).
+// The runs S2 adds. They have shooters, so they are included for S2 and S3.
 const SCENARIO_RUNS = SKILLS.map((skill) => ({ key: 'shooter:11/' + skill, seed: 11, skill: skill, scenario: 'shooter' }));
 
 const INPUT_PIN = {
@@ -273,10 +283,11 @@ function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reprod
 function recordDigests(options) {
   const recorded = {};
   const reach = { shooterFire: 0, hit: 0, cancel: 0 };
-  const runs = options && options.reproduce ? RUNS : RUNS.concat(SCENARIO_RUNS);
+  const noShooters = options?.reproduce === REPRODUCE_S1;
+  const runs = noShooters ? RUNS : RUNS.concat(SCENARIO_RUNS);
   for (const run of runs) recorded[run.key] = checkedDigests(run, Object.assign({}, options, { reach: reach }));
-  if (!(options && options.reproduce)) {
-    // Feature reach of the real-share runs, counted from events and from the state, never from the digests.
+  if (!noShooters) {
+    // Keep the S2 features alive in both comparisons that include shooters.
     assert.ok(reach.shooterFire > 0, 'a shooter fired in some run: ' + JSON.stringify(reach));
     assert.ok(reach.hit > 0, 'a projectile hit the player in some run: ' + JSON.stringify(reach));
     assert.ok(reach.cancel > 0, 'a shot cancelled a projectile in some run: ' + JSON.stringify(reach));
@@ -287,14 +298,17 @@ function recordDigests(options) {
 }
 
 if (process.env.KIPES_RECORD) {
-  // KIPES_RECORD=1 prints this stage's own marks (the real shares); KIPES_RECORD=reproduce prints the
-  // marks of the run that reproduces S1 (share 0), which must equal EXPECTED_S1. Both run every assertion first.
-  console.log(JSON.stringify(recordDigests(process.env.KIPES_RECORD === 'reproduce' ? { reproduce: REPRODUCE_S1 } : undefined), null, 2));
+  // Print only after assertions. Reproduce modes derive marks against the earlier literals.
+  const mode = process.env.KIPES_RECORD;
+  const reproduce = mode === 'reproduce' ? REPRODUCE_S1 : (mode === 'reproduce-s2' ? REPRODUCE_S2 : null);
+  const marks = recordDigests({ reproduce });
+  if (reproduce !== null) assert.deepEqual(marks, reproduce === REPRODUCE_S1 ? EXPECTED_S1 : EXPECTED_S2);
+  console.log(JSON.stringify(marks, null, 2));
 } else {
   for (const run of RUNS) {
     const scenario = run.scenario === 'hive' ? 'hive run, ' : '';
     const skill = api.SKILLS[run.skill].name;
-    test('item 18 (S2 reproduces S1): ' + scenario + 'seed ' + run.seed + ', skill ' + skill + ' with the shooter share 0 equals the state recorded at the end of S1', () => {
+    test('item 18 (S3 reproduces S1): ' + scenario + 'seed ' + run.seed + ', skill ' + skill + ' with both shares 0 equals the state recorded at the end of S1', () => {
       const expected = EXPECTED_S1[run.key];
       assert.ok(Array.isArray(expected) && expected.length === STEPS / CHECK, 'eight checkpoints recorded at S1');
       assert.deepEqual(checkedDigests(run, { reproduce: REPRODUCE_S1 }), expected);
@@ -304,10 +318,10 @@ if (process.env.KIPES_RECORD) {
   for (const run of RUNS.concat(SCENARIO_RUNS)) {
     const scenario = run.scenario === 'hive' ? 'hive run, ' : (run.scenario === 'shooter' ? 'shooter run, ' : '');
     const skill = api.SKILLS[run.skill].name;
-    test('item 18 (S2): ' + scenario + 'seed ' + run.seed + ', skill ' + skill + ' equals the state recorded at the end of S2', () => {
+    test('item 18 (S3 reproduces S2): ' + scenario + 'seed ' + run.seed + ', skill ' + skill + ' with the drop share 0 equals the state recorded at the end of S2', () => {
       const expected = EXPECTED_S2[run.key];
       assert.ok(Array.isArray(expected) && expected.length === STEPS / CHECK, 'eight checkpoints recorded at S2');
-      assert.deepEqual(checkedDigests(run), expected);
+      assert.deepEqual(checkedDigests(run, { reproduce: REPRODUCE_S2 }), expected);
     });
   }
 
@@ -361,7 +375,24 @@ if (process.env.KIPES_RECORD) {
     const got = digests(later, RUNS[0], scripted(7), 300, REPRODUCE_S1);
     assert.ok(swapped > 0, 'a game object the harness has not seen was made');
     assert.deepEqual(got.marks, plain, 'the same digests: the tuning is not part of what is hashed');
-    assert.notDeepEqual(digests(api, RUNS[0], scripted(7), 300, { tuning: { shooterPercent: 0 }, drop: ['bolts'] }).marks, plain, 'tuning left in the hashed state is a different digest');
+    assert.notDeepEqual(digests(api, RUNS[0], scripted(7), 300, { ...REPRODUCE_S1, drop: ['bolts', 'powerUps', 'gun'] }).marks, plain, 'tuning left in the hashed state is a different digest');
+  });
+
+  test('item 18: both reproduce runs reject drops, an active gun, wave fields, power-up events and changed tuning', () => {
+    for (const reproduce of [REPRODUCE_S1, REPRODUCE_S2]) {
+      const replay = (after) => digests(tampered(after), RUNS[0], scripted(7), 40, reproduce);
+      assert.throws(() => replay((f) => { f.game.powerUps = [{ x: 1, y: 1, left: 100 }]; }), /powerUps stay empty/);
+      assert.throws(() => replay((f) => { f.game.gun = 1; }), /gun stays at zero/);
+      for (const key of ['wave', 'part']) {
+        assert.throws(() => replay((f) => { f.game.shots = [{ x: 1, y: 1, facing: 2, [key]: 0 }]; }), new RegExp('no shot has a ' + key));
+      }
+      for (const event of ['powerUp', 'powerUpTaken', 'powerUpEnd']) {
+        assert.throws(() => replay((f) => { f.events.push(event); }), new RegExp('no ' + event + ' event'));
+      }
+      assert.throws(() => replay((f) => {
+        if (f.game.tick === 1) f.game.tuning.dropPercent = 1;
+      }), /tuning holds the override/);
+    }
   });
 
   // F2: the reach counters, each on a one-tick fixture in a small open room (13 by 5, the player at 5,2, HARD).
@@ -407,6 +438,10 @@ if (process.env.KIPES_RECORD) {
 
   test('item 6: the digests tell seeds, skills and scripts apart', () => {
     recordDigests();
+  });
+
+  test('item 18: the zero-drop comparison keeps real shooters, projectile hits and cancellations', () => {
+    assert.deepEqual(recordDigests({ reproduce: REPRODUCE_S2 }), EXPECTED_S2);
   });
 
   test('item 18: repeating a seed, skill and script gives the same digests', () => {

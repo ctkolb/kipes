@@ -13,6 +13,30 @@ const rowText = (b, y) => {
   return s;
 };
 
+test('item 12: the power-up has its own glyph and flashes for its last 90 ticks', () => {
+  const s = game.newGame(1);
+  const view = { cols: 80, rows: 25 };
+  const cam = game.cameraFor(s.level, s.player, view.cols, view.rows - 1);
+  const x = s.player.x + 1;
+  const y = s.player.y;
+  const cell = () => game.get(game.playingScreen(s, view), x - cam.x, y - cam.y + 1);
+  const original = cell();
+  const powerUp = { x, y, left: 600 };
+  s.powerUps = [powerUp];
+  assert.equal(game.hasGlyph(0x0f), true);
+  for (const left of [600, 91]) {
+    powerUp.left = left;
+    assert.deepEqual(cell(), { code: 0x0f, attr: game.attr(11, 0) });
+  }
+  for (let elapsed = 0; elapsed < 90; elapsed++) {
+    powerUp.left = 90 - elapsed;
+    const fg = Math.floor(elapsed / 3) % 2 === 0 ? 15 : 8;
+    assert.deepEqual(cell(), { code: 0x0f, attr: game.attr(fg, 0) }, 'remaining ticks ' + powerUp.left);
+  }
+  s.powerUps = [];
+  assert.deepEqual(cell(), original);
+});
+
 test('createBuffer is an 80x25 grid of blank light-grey-on-black cells', () => {
   const b = game.createBuffer();
   assert.equal(b.cols, 80);

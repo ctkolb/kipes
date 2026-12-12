@@ -434,7 +434,7 @@ test('D-9 events: each tick lists what happened in it, and a quiet tick lists no
 });
 
 test('D-9 events: every event name is a switchable sound effect', () => {
-  const names = ['fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn', 'levelClear', 'shooterFire'];
+  const names = ['fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn', 'levelClear', 'shooterFire', 'powerUp'];
   for (const name of names) assert.ok(api.SFX.includes(name), name);
 });
 

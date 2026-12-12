@@ -55,7 +55,7 @@ test('TIM-1: RULES is frozen and the tick rate is one positive integer constant'
 test('ASM-1: the state has exactly the documented plain-data shape', () => {
   need();
   const s = api.newGame(11);
-  assert.deepEqual(Object.keys(s).sort(), ['bolts', 'contacts', 'events', 'gloat', 'hives', 'hunters', 'level', 'lives', 'player', 'rng', 'score', 'seed', 'shots', 'since', 'skill', 'status', 'tick']);
+  assert.deepEqual(Object.keys(s).sort(), ['bolts', 'contacts', 'events', 'gloat', 'hives', 'hunters', 'level', 'lives', 'player', 'powerUps', 'rng', 'score', 'seed', 'shots', 'since', 'skill', 'status', 'tick']);
   assert.equal(s.contacts, 0);
   assert.equal(s.score, 0);
   assert.equal(s.lives, api.RULES.startLives);
