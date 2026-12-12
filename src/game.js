@@ -181,6 +181,9 @@
   // 0x04 is the diamond of a shooter's projectile (rows 5-10).
   drawn(0x04, 5, '...##.../..####../.######./.######./..####../...##...');
 
+  // 0x0f is the power-up's flare.
+  drawn(0x0f, 3, '...##.../#..##..#/.#.##.#./..####../########/########/..####../.#.##.#./#..##..#/...##...');
+
   // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
   drawn(0xf9, 7, '...##.../...##...');
   drawn(0xfe, 6, '..####../..####../..####../..####..');
@@ -886,6 +889,15 @@
     return { code: code, attr: attr(colour, 0) };
   }
 
+  function drawPowerUps(g, place) {
+    if (!Array.isArray(g.powerUps)) return;
+    g.powerUps.forEach(function (p) {
+      const elapsed = RULES.powerUpFlashTicks - p.left;
+      const colour = elapsed < 0 ? 11 : (Math.floor(elapsed / 3) % 2 === 0 ? 15 : 8);
+      place(p.x, p.y, 0x0f, attr(colour, 0));
+    });
+  }
+
   // The screen shown while playing: the HUD on row 0 and, below it, the part
   // of the level around the player (cameraFor), drawn from the game state
   // without changing it. opts is { cols, rows, hi }: the size of the view in
@@ -917,6 +929,7 @@
       const sy = y - cam.y;
       if (sx >= 0 && sy >= 0 && sx < v.cols && sy < vh) put(b, sx, top + sy, code, at);
     }
+    drawPowerUps(g, place);
     if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
     g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
     g.hives.forEach(function (h) {
@@ -992,6 +1005,7 @@
       const sy = y - cam.y;
       if (sx >= -1 && sy >= -1 && sx <= v.cols && sy <= vh) put(b, sx + 1, sy + 1, code, at);
     }
+    drawPowerUps(g, place);
     if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
     g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
     g.hives.forEach(function (h) {
@@ -1145,6 +1159,8 @@
     shooterRange: 20,
     shooterCooldown: 90,
     boltPer: 12,
+    powerUpTicks: 600,
+    powerUpFlashTicks: 90,
     scoreHive: 100,
     scoreLevel: 250,
     respawnClearRadius: 12,
@@ -1175,9 +1191,9 @@
   // delta, and every score by a percentage. compass says whether the HUD
   // points at the nearest hive. NORMAL changes nothing.
   const SKILLS = Object.freeze([
-    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, capStepDelta: 0, beatDelta: 2, beatMinDelta: 2, shooterPercent: 5, boltDown: 4, boltAcross: 6, sensePercent: 60, scorePercent: 50, compass: true }),
-    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, capStepDelta: 0, beatDelta: 0, beatMinDelta: 0, shooterPercent: 10, boltDown: 6, boltAcross: 9, sensePercent: 100, scorePercent: 100, compass: true }),
-    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, capStepDelta: 1, beatDelta: -2, beatMinDelta: -1, shooterPercent: 20, boltDown: 12, boltAcross: 18, sensePercent: 150, scorePercent: 200, compass: false }),
+    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, capStepDelta: 0, beatDelta: 2, beatMinDelta: 2, shooterPercent: 5, boltDown: 4, boltAcross: 6, dropPercent: 8, sensePercent: 60, scorePercent: 50, compass: true }),
+    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, capStepDelta: 0, beatDelta: 0, beatMinDelta: 0, shooterPercent: 10, boltDown: 6, boltAcross: 9, dropPercent: 4, sensePercent: 100, scorePercent: 100, compass: true }),
+    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, capStepDelta: 1, beatDelta: -2, beatMinDelta: -1, shooterPercent: 20, boltDown: 12, boltAcross: 18, dropPercent: 2, sensePercent: 150, scorePercent: 200, compass: false }),
   ]);
   const DEFAULT_SKILL = 1;
 
@@ -1481,6 +1497,7 @@
       events: [],
       status: 'play',
       bolts: [],
+      powerUps: [],
     };
   }
 
@@ -1492,6 +1509,26 @@
       if (list[i].x === x && list[i].y === y) return i;
     }
     return -1;
+  }
+
+  function agePowerUps(state) {
+    const drops = state.powerUps;
+    if (!Array.isArray(drops)) return;
+    let kept = 0;
+    for (let i = 0; i < drops.length; i++) {
+      const drop = drops[i];
+      drop.left -= 1;
+      if (drop.left > 0) drops[kept++] = drop;
+    }
+    drops.length = kept;
+  }
+
+  function leavePowerUp(state, x, y) {
+    if (!Array.isArray(state.powerUps)) state.powerUps = [];
+    const at = indexAt(state.powerUps, x, y);
+    const drop = { x: x, y: y, left: RULES.powerUpTicks };
+    if (at < 0) state.powerUps.push(drop);
+    else state.powerUps[at] = drop;
   }
 
   // The shot a fire would make: it starts on the cell next to the player in
@@ -2190,9 +2227,8 @@
   // beat, the hunter cap, the spawn interval and the hunters' senses.
   // state.events is replaced each tick by the names of what happened in it:
   // 'fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn',
-  // 'levelClear', 'shooterFire'. A state may carry a plain `tuning` object (a test seam, never
-  // made by newGame): a whole `shooterPercent` in it replaces the table share
-  // of every level.
+  // 'levelClear', 'shooterFire', 'powerUp'. A state may carry a plain `tuning`
+  // object (a test seam, never made by newGame) to override either share.
   function step(state, input) {
     const move = readInput(input);
     const level = difficulty(state.level.number, state.skill);
@@ -2213,6 +2249,7 @@
       p.facing = facingOf(move.dx, move.dy);
       p.moveWait = playerStepTicks(move.dy) - 1;
     }
+    agePowerUps(state);
     let bolted = boltHits(state);
     let fresh = null;
     if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
@@ -2248,11 +2285,22 @@
     // A shooter's award is scaled and rounded down for each shooter; the rest is as it was.
     state.score += (((kills - shooterKills) * RULES.scoreHunter + downed * RULES.scoreHive) * skill.scorePercent) / 100
       + shooterKills * Math.floor((RULES.scoreShooter * skill.scorePercent) / 100);
+    const tuning = state.tuning;
     if (kills > 0) {
       events.push('kill');
+      const override = tuning && tuning.dropPercent;
+      const dropPercent = Number.isInteger(override) && override >= 0 && override <= 100 ? override : SKILLS[skillIndex(state.skill)].dropPercent;
+      let dropped = false;
       for (let i = 0; i < huntersBefore.length; i++) {
-        if (state.hunters.indexOf(huntersBefore[i]) < 0) scareNear(state, huntersBefore[i].x, huntersBefore[i].y);
+        const hunter = huntersBefore[i];
+        if (state.hunters.indexOf(hunter) >= 0) continue;
+        scareNear(state, hunter.x, hunter.y);
+        if (dropPercent > 0 && rngInt(state.rng, 100) < dropPercent) {
+          leavePowerUp(state, hunter.x, hunter.y);
+          dropped = true;
+        }
       }
+      if (dropped) events.push('powerUp');
     }
     if (fireShooters(state)) {
       events.push('shooterFire');
@@ -2281,12 +2329,12 @@
         state.status = 'over';
       }
     }
-    const tuning = state.tuning;
     const share = typeof tuning === 'object' && tuning !== null && Number.isInteger(tuning.shooterPercent) && tuning.shooterPercent >= 0 && tuning.shooterPercent <= 100 ? tuning.shooterPercent : level.shooterPercent;
     if (state.status !== 'over' && spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter, shooterPercent: share }) > 0) events.push('spawn');
     if (downed > 0 && state.hives.length === 0 && state.status === 'play') {
       state.status = 'clear';
       if (Array.isArray(state.bolts)) state.bolts.length = 0;
+      if (Array.isArray(state.powerUps)) state.powerUps.length = 0;
       state.score += (RULES.scoreLevel * state.level.number * skill.scorePercent) / 100;
       events.push('levelClear');
     }
@@ -2303,7 +2351,10 @@
   // flow moves on instead of stalling.
   function beginLevel(state) {
     const placed = placeHives(state, difficulty(state.level.number, state.skill).hiveCount);
-    if (placed === 0) state.status = 'clear';
+    if (placed === 0) {
+      state.status = 'clear';
+      if (Array.isArray(state.powerUps)) state.powerUps.length = 0;
+    }
     return placed;
   }
 
@@ -2321,6 +2372,7 @@
     state.player = { x: level.start.x, y: level.start.y, facing: RULES.initialFacing, moveWait: 0 };
     state.shots = [];
     if (Array.isArray(state.bolts)) state.bolts = [];
+    if (Array.isArray(state.powerUps)) state.powerUps = [];
     state.hunters = [];
     state.hives = [];
     state.since = state.tick;
