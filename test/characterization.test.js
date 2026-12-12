@@ -80,6 +80,24 @@ function shooterSetup(flow) {
   g.hunters = [{ x: start.x + 12, y: start.y, mood: 'chase', dir: 6, scared: 0, kind: 'shooter', id: 1, cool: 0 }];
 }
 
+// Each seed gives a successful first drop roll on its own skill, using the
+// RNG left by startGame. Open a short room and put one hunter in front of
+// the player. Fire, then step onto the actual drop while firing again.
+function powerUpInput(tick) {
+  return { dx: tick === 1 ? 1 : 0, dy: 0, fire: tick === 0 || tick === 1 };
+}
+
+function powerUpSetup(flow) {
+  const g = flow.game;
+  const { x, y } = g.level.start;
+  const rows = g.level.rows.slice();
+  for (let j = y - 2; j <= y + 2; j++) rows[j] = rows[j].slice(0, x - 2) + '.'.repeat(13) + rows[j].slice(x + 11);
+  g.level = { ...g.level, rows };
+  g.hives = [];
+  g.hunters = [{ x: x + 1, y, wait: 1000 }];
+  g.player = { x, y, facing: 2, moveWait: 0 };
+}
+
 // What the S1 file hashed is the game without the keys a later stage added. A key removed here is
 // first checked: it must be absent or hold the value the comparison names. Every other key keeps its place.
 function projected(game, drop) {
@@ -152,6 +170,7 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
   let setUp = scenario === 'plain';
   let maxLevel = 1;
   const reach = { shooterFire: 0, hit: 0, cancel: 0 };
+  const powerUpReach = { drop: 0, pickup: 0, wave: 0 };
   let before = null;
   for (let i = 0; ticks < tickLimit && i < STEPS * 3; i++) {
     let step;
@@ -160,11 +179,13 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
     else if (flow.mode === 'gameover') step = { enter: true };
     else if (!setUp) {
       if (scenario === 'hive') hiveSetup(flow);
-      else shooterSetup(flow);
+      else if (scenario === 'shooter') shooterSetup(flow);
+      else powerUpSetup(flow);
       setUp = true;
-      step = scenario === 'hive' ? { dx: 0, dy: 0, fire: true } : shooterInput(0);
+      step = scenario === 'hive' ? { dx: 0, dy: 0, fire: true } : (scenario === 'shooter' ? shooterInput(0) : powerUpInput(0));
     } else if (scenario === 'hive' && ticks < 60) step = { dx: 0, dy: 0, fire: true };
     else if (scenario === 'shooter') step = shooterInput(ticks);
+    else if (scenario === 'power-up') step = powerUpInput(ticks);
     else step = input(i);
     const playing = flow.mode === 'playing';
     before = playing && flow.game !== null ? { game: flow.game, tick: flow.game.tick } : null;
@@ -186,6 +207,11 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
         if (found.cancel) reach.cancel += 1;
       }
     }
+    if (before !== null && flow.game === before.game && flow.game.tick === before.tick + 1) {
+      if (flow.events.includes('powerUp')) powerUpReach.drop += 1;
+      if (flow.events.includes('powerUpTaken')) powerUpReach.pickup += 1;
+      if (flow.events.includes('fire') && flow.game.shots.some((shot) => shot.wave === before.tick)) powerUpReach.wave += 1;
+    }
     const json = JSON.stringify([flow.mode, flow.game !== null && reproduce ? projected(flow.game, reproduce.drop) : flow.game, flow.rng]);
     chain = crypto.createHash('sha256').update(chain + json).digest('hex');
     if (playing) {
@@ -193,7 +219,7 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
       if (ticks % CHECK === 0) marks.push(chain.slice(0, 16));
     }
   }
-  return { marks: marks, ticks: ticks, events: seen, level: maxLevel, reach: reach };
+  return { marks: marks, ticks: ticks, events: seen, level: maxLevel, reach: reach, powerUpReach: powerUpReach };
 }
 
 const RUNS = [];
@@ -201,6 +227,7 @@ for (const seed of SEEDS) for (const skill of SKILLS) RUNS.push({ key: seed + '/
 for (const skill of SKILLS) RUNS.push({ key: 'hive:7/' + skill, seed: 7, skill: skill, scenario: 'hive' });
 // The runs S2 adds. They have shooters, so they are included for S2 and S3.
 const SCENARIO_RUNS = SKILLS.map((skill) => ({ key: 'shooter:11/' + skill, seed: 11, skill: skill, scenario: 'shooter' }));
+const POWER_UP_RUNS = [2, 59, 8].map((seed, skill) => ({ key: 'power-up:' + seed + '/' + skill, seed, skill, scenario: 'power-up' }));
 
 const INPUT_PIN = {
   "1/0": "6803b8b290d6ea34defc350bb55026e4d84ec44c104c43bab584956842b54870",
@@ -223,6 +250,8 @@ const SCENARIO_INPUT_PIN = {
   'shooter:11/1': '39da28d24f07b475ce655115bffbdc350290e7599ab16c95556d352c4bcbe31b',
   'shooter:11/2': '39da28d24f07b475ce655115bffbdc350290e7599ab16c95556d352c4bcbe31b'
 };
+
+const POWER_UP_INPUT_PIN = '9f67ff9dba6b762f9ffcf9c4677123455e348ae5499327354fd347761ff18539';
 
 const EXPECTED_S1 = {
   '1/0': ['6c18db33cbf2aa9a', 'cf2446661e532fd0', '93b6c3e9604190af', 'c75da7c6e6d0a52d', '8eee0cd5e093345d', '52ae746f7e226064', '687246a08a46d310', '7a8b0018749be538'],
@@ -258,16 +287,50 @@ const EXPECTED_S2 = {
   'shooter:11/2': ['b2ec0e19d0e5857d', '3ca32d905cc3e524', 'cdfa347315444e77', '779a8fa64107d084', 'a4b84d0e25c52b3d', '60e163ced30aeb79', '98d49c6508c3fcd3', 'd361b9b031adea4f']
 };
 
-function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reproduce = null, reach = null } = {}) {
+// Recorded after S3 simulation was complete, with both shares at their game values.
+const EXPECTED_S3 = {
+  '1/0': ['64c98aab2406d274', '480a7f4292b749e1', '1d976be62125e8e8', 'e4c18976ef032eb9', 'ba55ce3f59cdf0db', 'cb639e7b330bb3e1', 'fd029c279e4217a7', 'da592f67ff2db251'],
+  '1/1': ['37f61bee97332ea2', 'd3a66175b941d84b', 'fca012d62569e9ec', '696998d781e09089', 'bdbc9c36306898ef', '4c73d48914b7d9bf', '2fba5a67d6a4a135', 'e2d4a02aaae15d0d'],
+  '1/2': ['5edf9b5341746670', 'af92d5fdcf736462', '718a553a31a4fd88', '289e1698ed5c3c89', '22a58021933b33ec', '689c80af3e6d34a3', '1550923579d1498a', '786abcffc70afdf5'],
+  '20261127/0': ['864229f754fa5a0d', '08018beccc25dd65', '9e7245dea8975f00', 'bcb4c14607d3327b', '16a5a937adb0b569', '1a39caa94bb46dac', '578d4fd9a00aaa20', 'b638a03a20d7dfb6'],
+  '20261127/1': ['e8c3587802a881e0', '26109368ecc7999d', '13b44397f64a2cc9', '3d8217707bbacd9c', 'e6083bb26780e6c1', '04617a96942ffe1f', 'd5a07dabd46c0f32', '35c72eceeffb6b14'],
+  '20261127/2': ['1613475b84ae7050', 'eb56bd586779492e', 'befd4f555836eaa2', 'b932d1e3be422669', '6a978b60724c1842', '5aac44e4d8190972', 'bd8eedadc99148d5', '9768eca0f6836dc9'],
+  '4242/0': ['0999fd1c24d2da6b', '24da8a161e138022', '2af6b527278de671', '9dd7483e916b8a07', 'e6ed5c69ecf5f682', 'a036c8b34d0213c2', 'b4e91747a14ade0b', 'f027ad8a158b1135'],
+  '4242/1': ['43fba16a91cde056', '1dcb3c5991ee0bed', '9bdd5014bb49c483', '53b7d5044426c638', 'a9e3512a938303f7', '2b8873f14af9c0d3', 'eb03bf5366e4abf9', '2e0673549760423c'],
+  '4242/2': ['6c70a48e28ee8870', '6c9e48baca2ed5b8', '8a3bee88e253a7b1', 'c78ff9062a7b5c95', 'c6c493acd6cb9501', 'b243b62c232ee04c', '37032abab123784e', 'e50fb4293a97349b'],
+  'hive:7/0': ['8fafe9d178ad6ac7', '19437eeac7f5e968', 'a5a1711037d8890c', 'afcdbdb83e8de6c8', '18fb686d61f86389', '9c210cecec6531f3', '9e609a5f4484087b', 'aafb4e786ac684ce'],
+  'hive:7/1': ['35cc24e681963874', 'adab12a174565d28', '8c550d860234409e', '8730ab32458f9777', 'a9f8cbbefbb52573', '96e835589ea0cf22', '8bb249b1700a6ce3', '5fb2bfa1f4d2698e'],
+  'hive:7/2': ['efbf241445298399', 'e516cbbb01171981', 'fee29376b3d3c201', '1f10fb9ed65e7315', '79d526998a0a56dd', 'd8a27518b4ef96e2', '1d6aecb92a8770a7', '64a9b7301506fffa'],
+  'shooter:11/0': ['61b331da306e33d2', 'e99098ca936ff3fa', '48d924ea941f8efa', '0f1e80f7743e477b', 'e35acf05f2d8f517', 'b5b69d9929ea3973', '99d7cc5477c73d9e', '9de8d4545fd1483b'],
+  'shooter:11/1': ['544ec04938be728b', 'd0ca60bf7f052bdb', '90524a85490a8ea7', 'c66a32a88712bac4', 'd8e981d4bdb676f2', 'e6e8e7b884a7b77b', '03f11fb8273b1d91', 'f7f3d5dce40b87a2'],
+  'shooter:11/2': ['21d15390350921fb', 'b041f691e95d8b68', 'db4340ba6dd10025', 'ee988204c6da32c5', 'b09e36910246e3cc', '34bfa174b5327a1f', '578aa75e8020f497', 'db73125d7016f8b3'],
+  'power-up:2/0': ['a9b6c6bb24078d4c', '08f2d7a92be906b7', '8dd78a7accbe090e', 'fec3a1f65e571647', 'ed1ad97c5b684354', '3e2092bc001612f1', '0c2428b56ba41e62', 'd47281817c2959fd'],
+  'power-up:59/1': ['120bba392857e09b', 'f16a05ec12d64e2d', '016e20fe13de0aa4', '25a58512b3f521c4', '6c948b364de0de1e', '0c6bb83b29858545', '11e75c6bfb583d51', '92b1c59aeb9937b5'],
+  'power-up:8/2': ['bad13832cb0be3bb', '6620bd7fc273cc39', '28605c84c2742818', '115dbc55dde12341', 'c33e7bee6f79df72', 'df533e2607fd5aeb', '8222fb20bd6b08b8', '691a6f2857952d40'],
+};
+
+function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reproduce = null, reach = null, powerUpReach = null } = {}) {
   const { key, seed, skill, scenario } = run;
   const scriptSeed = seed * 7 + skill;
   const input = inputScript(scriptSeed);
-  const samples = scenario === 'shooter' ? Array.from({ length: STEPS }, (_, i) => shooterInput(i)) : Array.from({ length: 6000 }, (_, i) => input(i));
+  let samples;
+  let expectedPin;
+  if (scenario === 'shooter') {
+    samples = Array.from({ length: STEPS }, (_, i) => shooterInput(i));
+    expectedPin = SCENARIO_INPUT_PIN[key];
+  } else if (scenario === 'power-up') {
+    samples = Array.from({ length: STEPS }, (_, i) => powerUpInput(i));
+    expectedPin = POWER_UP_INPUT_PIN;
+  } else {
+    samples = Array.from({ length: 6000 }, (_, i) => input(i));
+    expectedPin = INPUT_PIN[key];
+  }
   const pin = crypto.createHash('sha256').update(JSON.stringify(samples)).digest('hex');
-  assert.equal(pin, scenario === 'shooter' ? SCENARIO_INPUT_PIN[key] : INPUT_PIN[key], key + ': the scripted input matches its pin');
+  assert.equal(pin, expectedPin, key + ': the scripted input matches its pin');
 
   const got = digests(api, run, inputScript(scriptSeed), tickLimit, reproduce);
   if (reach !== null) for (const key of Object.keys(got.reach)) reach[key] += got.reach[key];
+  if (powerUpReach !== null) for (const key of Object.keys(got.powerUpReach)) powerUpReach[key] += got.powerUpReach[key];
   assert.equal(got.ticks, 2000, key + ': exactly 2,000 game ticks ran');
   if (scenario === 'hive') {
     const { hiveHit, hiveDown, levelClear } = got.events;
@@ -277,20 +340,29 @@ function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reprod
   if (scenario === 'shooter') {
     assert.ok(got.reach.shooterFire > 0 && got.reach.hit > 0 && got.reach.cancel > 0, key + ': the shooter run fires, cancels and hits: ' + JSON.stringify(got.reach));
   }
+  if (scenario === 'power-up') {
+    assert.deepEqual(got.powerUpReach, { drop: 1, pickup: 1, wave: 1 }, key + ': the first shot creates a drop and the next step takes it and fires a wave');
+  }
   return got.marks;
 }
 
 function recordDigests(options) {
   const recorded = {};
   const reach = { shooterFire: 0, hit: 0, cancel: 0 };
+  const powerUpReach = { drop: 0, pickup: 0, wave: 0 };
   const noShooters = options?.reproduce === REPRODUCE_S1;
-  const runs = noShooters ? RUNS : RUNS.concat(SCENARIO_RUNS);
-  for (const run of runs) recorded[run.key] = checkedDigests(run, Object.assign({}, options, { reach: reach }));
+  const runs = [...RUNS];
+  if (!noShooters) runs.push(...SCENARIO_RUNS);
+  if (!options?.reproduce) runs.push(...POWER_UP_RUNS);
+  for (const run of runs) recorded[run.key] = checkedDigests(run, { ...options, reach, powerUpReach });
   if (!noShooters) {
     // Keep the S2 features alive in both comparisons that include shooters.
     assert.ok(reach.shooterFire > 0, 'a shooter fired in some run: ' + JSON.stringify(reach));
     assert.ok(reach.hit > 0, 'a projectile hit the player in some run: ' + JSON.stringify(reach));
     assert.ok(reach.cancel > 0, 'a shot cancelled a projectile in some run: ' + JSON.stringify(reach));
+  }
+  if (!options?.reproduce) {
+    for (const key of Object.keys(powerUpReach)) assert.ok(powerUpReach[key] > 0, 'reached ' + key + ' in some run: ' + JSON.stringify(powerUpReach));
   }
   const marks = Object.values(recorded).map((list) => list.join());
   assert.equal(new Set(marks).size, runs.length, 'the runs have distinct digests');
@@ -398,7 +470,7 @@ if (process.env.KIPES_RECORD) {
   // F2: the reach counters, each on a one-tick fixture in a small open room (13 by 5, the player at 5,2, HARD).
   // The room is made by the stand-in's createFlow, so the tick is a real flow step of the real game.
   const idle = () => ({ dx: 0, dy: 0, fire: false });
-  const fixtureReach = (setup) => digests(Object.assign({}, api, {
+  const fixtureDigests = (setup, input = idle) => digests(Object.assign({}, api, {
     createFlow(seed) {
       const f = api.createFlow(seed);
       f.mode = 'playing';
@@ -410,7 +482,8 @@ if (process.env.KIPES_RECORD) {
       setup(f.game);
       return f;
     },
-  }), { key: 'reach', seed: 1, skill: 2, scenario: 'plain' }, idle, 1).reach;
+  }), { key: 'reach', seed: 1, skill: 2, scenario: 'plain' }, input, 1);
+  const fixtureReach = (setup) => fixtureDigests(setup).reach;
   const aShot = (x, y, facing) => ({ x: x, y: y, facing: facing });
   const aBolt = (x, y, facing) => ({ x: x, y: y, facing: facing, by: 1, acc: 0 });
   const NONE = { shooterFire: 0, hit: 0, cancel: 0 };
@@ -436,8 +509,19 @@ if (process.env.KIPES_RECORD) {
     assert.deepEqual(fixtureReach((g) => { g.hunters.push({ x: 5, y: 2, wait: 1000 }); g.bolts.push(aBolt(4, 2, 2)); }), { shooterFire: 0, hit: 1, cancel: 0 });
   });
 
+  test('item 18: a drop present, an expiring gun and an older wave do not count as a pickup or a fresh wave', () => {
+    assert.deepEqual(fixtureDigests((g) => {
+      g.powerUps.push({ x: 6, y: 2, left: 20 });
+      g.gun = 1;
+      g.shots.push({ ...aShot(6, 3, 2), wave: -1, part: 0 });
+    }).powerUpReach, { drop: 0, pickup: 0, wave: 0 });
+    assert.deepEqual(fixtureDigests((g) => {
+      g.powerUps.push({ x: 6, y: 2, left: 1 });
+    }, () => ({ dx: 1, dy: 0, fire: true })).powerUpReach, { drop: 0, pickup: 1, wave: 1 });
+  });
+
   test('item 6: the digests tell seeds, skills and scripts apart', () => {
-    recordDigests();
+    assert.deepEqual(recordDigests(), EXPECTED_S3);
   });
 
   test('item 18: the zero-drop comparison keeps real shooters, projectile hits and cancellations', () => {
