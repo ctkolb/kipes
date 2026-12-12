@@ -165,6 +165,66 @@ test('item 9: a diagonal line past a wall corner or a hive corner is not clear',
   }
 });
 
+// F1 of review r12: the cooldown counts in every mood, so the next shot comes 90 ticks after the last.
+test('item 9 (F1): the cooldown counts down while the shooter is scared or calm, and it fires again on tick 90 once hunting', () => {
+  for (const between of ['scared', 'calm']) {
+    const { s, hu } = line(1, 0, 15);
+    run(s);
+    assert.equal(hu.cool, R.shooterCooldown - 1, between + ': fired on tick 0');
+    // 40 ticks in the other mood; the mood is checked each tick so the loop does exercise it
+    Object.assign(hu, { mood: between, scared: between === 'scared' ? 1000 : 0 });
+    for (let t = 1; t <= 40; t++) {
+      s.bolts = [];
+      run(s);
+      assert.equal(hu.mood, between, between + ' at tick ' + t);
+    }
+    assert.equal(hu.cool, R.shooterCooldown - 1 - 40, between + ': the cooldown ran in this mood');
+    assert.ok(!s.events.includes('shooterFire'));
+    // hunting again from tick 41; the next shot is on tick 90 and not before
+    Object.assign(hu, { mood: 'chase', scared: 0 });
+    const fired = [];
+    for (let t = 41; t <= 95; t++) {
+      s.bolts = [];
+      run(s);
+      if (s.events.includes('shooterFire')) fired.push(t);
+    }
+    assert.deepEqual(fired, [R.shooterCooldown], between + ': the second shot on tick 90 only');
+  }
+});
+
+// F2 of review r12: every step of a diagonal line follows the corner rule, the first one off the
+// shooter's cell and the last one onto the player's cell as well.
+test('item 9 (F2): a wall or a hive beside any one step of a diagonal line, the first and the last included, blocks the shot', () => {
+  const length = 6;
+  for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    for (let step = 0; step < length; step++) {
+      // The step runs from the cell (40 + dx * (length - step), 30 + dy * (length - step)) towards the player;
+      // step 0 leaves the shooter's cell and step length - 1 enters the player's cell.
+      const fromX = 40 + dx * (length - step);
+      const fromY = 30 + dy * (length - step);
+      const sides = [[fromX - dx, fromY], [fromX, fromY - dy]];
+      for (const [cx, cy] of sides) {
+        const walled = line(dx, dy, length).s;
+        const rows = walled.level.rows.slice();
+        rows[cy] = rows[cy].slice(0, cx) + '#' + rows[cy].slice(cx + 1);
+        walled.level = Object.assign({}, walled.level, { rows: rows });
+        run(walled);
+        assert.deepEqual(walled.bolts, [], 'wall at ' + [cx, cy] + ' beside step ' + step + ' of ' + [dx, dy]);
+        assert.ok(!walled.events.includes('shooterFire'), 'wall beside step ' + step + ' of ' + [dx, dy]);
+
+        const hived = line(dx, dy, length).s;
+        hived.hives.push(hive(cx, cy));
+        run(hived);
+        assert.deepEqual(hived.bolts, [], 'hive at ' + [cx, cy] + ' beside step ' + step + ' of ' + [dx, dy]);
+        assert.ok(!hived.events.includes('shooterFire'), 'hive beside step ' + step + ' of ' + [dx, dy]);
+      }
+    }
+    const open = line(dx, dy, length).s;
+    run(open);
+    assert.equal(open.bolts.length, 1, 'the same line with nothing beside it fires: ' + [dx, dy]);
+  }
+});
+
 test('item 9: not while its projectile is in flight, and another shooter\'s projectile does not stop it', () => {
   const own = line(1, 0, 8).s;
   own.bolts.push(bolt(10, 10, 2, 5));
