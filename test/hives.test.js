@@ -482,8 +482,11 @@ test('S5-S7, COL-5: a hunter made in a tick does not move or touch the player in
     const r = { s: s.rng.s };
     const list = [[4, 1], [2, 1]];
     const want = list[api.rngInt(r, 2)];
+    const shooter = api.rngInt(r, 100) < 10;
     api.step(s, {});
-    assert.deepEqual(s.hunters, [born(want[0], want[1], 3, 1)], 'seed ' + seed + ': on its spawn cell');
+    const expected = born(want[0], want[1], 3, 1);
+    if (shooter) Object.assign(expected, { kind: 'shooter', id: 5 * 16, cool: 0 });
+    assert.deepEqual(s.hunters, [expected], 'seed ' + seed + ': on its spawn cell');
     assert.equal(s.contacts, 0, 'seed ' + seed);
   }
 });
@@ -545,4 +548,129 @@ test('SPN-2, SPN-3, S5-S1: in a default game placed hives make their first hunte
   const h = s.hunters[0];
   const owner = s.hives.find((v) => Math.max(Math.abs(v.x - h.x), Math.abs(v.y - h.y)) === 1);
   assert.ok(owner !== undefined, 'next to a hive');
+});
+
+// ---- item 7: the shooter roll ----
+
+const shooterFields = (h) => ['kind', 'id', 'cool'].filter((k) => Object.hasOwn(h, k));
+
+test('item 7: one roll per hunter made, after the cell pick and before the wait draw', () => {
+  needSpawn();
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = build(room(21, 7), 1, 1, seed);
+    s.hives.push(mk(10, 3, 0));
+    s.tick = 9;
+    const r = { s: s.rng.s };
+    const d = api.DIRS[api.rngInt(r, 8)];
+    const roll = api.rngInt(r, 100);
+    const wait = LIM.every - 1 + api.rngInt(r, LIM.jitter + 1);
+    assert.equal(api.spawnHunters(s, { cap: LIM.cap, every: LIM.every, jitter: LIM.jitter, shooterPercent: 50 }), 1);
+    const expected = born(10 + d.dx, 3 + d.dy, 10, 3);
+    if (roll < 50) Object.assign(expected, { kind: 'shooter', id: 9 * 16, cool: 0 });
+    assert.deepEqual(s.hunters, [expected], 'seed ' + seed);
+    assert.equal(s.hives[0].wait, wait, 'seed ' + seed + ': the wait comes after the roll');
+    assert.deepEqual(s.rng, r, 'seed ' + seed + ': exactly three draws');
+  }
+});
+
+test('item 7: a share of 0 draws nothing, and a direct call without a share makes no roll', () => {
+  needSpawn();
+  for (const limits of [{ cap: 50, every: 10, jitter: 6 }, { cap: 50, every: 10, jitter: 6, shooterPercent: 0 }]) {
+    const s = build(room(21, 7), 1, 1, 3);
+    s.hives.push(mk(10, 3, 0));
+    const r = { s: s.rng.s };
+    const d = api.DIRS[api.rngInt(r, 8)];
+    const wait = LIM.every - 1 + api.rngInt(r, LIM.jitter + 1);
+    assert.equal(api.spawnHunters(s, limits), 1);
+    assert.deepEqual(s.hunters, [born(10 + d.dx, 3 + d.dy, 10, 3)]);
+    assert.deepEqual(shooterFields(s.hunters[0]), []);
+    assert.equal(s.hives[0].wait, wait);
+    assert.deepEqual(s.rng, r);
+  }
+});
+
+test('item 7: a refused spawn makes no roll', () => {
+  needSpawn();
+  const full = build(room(21, 7), 1, 1, 4);
+  full.hives.push(mk(10, 3, 0));
+  full.hunters.push({ x: 5, y: 3 });
+  const r = { s: full.rng.s };
+  const wait = LIM.every - 1 + api.rngInt(r, LIM.jitter + 1);
+  assert.equal(api.spawnHunters(full, { cap: 1, every: LIM.every, jitter: LIM.jitter, shooterPercent: 100 }), 0, 'at the cap');
+  assert.equal(full.hives[0].wait, wait, 'only the wait is drawn');
+  assert.deepEqual(full.rng, r, 'exactly one draw: no roll at the cap');
+  const boxed = build(room(5, 3), 1, 1, 4);
+  boxed.hives.push(mk(3, 1, 0));
+  boxed.player.x = 1;
+  boxed.hunters.push({ x: 2, y: 1 }, { x: 4, y: 1 });
+  const before = { s: boxed.rng.s };
+  const w2 = LIM.every - 1 + api.rngInt(before, LIM.jitter + 1);
+  assert.equal(api.spawnHunters(boxed, { cap: 50, every: LIM.every, jitter: LIM.jitter, shooterPercent: 100 }), 0, 'no free cell');
+  assert.equal(boxed.hives[0].wait, w2);
+  assert.deepEqual(boxed.rng, before, 'exactly one draw: no roll without a free cell');
+});
+
+test('item 7: the roll below the share makes a shooter, at it or above an ordinary hunter', () => {
+  needSpawn();
+  let below = 0;
+  let above = 0;
+  for (let seed = 1; seed <= 80 && (below < 3 || above < 3); seed++) {
+    const probe = { s: build(room(21, 7), 1, 1, seed).rng.s };
+    api.rngInt(probe, 8);
+    const roll = api.rngInt(probe, 100);
+    for (const share of [roll, roll + 1]) {
+      if (share < 1 || share > 100) continue;
+      const s = build(room(21, 7), 1, 1, seed);
+      s.hives.push(mk(10, 3, 0));
+      api.spawnHunters(s, { cap: 50, every: 10, jitter: 6, shooterPercent: share });
+      const isShooter = s.hunters[0].kind === 'shooter';
+      assert.equal(isShooter, roll < share, 'seed ' + seed + ', roll ' + roll + ', share ' + share);
+      if (isShooter) below++; else above++;
+    }
+  }
+  assert.ok(below >= 3 && above >= 3);
+  const all = build(room(21, 7), 1, 1, 5);
+  all.hives.push(mk(10, 3, 0), mk(10, 5, 0));
+  api.spawnHunters(all, { cap: 50, every: 10, jitter: 6, shooterPercent: 100 });
+  assert.deepEqual(all.hunters.map((h) => h.kind), ['shooter', 'shooter']);
+  assert.notEqual(all.hunters[0].id, all.hunters[1].id, 'each shooter has its own id');
+  assert.ok(all.hunters.every((h) => Number.isInteger(h.id) && h.cool === 0));
+});
+
+test('item 7: a bad share throws before anything changes', () => {
+  needSpawn();
+  const s = build(room(21, 7), 1, 1, 2);
+  s.hives.push(mk(10, 3, 0));
+  const before = JSON.stringify(s);
+  for (const bad of [-1, 101, 1.5, '10', NaN, null, Infinity]) {
+    assert.throws(() => api.spawnHunters(s, { cap: 50, every: 10, jitter: 6, shooterPercent: bad }), RangeError, String(bad));
+    assert.equal(JSON.stringify(s), before);
+  }
+  assert.equal(api.spawnHunters(s, { cap: 50, every: 10, jitter: 6, shooterPercent: 0 }), 1);
+  const t = build(room(21, 7), 1, 1, 2);
+  t.hives.push(mk(10, 3, 0));
+  assert.equal(api.spawnHunters(t, { cap: 50, every: 10, jitter: 6, shooterPercent: 100 }), 1);
+});
+
+test('item 7: through step the share is the table value of the level and skill, and tuning replaces it', () => {
+  needSpawn();
+  for (const [skill, level, share] of [[0, 1, 5], [1, 1, 10], [2, 1, 20], [1, 3, 15], [2, 5, 40], [0, 9, 10]]) {
+    for (const tuned of [undefined, 0, 100]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const s = build(room(21, 7), 1, 1, seed);
+        s.skill = skill;
+        s.level.number = level;
+        s.hives.push(mk(10, 3, 0));
+        if (tuned !== undefined) s.tuning = { shooterPercent: tuned };
+        const r = { s: s.rng.s };
+        api.rngInt(r, 8);
+        const roll = api.rngInt(r, 100);
+        api.step(s, {});
+        const want = tuned === undefined ? share : tuned;
+        assert.equal(s.hunters[0].kind === 'shooter', roll < want, 'skill ' + skill + ', level ' + level + ', seed ' + seed + ', tuning ' + tuned);
+        if (tuned === 0) assert.deepEqual(shooterFields(s.hunters[0]), []);
+        if (tuned === 100) assert.equal(s.hunters[0].kind, 'shooter');
+      }
+    }
+  }
 });

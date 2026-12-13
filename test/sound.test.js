@@ -50,13 +50,13 @@ function fakeAudio(opts) {
 }
 
 test('D-9 sound: every switchable effect has a sound, and the three menu sounds share one switch', () => {
-  assert.deepEqual(api.SFX, ['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu']);
+  assert.deepEqual(api.SFX, ['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu', 'shooterFire', 'powerUp']);
   assert.ok(Object.isFrozen(api.SFX));
   for (const name of api.SFX) {
     assert.ok(Object.prototype.hasOwnProperty.call(api.SOUNDS, name), name + ' has a sound');
     assert.equal(api.SOUNDS[name].group, name, name + ' is switched by its own name');
   }
-  assert.deepEqual(Object.keys(api.SOUNDS).filter((n) => !api.SFX.includes(n)).sort(), ['pause', 'start']);
+  assert.deepEqual(Object.keys(api.SOUNDS).filter((n) => !api.SFX.includes(n)).sort(), ['pause', 'powerUpEnd', 'powerUpTaken', 'start']);
   assert.equal(api.SOUNDS.pause.group, 'menu');
   assert.equal(api.SOUNDS.start.group, 'menu');
   for (const name of Object.keys(api.SOUNDS)) assert.ok(api.SFX.includes(api.SOUNDS[name].group), name + ' belongs to a switch');
@@ -225,4 +225,127 @@ test('D-9 speaker: a window without audio, or one whose audio throws, stays sile
   speaker.wake();
   broken.log.ctx.createOscillator = () => { throw new Error('gone'); };
   assert.equal(speaker.play('fire', 3), false);
+});
+
+// ---- item 16: HUNTER FIRES ----
+
+test('item 16: HUNTER FIRES has its own switch and sound in the one-voice style', () => {
+  assert.equal(api.SFX[11], 'shooterFire', 'the twelfth switch');
+  const s = api.SOUNDS.shooterFire;
+  assert.equal(s.group, 'shooterFire');
+  assert.equal(s.priority, 3);
+  assert.deepEqual(s.notes.map((n) => Array.from(n)), [[220, 20], [330, 20], [494, 20], [740, 30]]);
+  assert.ok(Object.isFrozen(s) && Object.isFrozen(s.notes));
+  const one = on();
+  one.sfx.shooterFire = false;
+  assert.equal(api.soundFor(['shooterFire'], one), null);
+  for (const name of api.SFX) if (name !== 'shooterFire') assert.equal(api.soundFor([name], one), name);
+  assert.equal(api.soundFor(['shooterFire'], on()), 'shooterFire');
+});
+
+test('item 16: joint event lists: alert and shooterFire give shooterFire, kill and shooterFire give kill, and each gives the other with a switch off', () => {
+  assert.equal(api.soundFor(['alert', 'shooterFire'], on()), 'shooterFire');
+  assert.equal(api.soundFor(['shooterFire', 'alert'], on()), 'shooterFire');
+  assert.equal(api.soundFor(['kill', 'shooterFire'], on()), 'kill', 'a tie goes to the first, and the firing phase notes its event after the kill');
+  for (const joint of [['alert', 'shooterFire'], ['kill', 'shooterFire'], ['fire', 'shooterFire'], ['spawn', 'shooterFire'], ['hiveHit', 'shooterFire']]) {
+    const noFire = on();
+    noFire.sfx.shooterFire = false;
+    assert.equal(api.soundFor(joint, noFire), joint[0], joint.join('+') + ' with HUNTER FIRES off');
+    const noOther = on();
+    noOther.sfx[joint[0]] = false;
+    assert.equal(api.soundFor(joint, noOther), 'shooterFire', joint.join('+') + ' with ' + joint[0] + ' off');
+  }
+  for (const loud of ['hiveDown', 'lifeLost', 'levelClear', 'gameOver', 'highScore']) {
+    assert.equal(api.soundFor(['shooterFire', loud], on()), loud, loud + ' outranks the shooter');
+  }
+  const p = (name) => api.SOUNDS[name].priority;
+  assert.ok(p('shooterFire') > p('alert') && p('shooterFire') > p('fire') && p('shooterFire') > p('spawn') && p('shooterFire') > p('hiveHit'));
+  assert.ok(p('shooterFire') === p('kill') && p('shooterFire') < p('hiveDown'));
+});
+
+test('item 16: through the flow, switching HUNTER FIRES on in the settings is heard as its own sound, and off is silent', () => {
+  const f = api.createFlow(3);
+  api.flowStep(f, { menuY: 1 });
+  api.flowStep(f, { menuY: 1 });
+  api.flowStep(f, { enter: true });
+  assert.equal(f.mode, 'settings');
+  for (let i = 0; i < 16; i++) api.flowStep(f, { menuY: 1 });
+  assert.equal(f.cursor, 16);
+  api.flowStep(f, { enter: true });
+  assert.equal(f.settings.sfx.shooterFire, false);
+  assert.equal(api.soundFor(f.events, f.settings), null);
+  api.flowStep(f, { enter: true });
+  assert.equal(f.settings.sfx.shooterFire, true);
+  assert.deepEqual(f.events, ['shooterFire']);
+  assert.equal(api.soundFor(f.events, f.settings), 'shooterFire');
+});
+
+test('item 16, F23: a life-loss sound still playing rejects a new HUNTER FIRES cue, and the cue plays once it has ended', () => {
+  const a = fakeAudio();
+  const speaker = api.createSpeaker(a.win);
+  assert.equal(speaker.play('lifeLost', 3), true);
+  assert.equal(speaker.play('shooterFire', 3), false, 'priority 3 is below the life-loss tune (6)');
+  assert.equal(a.log.oscillators.length, 1);
+  a.log.ctx.currentTime = 60;
+  assert.equal(speaker.play('shooterFire', 3), true, 'the tune has ended');
+  assert.equal(a.log.oscillators.length, 2);
+  assert.equal(speaker.play('alert', 3), false, 'and the alert (2) cannot cut it');
+  assert.equal(speaker.play('kill', 3), true, 'a kill of the same priority restarts');
+});
+
+test('item 16: the POWER-UP switch groups three distinct one-voice cues', () => {
+  for (const [event, priority, notes] of [
+    ['powerUp', 4, [[784, 30], [1047, 30], [1319, 45]]],
+    ['powerUpTaken', 4, [[523, 40], [659, 40], [784, 40], [1047, 40], [1319, 90]]],
+    ['powerUpEnd', 3, [[659, 50], [494, 50], [330, 90]]],
+  ]) {
+    assert.deepEqual(api.SOUNDS[event], { group: 'powerUp', priority, notes });
+    const settings = on();
+    assert.equal(api.soundFor([event], settings), event);
+    settings.sfx.powerUp = false;
+    assert.equal(api.soundFor([event], settings), null);
+    assert.equal(api.soundFor(['shooterFire'], settings), 'shooterFire');
+  }
+});
+
+test('item 16: joint power-up events choose cues by priority and honour each switch', () => {
+  for (const [other, event, withBoth] of [
+    ['kill', 'powerUp', 'powerUp'], ['fire', 'powerUpTaken', 'powerUpTaken'],
+    ['kill', 'powerUpEnd', 'kill'], ['lifeLost', 'powerUpTaken', 'lifeLost'],
+    ['shooterFire', 'powerUp', 'powerUp'],
+  ]) {
+    const events = [other, event];
+    assert.equal(api.soundFor(events, on()), withBoth);
+    const noPowerUp = on();
+    noPowerUp.sfx.powerUp = false;
+    assert.equal(api.soundFor(events, noPowerUp), other);
+    const noOther = on();
+    noOther.sfx[other] = false;
+    assert.equal(api.soundFor(events, noOther), event);
+    noOther.sfx.powerUp = false;
+    assert.equal(api.soundFor(events, noOther), null);
+  }
+});
+
+test('item 16, F23: in the settings flow the POWER-UP sample respects an active life-loss cue', () => {
+  const a = fakeAudio();
+  const speaker = api.createSpeaker(a.win);
+  const f = api.createFlow(3);
+  for (const input of [{ menuY: 1 }, { menuY: 1 }, { enter: true }]) api.flowStep(f, input);
+  for (let i = 0; i < 17; i++) api.flowStep(f, { menuY: 1 });
+  assert.equal(f.mode, 'settings');
+  assert.equal(f.cursor, 17);
+  api.flowStep(f, { enter: true });
+  assert.equal(f.settings.sfx.powerUp, false);
+  assert.equal(api.soundFor(f.events, f.settings), null);
+  assert.equal(speaker.play('lifeLost', 3), true);
+  api.flowStep(f, { enter: true });
+  assert.deepEqual(f.events, ['powerUp']);
+  const sample = api.soundFor(f.events, f.settings);
+  assert.equal(sample, 'powerUp');
+  assert.equal(speaker.play(sample, 3), false);
+  assert.equal(a.log.oscillators.length, 1);
+  a.log.ctx.currentTime = 60;
+  assert.equal(speaker.play(sample, 3), true);
+  assert.equal(a.log.oscillators.length, 2);
 });

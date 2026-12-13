@@ -38,7 +38,7 @@ const shot = (x, y, facing) => ({ x: x, y: y, facing: facing });
 
 test('S4-H1, COL-1: a shot entering a hunter\'s cell destroys the hunter and is spent', () => {
   const s = build(room(13, 3), 1, 1, 2);
-  s.hunters.push(hunter(5, 1));
+  s.hunters.push(hunter(7, 1));
   api.step(s, { fire: true });
   for (let t = 0; t < 2; t++) {
     api.step(s, {});
@@ -155,12 +155,82 @@ test('S4-C2, COL-6: a hunter that steps onto a shot\'s cell is hit when the reso
   s.shots.push(shot(5, 1, 2));
   api.step(s, {});
   assert.deepEqual(s.hunters, [hunter(8, 1)]);
-  assert.deepEqual(s.shots, [shot(6, 1, 2)]);
-  s.hunters[0].x = 6;
+  assert.deepEqual(s.shots, [shot(7, 1, 2)]);
+  s.hunters[0].x = 7;
   const counts = api.resolveShotHits(s);
   assert.deepEqual(counts, { hunters: 1, hives: 0 });
   assert.deepEqual(s.hunters, []);
   assert.deepEqual(s.shots, []);
+});
+
+test('item 2: a target one cell away and a target two cells away are both hit', () => {
+  for (const [dx, facing] of [[1, 2], [-1, 6]]) {
+    for (const distance of [1, 2]) {
+      const x = 6 + dx * distance;
+      const h = build(room(13, 5), 6, 2);
+      h.hunters.push(hunter(x, 1));
+      h.shots.push(shot(6, 1, facing));
+      api.step(h, {});
+      assert.deepEqual(h.hunters, [], 'hunter at ' + x);
+      assert.deepEqual(h.shots, []);
+      assert.equal(h.score, api.RULES.scoreHunter);
+      assert.deepEqual(h.events, ['kill']);
+
+      const v = build(room(13, 5), 6, 2);
+      v.hives.push(hive(x, 1, 2));
+      v.shots.push(shot(6, 1, facing));
+      api.step(v, {});
+      assert.equal(v.hives[0].hp, 1, 'hive at ' + x);
+      assert.deepEqual(v.shots, []);
+      assert.equal(v.score, 0);
+      assert.deepEqual(v.events, ['hiveHit']);
+    }
+  }
+});
+
+test('item 2: a wall on the first cell stops an across shot before the target on the second cell', () => {
+  for (const [dx, facing] of [[1, 2], [-1, 6]]) {
+    const rows = ['#########', '#...#...#', '#.......#', '#########'];
+    const s = build(rows, 4, 2);
+    s.shots.push(shot(4 - dx, 1, facing));
+    s.hunters.push(hunter(4 + dx, 1));
+    api.step(s, {});
+    assert.deepEqual(s.shots, []);
+    assert.deepEqual(s.hunters, [hunter(4 + dx, 1)]);
+    assert.equal(s.score, 0);
+    assert.deepEqual(s.level.rows, rows);
+  }
+});
+
+test('item 2: a hit in flight and a hit after the hunters act are two phases', () => {
+  for (const due of [false, true]) {
+    const s = build(room(14, 3), 1, 1);
+    s.tick = due ? 6 : 5;
+    s.rng = api.createRng(seedWithFirstRoll(50));
+    s.hunters.push(hunter(4, 1), hunter(10, 1));
+    s.shots.push(shot(3, 1, 2), shot(7, 1, 2));
+    api.step(s, {});
+    assert.deepEqual(s.hunters, due ? [] : [hunter(10, 1)]);
+    assert.deepEqual(s.shots, due ? [] : [shot(9, 1, 2)]);
+    assert.equal(s.score, due ? 20 : 10);
+    assert.deepEqual(s.events, ['kill']);
+    assert.equal(s.contacts, 0);
+  }
+});
+
+test('item 2: a due hunter on the second across cell is hit before it can step away', () => {
+  for (const [dx, facing] of [[1, 2], [-1, 6]]) {
+    // The player stands behind the shot, so the hunter's chase step leads off the shot's second cell.
+    const s = build(room(15, 3), 7 - 4 * dx, 1);
+    s.rng = api.createRng(seedWithFirstRoll(50));
+    s.hunters.push({ ...hunter(7 + 2 * dx, 1), wait: 0 });
+    s.shots.push(shot(7, 1, facing));
+    api.step(s, {});
+    assert.deepEqual(s.hunters, [], 'the hunter two cells ahead is destroyed, facing ' + facing);
+    assert.deepEqual(s.shots, [], 'the shot is spent');
+    assert.equal(s.score, api.RULES.scoreHunter);
+    assert.deepEqual(s.events, ['kill']);
+  }
 });
 
 test('S4-A3: the resolver reports how many hunters and hives it destroyed', () => {
@@ -178,12 +248,12 @@ test('S4-A3: the resolver reports how many hunters and hives it destroyed', () =
 
 test('S4-H4, SHT-7: shots pass through the player\'s cell and do not hurt or move the player', () => {
   const s = build(room(13, 3), 5, 1, 2);
-  s.shots.push(shot(4, 1, 2));
+  s.shots.push(shot(3, 1, 2));
   const player = JSON.stringify(s.player);
   api.step(s, {});
   assert.deepEqual(s.shots, [shot(5, 1, 2)], 'the shot sits on the player\'s cell');
   api.step(s, {});
-  assert.deepEqual(s.shots, [shot(6, 1, 2)]);
+  assert.deepEqual(s.shots, [shot(7, 1, 2)]);
   assert.equal(JSON.stringify(s.player), player);
 });
 
@@ -191,7 +261,7 @@ test('S4-H4: shots pass through each other, meeting or swapping cells', () => {
   const s = build(room(13, 5), 1, 3, 2);
   s.shots.push(shot(4, 1, 2), shot(6, 1, 6), shot(3, 2, 2), shot(4, 2, 6));
   api.step(s, {});
-  assert.deepEqual(s.shots, [shot(5, 1, 2), shot(5, 1, 6), shot(4, 2, 2), shot(3, 2, 6)]);
+  assert.deepEqual(s.shots, [shot(6, 1, 2), shot(4, 1, 6), shot(5, 2, 2), shot(2, 2, 6)]);
 });
 
 test('S4-C3, COL-4, MOV-2: a hive is solid to the player; a refused step changes nothing but the tick', () => {
@@ -301,7 +371,7 @@ test('S5-C1, S5-C2, COL-3: a hunter that steps onto the player is removed and co
   needContact();
   const s = build(room(4, 3), 1, 1, 2);
   s.hunters.push(hunter(2, 1));
-  s.tick = 5;
+  s.tick = 6;
   const player = JSON.stringify(s.player);
   api.step(s, {});
   assert.deepEqual(s.hunters, []);
@@ -365,9 +435,24 @@ test('S5-C4, COL-5, COL-6: a hunter killed by a shot in the same tick never make
   s.hunters.push(hunter(2, 1));
   s.shots.push(shot(1, 2, 0));
   s.rng = api.createRng(seedWithFirstRoll(50));
-  s.tick = 5;
+  s.tick = 6;
   api.step(s, {});
   assert.deepEqual(s.hunters, [], 'the shot, resting on the player\'s cell, killed the hunter that arrived there');
   assert.deepEqual(s.shots, []);
   assert.equal(s.contacts, 0, 'no contact: the shot resolved first');
+});
+
+test('item 8: a shooter\'s contact costs a life like any hunter\'s', () => {
+  for (const kind of ['plain', 'shooter']) {
+    const s = build(room(9, 3), 1, 1, 2);
+    s.hunters.push(kind === 'shooter' ? { x: 1, y: 1, mood: 'chase', dir: 2, scared: 0, kind: 'shooter', id: 3, cool: 0 } : { x: 1, y: 1, mood: 'chase', dir: 2, scared: 0 });
+    s.hunters.push({ x: 7, y: 1, mood: 'calm', dir: 2, scared: 0 });
+    api.step(s, {});
+    assert.equal(s.contacts, 1, kind);
+    assert.equal(s.lives, api.RULES.startLives - 1, kind);
+    assert.deepEqual(s.events.includes('lifeLost'), true, kind);
+    assert.equal(s.gloat, api.RULES.gloatTicks, kind);
+    assert.equal(s.score, 0, 'a contact is not a kill');
+    assert.equal(s.hunters.length >= 0, true);
+  }
 });

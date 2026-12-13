@@ -140,7 +140,7 @@ Version 0.2.1 (decision D-11, 2026-11-28) makes the view glide between its posit
 
 ## Numeric values
 
-Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `fidelity` checks that this table and `RULES` list the same keys with the same values. A row marked (D-5), (D-6), (D-7) or (D-8) holds a value the owner approved in that decision and that v0.2.0 did not change. A row marked (D-9) holds a value that v0.2.0 changed or added: these are the builder's first set under decision D-9, tried only in short builder checks, and are expected to change at playtest. None is a reference fact. Coordinates are level cells: x 0 to 240, y 0 to 70. The view shows part of the level, so a level cell has no fixed screen cell; the HUD is screen row 0 and the level is drawn from screen row `playfieldY` down. The rule tables above keep the `TBD` text accepted at OG-1.
+Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `fidelity` checks that this table and `RULES` list the same keys with the same values. A row marked (D-5), (D-6), (D-7) or (D-8) holds a value the owner approved in that decision and that v0.2.0 did not change. A row marked (D-9) holds a value that v0.2.0 changed or added: these are the builder's first set under decision D-9, tried only in short builder checks, and are expected to change at playtest. A row marked (D-12) holds a first value for v0.3.0. The marker gives the v0.2.1 value when one has changed. None is a reference fact. Coordinates are level cells: x 0 to 240, y 0 to 70. The view shows part of the level, so a level cell has no fixed screen cell; the HUD is screen row 0 and the level is drawn from screen row `playfieldY` down. The rule tables above keep the `TBD` text accepted at OG-1.
 
 | Key | Value | Meaning | Rule | Tests |
 |---|---|---|---|---|
@@ -149,7 +149,8 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `playfieldX` | 0 | Screen column of the view's left edge (D-5). | ASM-4 | maze |
 | `playfieldY` | 1 | Screen row of the view's top edge; row 0 is the HUD (D-5). | ASM-4 | maze, view |
 | `tickHz` | 30 | Fixed simulation ticks per second (D-5). | TIM-1 | architecture |
-| `playerMoveEvery` | 3 | Ticks between player steps: 10 cells per second at 30 Hz (D-5). | MOV-4 | movement |
+| `playerMoveEvery` | 3 | Ticks between player steps that change y, including diagonals (D-12). The original interval was three ticks (D-5). | MOV-4 | movement |
+| `playerMoveEveryAcross` | 2 | Ticks between east or west steps. A step that changes y, including a diagonal, uses `playerMoveEvery`. The view glides for the duration of the step that moved it (D-12). | MOV-4, SCL-1 | movement, scroll, scroll-page |
 | `playerStartX` | 125 | Start cell column: inside the room at the middle of the level (D-9; was 39). | LVL-1 | maze, movement |
 | `playerStartY` | 37 | Start cell row (D-9; was 11). | LVL-1 | maze, movement |
 | `initialFacing` | 2 | Facing at game start: index into the eight directions, clockwise from north (0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW); 2 is east (D-5). | CTL-4, MOV-3 | movement |
@@ -163,18 +164,26 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `mazeRoomMinSize` | 2 | Smallest hall width and height, in rooms (D-9; was 3 cells). | LVL-5 | maze |
 | `mazeRoomMaxSize` | 3 | Largest hall width and height, in rooms (D-9; was 5 cells). | LVL-5 | maze |
 | `shotCap` | 3 | Most shots in flight at once; a fire at the cap is refused (D-6). | SHT-6 | shooting |
-| `shotSpeed` | 1 | Cells a shot advances per tick: 30 cells per second at 30 Hz, three times the player (D-6). | SHT-1, SHT-3, TIM-4 | shooting |
+| `shotSpeed` | 1 | Cells per tick for shots in the six directions that change y (D-12). The original speed was one cell per tick (D-6). | SHT-1, SHT-3, TIM-4 | shooting |
+| `shotSpeedAcross` | 2 | Cells per tick for east and west shots, with hits checked on each cell. `shotSpeed` applies to the other six directions (D-12). | SHT-1, SHT-3, TIM-4 | shooting, collision |
 | `hiveCount` | 4 | Hives of level 1 on NORMAL (D-9; was 3). | SPN-1 | spawning, levels |
 | `hiveHits` | 3 | Hit points of a new hive on NORMAL: three hits destroy it, and a full volley of `shotCap` shots does (D-7). | SHT-8 | spawning, collision |
 | `hiveMinStartDist` | 45 | Least Chebyshev distance in cells from the level start to a hive (D-9; was 20). | SPN-1 | spawning |
 | `hiveMinSpacing` | 24 | Least Chebyshev distance in cells between two hives (D-9; was 8). | SPN-1 | spawning |
-| `spawnEvery` | 90 | Base ticks between spawn attempts of one hive on level 1, NORMAL: 3.0 s at 30 Hz (D-9; was 120). | SPN-2 | spawning |
+| `spawnEvery` | 120 | Base ticks between spawn attempts of one hive on level 1, NORMAL: 4.0 s at 30 Hz, before jitter (D-12; was 90). | SPN-2 | spawning |
 | `spawnJitter` | 60 | Extra ticks, drawn from the seeded RNG from 0 to this value, added to each interval (D-7). | SPN-2 | spawning |
 | `hunterCap` | 16 | Most live hunters at once across all hives on level 1, NORMAL (D-9; was 12). | SPN-4 | spawning |
-| `hunterMoveEvery` | 6 | Ticks between hunter beats on level 1, NORMAL: 5 cells per second at 30 Hz, half the player's speed (D-7). | PTH-4, TIM-4 | pathing |
+| `hunterMoveEvery` | 7 | Base hunter interval in ticks on level 1, NORMAL (D-12; was 6). | PTH-4, TIM-4 | pathing |
 | `hunterWanderPercent` | 10 | Percent chance per step of a hunting hunter that it takes a random legal step instead of the chase step (D-7). | PTH-2 | pathing |
 | `startLives` | 5 | Lives of a new game on NORMAL; one is lost per hunter contact and none is ever added (D-8). | LIV-1, LIV-2, LIV-5 | lives |
-| `scoreHunter` | 10 | Points for each hunter a shot destroys, on NORMAL (D-8). | SCR-2 | scoring |
+| `scoreHunter` | 10 | Points for each ordinary hunter a shot destroys, on NORMAL; a shooter scores `scoreShooter` instead (D-8). | SCR-2 | scoring |
+| `scoreShooter` | 25 | Points for each shooter a shot destroys, on NORMAL, scaled by the skill and rounded down for each shooter: 12 on EASY, 25 on NORMAL, 50 on HARD (D-12). | SCR-2 | scoring |
+| `shooterRange` | 20 | Most cells between a shooter and the player on one of the eight lines for it to fire; every step between them must pass the step rule with walls and hives solid (D-12). | SHT-1 | shooters |
+| `shooterCooldown` | 90 | Ticks after a shooter fires before it can fire again: 3.0 s at 30 Hz. It counts down in the firing tick too, so the next shot is possible exactly 90 ticks later (D-12). | D-12 item 9 | shooters |
+| `boltPer` | 12 | Ticks over which a projectile's speed is counted: `boltDown` and `boltAcross` of the skill are cells per this many ticks, carried tick to tick, one cell at a time (D-12). | SHT-1 | shooters |
+| `powerUpTicks` | 600 | Ticks a dropped power-up can be taken after the kill tick, or 20 s at 30 Hz (D-12). | D-12 item 12 | powerup |
+| `powerUpFlashTicks` | 90 | Final ticks of a drop. Its colour alternates between white and dark grey every three ticks (D-12). | D-12 item 12 | screen |
+| `gunTicks` | 450 | Duration of the wave gun, including the pickup tick, or 15 s at 30 Hz (D-12). | D-12 item 13 | powerup, view |
 | `scoreHive` | 100 | Points for each hive a shot destroys, on NORMAL; a hit that does not destroy it scores nothing (D-8). | SCR-3 | scoring |
 | `scoreLevel` | 250 | Points for clearing a level, times the level number, on NORMAL (D-9). | SCO-4 | scoring, levels |
 | `respawnClearRadius` | 12 | Chebyshev radius around the level start in which hunters are removed when the player respawns (D-9; was 6). | LIV-3 | lives |
@@ -182,20 +191,43 @@ Every tunable number of the simulation (`RULES` in `src/game.js`). Test group `f
 | `hiveCountMax` | 8 | Most hives a level is given on NORMAL (D-9; was 6). | LVL-3 | levels |
 | `spawnEveryStep` | 8 | Ticks taken off `spawnEvery` for each level after the first (D-9; was 10). | LVL-3 | levels |
 | `spawnEveryMin` | 45 | Shortest `spawnEvery` any level reaches on NORMAL: 1.5 s at 30 Hz (D-9; was 60). | LVL-3 | levels |
-| `hunterCapStep` | 2 | Hunters added to `hunterCap` for each level after the first (D-9; was 1). | LVL-3 | levels |
+| `hunterCapStep` | 1 | Hunters added to the base cap for each level after the first. HARD adds one more per level (D-12; was 2). | LVL-3 | levels |
 | `hunterCapMax` | 30 | Largest `hunterCap` any level reaches on NORMAL (D-9; was 18). | LVL-3 | levels |
 | `hunterMoveEveryLevels` | 3 | Levels per tick taken off `hunterMoveEvery` (D-8). | LVL-3 | levels |
-| `hunterMoveEveryMin` | 4 | Shortest `hunterMoveEvery` any level reaches: 7.5 cells per second at 30 Hz, still slower than the player's 10 (D-8). | LVL-3, TIM-4 | levels |
+| `hunterMoveEveryMin` | 5 | Shortest base hunter interval in ticks on NORMAL (D-12; was 4). | LVL-3, TIM-4 | levels |
 | `noticeDist` | 24 | A calm hunter starts to hunt when its path to the player is this many steps or shorter, on NORMAL (D-9). | FCE-2 | moods |
 | `loseDist` | 40 | A hunting hunter turns calm when its path to the player is longer than this many steps, on NORMAL (D-9). | FCE-2 | moods |
 | `calmRestPercent` | 10 | Percent chance per beat that a calm hunter stands still (D-9). | FCE-2 | moods |
 | `calmTurnPercent` | 5 | Percent chance per beat that a calm hunter picks a new heading although its own is free (D-9). | FCE-2 | moods |
 | `scareRadius` | 8 | Chebyshev radius around a destroyed hunter in which the other hunters are scared (D-9). | FCE-2 | moods |
-| `scareBeats` | 8 | Hunter beats a scared hunter flees before it hunts again (D-9). | FCE-2 | moods |
+| `scareBeats` | 8 | Fleeing acts of the scared hunter before it returns to hunting (D-12). The original count was eight (D-9). | FCE-2 | moods |
 | `gloatTicks` | 45 | Ticks the hunters grin after the player loses a life: 1.5 s at 30 Hz (D-9). | FCE-2 | moods, view |
 | `bannerTicks` | 60 | Ticks a new level shows its banner: 2.0 s at 30 Hz (D-9). | WLD-4 | view |
 | `scoreSlots` | 10 | Entries the leaderboard holds (D-9). | SCO-3 | menus, store |
 | `nameLength` | 3 | Initials of a leaderboard entry (D-9). | SCO-3 | menus, store |
+
+Other first values for v0.3.0
+
+| Value | Rule | Decision |
+|---|---|---|
+| Hunter step across | Two thirds of the step time down, rounded to the nearest tick. Down intervals 9, 8, 7, 6, 5 and 4 give across intervals 6, 5, 5, 4, 3 and 3. | (D-12) |
+| Shooter step | Twice the ordinary hunter's interval for the same skill and direction. The same multiplier applies to the down interval after an act without a step. | (D-12) |
+| Shooter share by level | Add one quarter of the initial share per level and round down. Cap the share at twice its initial value. | (D-12) |
+| Wave width and cap | Up to three parallel lanes, one centre and two sides. A live wave uses one slot of the existing three-shot cap. It can destroy three side-by-side hunters and take one hit point from an individual hive. | (D-12) |
+| Drop flash period | White for three ticks, then dark grey for three ticks, repeated for the last 90 ticks. | (D-12) |
+| Gun HUD field | Four cells after HIVES, with the drop glyph, a space and seconds rounded up at 30 ticks per second. It ranks just before HIVES when space is limited. | (D-12) |
+| HUNTER FIRES sound | Priority 3. Frequency and duration in Hz and ms are `[[220,20],[330,20],[494,20],[740,30]]`. | (D-12) |
+| POWER-UP appears sound | Priority 4. Notes are `[[784,30],[1047,30],[1319,45]]`. | (D-12) |
+| POWER-UP taken sound | Priority 4. Notes are `[[523,40],[659,40],[784,40],[1047,40],[1319,90]]`. | (D-12) |
+| POWER-UP runs out sound | Priority 3. Notes are `[[659,50],[494,50],[330,90]]`. | (D-12) |
+| Shooter and projectile glyphs | Shooter faces 0x84 to 0x88 have black foreground and the corresponding ordinary hunter mood as background. Projectile 0x04 is light red on black. | (D-12) |
+| Drop and wave glyphs | Drop 0x0f is light cyan on black until the flash. Wave disc 0x07 and ring 0x09 are light cyan on black. The centre shows the disc on even ticks and the ring on odd ticks. The sides use the opposite glyph. | (D-12) |
+| Saved switch endings | The eleven legacy switches keep bits 0–2047. Optional STEP part `.1` comes first. The last part is `.x1` for HUNTER FIRES off, `.x2` for POWER-UP off, or `.x3` for both off. Both on preserve the old bytes. | (D-12) |
+| Settings rows | The 80 by 25 screen has the thirteen effects on rows 9 through 21. HUNTER FIRES is row 20, POWER-UP is row 21, and BACK is row 22. | (D-12) |
+
+| Skill field | EASY | NORMAL | HARD | Meaning |
+|---|---|---|---|---|
+| `dropPercent` | 8% | 4% | 2% | Chance that a hunter destroyed by a player shot leaves a power-up on its cell (D-12). |
 
 Reading notes for S3 (test notes, not changes to the accepted rules above):
 
@@ -243,7 +275,7 @@ Added for version 0.2.0. `OWNER (D-9)` rules restate what the owner asked for in
 | PAU-2 | `P` or `Esc` pauses a running game and resumes a paused one. A paused game runs no tick. The pause menu offers RESUME, SETTINGS and END GAME. The game also pauses when the window loses focus, and a click on the HUD's `P=PAUSE` works as the key. | ASSUMED | OPEN | menus, render, view |
 | SND-1 | The game has sound effects in the style of 1982, and each can be switched off on its own. | OWNER (D-9) | ACCEPT | sound |
 | SND-2 | Sound is one square-wave voice, as a PC speaker of 1982 had: each effect is a short list of notes played one after another by one oscillator. No sound file is loaded. A sound that matters more cuts off one that matters less, never the other way round. | ASSUMED | OPEN | sound |
-| SND-3 | There are eleven switches (shot fired, hunter destroyed, hive hit, hive destroyed, hunter spawns, hunter alert, life lost, level clear, game over, high score, menu and pause), a master switch, and a volume from 1 to 5. `M` flips the master switch at any time except while initials are typed. Switching an effect on plays it once. | ASSUMED | OPEN | sound, menus |
+| SND-3 | There are thirteen switches (D-12) for shot fired, hunter destroyed, hive hit, hive destroyed, hunter spawns, hunter alert, life lost, level clear, game over, high score, menu and pause, HUNTER FIRES and POWER-UP. There is a master switch and a volume from 1 to 5. `M` flips the master switch at any time except while initials are typed. Switching an effect on plays it once. | ASSUMED | OPEN | sound, menus |
 | DIF-1 | The difficulty can be chosen. | OWNER (D-9) | ACCEPT | menus, moods |
 | DIF-2 | There are three skill levels, EASY, NORMAL and HARD, chosen on the title screen or in the settings; the table below gives what each changes. A change made during a game applies from the next game. The skill is recorded with a leaderboard entry. | ASSUMED | OPEN | moods, levels |
 | SCO-1 | The score is shown on screen during play. | OWNER (D-9) | ACCEPT | screen, view |
@@ -253,7 +285,7 @@ Added for version 0.2.0. `OWNER (D-9)` rules restate what the owner asked for in
 | WLD-1 | The maze gives multi-line room to maneuver: its passages are rooms several cells wide and several rows tall, not one-cell corridors. | OWNER (D-9) | ACCEPT | maze |
 | WLD-2 | A level is a lattice of `mazeCols` by `mazeRows` rooms, each `roomW` by `roomH` free cells behind one-cell walls. A passage is a whole wall side taken away. The generator carves a depth-first maze over the rooms, opens some dead ends and some further walls, merges blocks of rooms into halls and removes any wall post left standing alone. Walls are drawn as single lines that join their neighbours. | ASSUMED | OPEN | maze, view |
 | WLD-3 | The screen scrolls. Annotation (D-11): from v0.2.1 the scroll glides in whole device pixels between the positions the view takes at each player step, and SCROLL = STEP restores the v0.2.0 jump; see SCL-1 to SCL-5. | OWNER (D-9) | ACCEPT | view |
-| WLD-4 | The view follows the player, who stays in the middle; it stops at the level edges. The HUD stays on row 0. The HUD shows score, best score, lives, level, hives left with arrows that point to the nearest hive (not on HARD), the skill and a pause hint; a narrow view keeps the fields that matter most. A new level shows a banner with its number and hive count for `bannerTicks` ticks. Annotation (D-11): the camera positions this rule gives are unchanged; from v0.2.1 the picture moves between them (SCL-1), while the HUD row, the banner and the player's face stay put (SCL-2). | ASSUMED | OPEN | view, screen |
+| WLD-4 | The view follows the player, who stays in the middle; it stops at the level edges. The HUD stays on row 0. The HUD shows score, best score, lives, level, hives left with arrows that point to the nearest hive (not on HARD), the skill and a pause hint; a narrow view keeps the fields that matter most. A new level shows a banner with its number and hive count for `bannerTicks` ticks. Annotation (D-11): the camera positions this rule gives are unchanged; from v0.2.1 the picture moves between them (SCL-1), while the HUD row, the banner and the player's face stay put (SCL-2). Annotation (D-12) adds the wave gun's remaining seconds after HIVES. While the gun runs, its seconds take priority when space is limited. The hive count and compass disappear at 40 to 43 columns at every level and at 44 columns from level 10 on. HI also disappears at 44 columns from level 100 on. | ASSUMED | OPEN | view, screen |
 | FCE-1 | The characters have personality: they are faces. | OWNER (D-9) | ACCEPT | view |
 | FCE-2 | The player is a solid face; a hunter is an outlined face that shows its mood. A new hunter is calm (green): it strolls on its heading, rests and turns now and then, and blinks. When its path to the player is `noticeDist` steps or shorter it hunts (red, frowning), as hunters did in v0.1.0, until the path is longer than `loseDist`. When a shot destroys a hunter, the hunters within `scareRadius` cells of it are scared (blue) and flee for `scareBeats` beats. After the player loses a life every hunter grins for `gloatTicks` ticks. A hive wears down as it is hit and flashes white just before it spawns. The face drawings are this repository's own. | ASSUMED | OPEN | moods, view |
 | FNT-1 | The font size can be changed in the settings, to choose how much of the maze is on screen at once. | OWNER (D-9) | ACCEPT | view |
@@ -265,7 +297,18 @@ Skill levels (`SKILLS` in `src/game.js`; test group `fidelity` checks this table
 |---|---|---|---|---|---|---|---|---|---|
 | EASY | +2 | -1 | -1 | 150 | -4 | +2 | 60 | 50 | yes |
 | NORMAL | +0 | +0 | +0 | 100 | +0 | +0 | 100 | 100 | yes |
-| HARD | -2 | +1 | +1 | 70 | +4 | -1 | 150 | 200 | no |
+| HARD | -2 | +1 | +1 | 70 | +4 | -2 | 150 | 200 | no |
+
+HARD's starting hunter down-step interval delta is -2 ticks (D-12; was -1).
+
+| Skill field | EASY | NORMAL | HARD | Meaning |
+|---|---|---|---|---|
+| `capStepDelta` | 0 | 0 | 1 | Added to the cap's increase per level (D-12). |
+| `beatMinDelta` | 2 | 0 | -1 | Added to the minimum hunter interval (D-12). |
+| `shooterPercent` | 5 | 10 | 20 | Percent of new hunters that are shooters at level 1; each later level adds a quarter of it, rounded down, up to twice it: EASY 5, 6, 7, 8, 10; NORMAL 10, 12, 15, 17, 20; HARD 20, 25, 30, 35, 40 (D-12). |
+| `boltDown` | 4 | 6 | 12 | Projectile speed in cells per `boltPer` ticks for every direction that changes y (D-12). |
+| `boltAcross` | 6 | 9 | 18 | Projectile speed in cells per `boltPer` ticks for east and west (D-12). |
+| `dropPercent` | 8 | 4 | 2 | Percent chance that a hunter destroyed by a player shot leaves a power-up on its cell (D-12). |
 
 Reading notes for v0.2.0 (D-9; test notes for the rules above, and the list of earlier notes they replace):
 
@@ -507,3 +550,29 @@ Added on 2026-11-28 with version 0.2.1. It uses the result words of the S8 secti
 | Display with more than one device pixel to a CSS pixel. | MET by test in a stand-in window only | `scroll-page: ... two device pixels to a CSS pixel`. | Not seen on a real display. |
 | Other browsers and the saved text of a STEP setting in a real cookie. | NOT_CHECKED | Stand-ins for cookie and local storage. | |
 | Review. | Reviewed once; fix round 1 made | `kipes-S1-R-CODE-r2` reviewed `f08bdaf` (READY_WITH_CHANGES: 1 MEDIUM, 4 LOW); fixes are described above. | No second review of the fixes yet. The reviewer is the same vendor as the builder (to be recorded at closure). |
+
+## v0.3.0 rules (D-12)
+
+The v0.3.0 brief and first values are in `docs/decisions.md` D-12. Rows below use the brief's item numbers.
+
+| Items | Rule | Tests |
+|---|---|---|
+| 1–4 | East and west steps take two ticks, and other steps take three. Across shots move two cells per tick and resolve each cell in turn. Hunters use their own step timers. The glide lasts the duration of the step, and carries projectiles, drops and wave cells with the maze. | movement, shooting, pathing, scroll, scroll-page, glide-frame |
+| 5–6 | NORMAL has a level-one spawn interval of 120 ticks before jitter, four hives and a cap of 16. EASY and NORMAL add one hunter to the cap per level, and HARD adds two. Level-one hunter down intervals are 9, 7 and 5 ticks on EASY, NORMAL and HARD. The floors are 7, 5 and 4 ticks. | levels, hives |
+| 7–9 | A hive rolls for a shooter only when it spawns a hunter and the shooter share is positive. Shooters have the ordinary moods, their own look, twice the step intervals and a base award of 25. A hunting shooter can fire along a clear line up to 20 cells away, after at least 90 ticks and with no projectile in flight. | hives, levels, moods, pathing, scoring, screen, shooters |
+| 10–11 | Projectiles fly one cell at a time, stop at walls and hives, and pass through hunters and drops. They cost a life on contact. Shots and projectiles cancel on the same cell or when meeting head-on between sub-steps. Cancellation precedes target hits on that cell. | shooters, lives, wave |
+| 12 | Each shot kill has one drop roll in hunter order after hunter acts and before spawning. A drop appears where the hunter was destroyed, lasts 600 ticks, flashes for the last 90 and is replaced if another drop lands on the same cell. Hunters removed by contact or respawn do not roll. Drops are removed when the level clears. | powerup, screen |
+| 13 | A successful step onto a drop picks it up before fire and starts or resets a 450-tick gun timer. The pickup tick counts. Life loss clears the timer without the expiry cue. A new level carries the remaining time. | powerup, view, wave |
+| 14 | Each lane follows the ordinary shot speed and may be clipped separately. Side origins must be free. Diagonal lanes need both hive support cells clear and damage a hive on an open destination. Fresh lanes resolve hits from their launch cells. Refused fire leaves existing flight and timers running. Level clear removes the live wave cells immediately. | wave, shooting, scoring, lives |
+| 15 | The maze layer draws walls, drops, projectiles, ordinary shots, wave cells, hives and hunters in that order. The face and banner cover the maze in the final picture. A covered or off-screen lane still hits. The passed cell of an across lane is tested during the tick. | wave, glide-frame |
+| 16–17 | HUNTER FIRES and POWER-UP have independent switches. The three power-up cues share one switch and one voice. A drop cue outranks its kill cue, and a still-playing life-loss cue can block the next power-up cue. Legacy settings and scores load with both new switches on. | sound, menus, view, store |
+| 18 | S3 reproduces S1 with both shares at zero, and S2 with only the drop share at zero. S3 has its own real-share checkpoints. Each of the three original power-up runs reaches a drop, pickup and fresh wave with its pinned input. Seven further runs pin wave lanes spent on a hunter, a hive and a projectile, drop expiry, gun loss with a life, a second pickup and gun carryover into a new level. | characterization |
+| 19–20 | The page uses one classic script, opens from disk and uses only whole-pixel bitmap painting through `putImageData`. The release record lists the first values, saved-setting rules and verification results. | static, arch, fidelity, release |
+
+## v0.3.0 reconciliation (D-12)
+
+**Test run.** From the repository root, `node --test` on Node v26.15.0 ran 751 tests, 751 pass, 0 fail. The base of the v0.3.0 run had 548 passing tests. The S3 builder report gives the commit, the per-cut evidence and the existing tests changed by each brief item.
+
+**Recorded state.** S3 re-derived the archived S1 and S2 checkpoints and reproduced their marks with each required zero-share override. The two earlier literals and both earlier input pins are byte-identical. S3 records 25 real-share runs, each with 2,000 playing ticks and eight checkpoints. AL-4 in `docs/accepted-limits.md` records the limits of the legacy shooter reach counters.
+
+**NOT_CHECKED.** Sound heard by a person, the scroll modes in S3, the narrow-view top row with the gun running, other browsers, and frame pacing. The S3 owner playtest from disk (item 21) is recorded in D-12 and covers one browser and three difficulty levels. Two independent reviews covered the S3 code, one by Claude Fable 5.2 and one by GPT-6.2 Sol. Their LOW and MEDIUM findings were closed or decided by the owner. The S2 playtest is recorded separately in D-12.

@@ -12,6 +12,7 @@ const api = require('../src/game.js');
 const R = api.RULES;
 const TOP = R.playfieldY;
 const FRAME_MS = 1000 / 60;
+const ACROSS_MS = 2000 / 30;
 
 function page(w, h, saved, dpr) {
   const frames = [];
@@ -138,7 +139,7 @@ const barX = (p, y) => rowBar(p.shown.data, p.shown.w, y);
 
 // ---- SMOOTH: the glide on the page ----
 
-test('SCL-1 page: while the player walks the maze slides in steps of at most a quarter cell, never back, at a steady speed', () => {
+test('SCL-1 page: while the player walks the maze slides across in steps of at most half a cell, never back, at a steady speed', () => {
   for (const zoom of [1, 2, 3]) {
     const p = page(1280, 800);
     const h = start(p, { settings: { zoom: zoom } });
@@ -158,8 +159,8 @@ test('SCL-1 page: while the player walks the maze slides in steps of at most a q
     const steps = [];
     for (let i = 1; i < xs.length; i++) steps.push(xs[i - 1] - xs[i]);
     assert.ok(steps.every((d) => d >= 0), 'the maze never moves back, scale ' + scale + ': ' + steps.join());
-    assert.ok(steps.every((d) => d <= cw / 4), 'no frame moves more than a quarter cell, scale ' + scale + ': ' + steps.join());
-    const ideal = cw / 6;
+    assert.ok(steps.every((d) => d <= cw / 2), 'no frame moves more than half a cell, scale ' + scale + ': ' + steps.join());
+    const ideal = cw / 4;
     const mid = steps.slice(20);
     assert.ok(mid.every((d) => Math.abs(d - ideal) <= 1.0001), 'a steady ' + ideal + ' pixels a frame, scale ' + scale + ': ' + mid.join());
     assert.ok(mid.filter((d) => d > 0).length === mid.length, 'it never stands still in mid-walk');
@@ -178,7 +179,7 @@ test('SCL-1 page: a step glides for one player step time, then the picture is ex
     p.frame();
     if (!same(p, referenceNow(p, h))) gliding++;
   }
-  assert.ok(gliding >= 3 && gliding <= 6, 'the glide took ' + gliding + ' frames of 1/60 s, within one step time of ' + R.playerMoveEvery + ' ticks');
+  assert.ok(gliding === 3 || gliding === 4, 'the two-tick glide took ' + gliding + ' displaced frames of 1/60 s');
   assert.ok(same(p, referenceNow(p, h)), 'at rest the canvas is the reference picture');
 });
 
@@ -219,7 +220,7 @@ test('SCL-1 page: on a display with two device pixels to a CSS pixel the glide i
   }
   const steps = [];
   for (let i = 1; i < xs.length; i++) steps.push(xs[i - 1] - xs[i]);
-  assert.ok(steps.every((d) => d >= 0 && d <= api.CELL_W * scale / 4), 'quarter cell at most, never back: ' + steps.join());
+  assert.ok(steps.every((d) => d >= 0 && d <= api.CELL_W * scale / 2), 'half a cell at most, never back: ' + steps.join());
   assert.ok(steps.some((d) => d > 0));
   p.up('ArrowRight');
   p.frame(20);
@@ -468,9 +469,10 @@ test('SCL-3 page: the game ending in the middle of a glide finishes it at once',
   g.tick = 1000;
   p.down('ArrowRight');
   p.frame(3);
+  p.up('ArrowRight');
+  assert.ok(!same(p, referenceNow(p, h)), 'a glide is in progress before the final contact');
   g.hunters = [{ x: g.player.x, y: g.player.y, mood: 'hunt', dir: 0, scared: 0 }];
   p.frame(2);
-  p.up('ArrowRight');
   assert.ok(['entry', 'gameover'].includes(h.flow.mode), h.flow.mode);
   assert.ok(same(p, referenceNow(p, h)));
 });
@@ -564,18 +566,18 @@ function walkOneStepTo(ms) {
 }
 
 test('SCL-8 page (F5): when the last gliding frame already shows the rest picture the next frame paints nothing new and does not touch the canvas size', () => {
-  // Font scale 2: the offset rounds to 0 from 96.9 ms on, while the glide runs until 100 ms.
-  const { p, h, g, elapsed } = walkOneStepTo(97.5);
-  assert.ok(elapsed() < 100, 'still inside the glide');
+  // At scale 2 a 16-pixel offset rounds to zero past 64.58 ms of this 66.67 ms glide.
+  const { p, h, g, elapsed } = walkOneStepTo(65);
+  assert.ok(elapsed() < ACROSS_MS, 'still inside the glide');
   assert.ok(same(p, referenceNow(p, h)), 'the last gliding frame shows the at-rest picture');
   let guard = 0;
-  while (elapsed() < 99 && guard++ < 100) p.advance(0.5); // the last gliding frames, offset 0, still paint
+  while (elapsed() < 66.25 && guard++ < 100) p.advance(0.1); // the last gliding frames, offset 0, still paint
   assert.ok(same(p, referenceNow(p, h)));
   const sizeSets = p.shown.sizeSets;
   const rects = p.shown.rects.length;
-  while (elapsed() < 100.05 && guard++ < 400) p.advance(0.1); // across the end of the glide
+  while (elapsed() < ACROSS_MS + 0.05 && guard++ < 400) p.advance(0.1); // across the end of the glide
   const puts = p.shown.puts;
-  while (elapsed() < 130 && guard++ < 400) {
+  while (elapsed() < 100 && guard++ < 400) {
     p.advance(1);
     assert.ok(same(p, referenceNow(p, h)), 'the canvas is the v0.2.0 picture at ' + elapsed() + ' ms');
   }
@@ -597,14 +599,95 @@ test('SCL-8 page (F5): when the last gliding frame already shows the rest pictur
 });
 
 test('SCL-4 page (F5): when the last gliding frame still had an offset the first rest frame is a whole paint of the v0.2.0 picture', () => {
-  const { p, h, elapsed } = walkOneStepTo(85);
+  const { p, h, elapsed } = walkOneStepTo(56);
   assert.ok(!same(p, referenceNow(p, h)), 'the last gliding frame is displaced');
   const puts = p.shown.puts;
   const rects = p.shown.rects.length;
-  p.advance(Math.ceil(101 - elapsed())); // one frame from the displaced picture to the end of the glide
-  assert.ok(elapsed() >= 100);
+  p.advance(Math.ceil(ACROSS_MS + 1 - elapsed())); // one frame from the displaced picture to the end of the glide
+  assert.ok(elapsed() >= ACROSS_MS);
   assert.ok(same(p, referenceNow(p, h)), 'the canvas is the v0.2.0 picture');
   assert.ok(p.shown.puts > puts, 'something was painted');
   const after = p.shown.rects.slice(rects);
   assert.ok(after.some((r) => r === 'whole'), 'a whole paint ended the glide');
+});
+
+// Hold keys until the tick that moves the player, then release them. The
+// injected clock measures elapsed time from that tick, across later ticks.
+function takeTimedStep(p, h, keys, dx, dy) {
+  const g = h.flow.game;
+  const { x, y } = g.player;
+  for (const key of keys) p.down(key);
+  for (let i = 0; i < 150 && g.player.x === x && g.player.y === y; i++) p.advance(1);
+  for (const key of keys) p.up(key);
+  assert.deepEqual([g.player.x, g.player.y], [x + dx, y + dy], 'exactly the requested step was made');
+  const movedAt = g.tick;
+  const elapsed = () => ((g.tick - movedAt) * 1000 + h.loop.acc) / R.tickHz;
+  return (ms) => {
+    for (let i = 0; i < 150 && elapsed() < ms; i++) p.advance(1);
+    assert.ok(elapsed() >= ms && elapsed() < ms + 1.001, 'clock reached ' + elapsed() + ' ms');
+    assert.deepEqual([g.player.x, g.player.y], [x + dx, y + dy], 'the player took only one step');
+  };
+}
+
+test('item 4 page: a diagonal step with the camera held at the top glides across for three ticks', () => {
+  const p = page(1280, 800);
+  const h = start(p, { x: 100, y: 6, wallX: 130 });
+  const view = viewOf(p, h);
+  const g = h.flow.game;
+  const before = api.cameraFor(g.level, g.player, view.cols, view.rows - TOP);
+  const advanceTo = takeTimedStep(p, h, ['ArrowRight', 'ArrowDown'], 1, 1);
+  const after = api.cameraFor(g.level, g.player, view.cols, view.rows - TOP);
+  assert.deepEqual(after, { x: before.x + 1, y: 0 });
+  assert.equal(before.y, 0);
+  const row = (TOP + 3) * api.CELL_H * view.scale + 2;
+  advanceTo(70);
+  const rest = referenceNow(p, h);
+  assert.ok(barX(p, row) > rowBar(rest.data, rest.width, row), 'the vertical wall still witnesses the across glide');
+  advanceTo(100);
+  assert.ok(same(p, referenceNow(p, h)), 'the maze reaches its rest picture by 100 ms');
+});
+
+test('item 4 page: a step down still displaces a horizontal wall at 70 and 90 ms and is at rest at 100 ms', () => {
+  const p = page(1280, 800);
+  const h = start(p, { wallX: 200, wallY: 46 });
+  const advanceTo = takeTimedStep(p, h, ['ArrowDown'], 0, 1);
+  const column = 5 * api.CELL_W * viewOf(p, h).scale + 4;
+  for (const ms of [70, 90]) {
+    advanceTo(ms);
+    const rest = referenceNow(p, h);
+    const wall = colBar(rest.data, rest.width, rest.height, column);
+    assert.ok(wall > 0, 'the horizontal wall is visible at rest');
+    assert.ok(colBar(p.shown.data, p.shown.w, p.shown.h, column) > wall, 'the wall is displaced at ' + ms + ' ms');
+  }
+  advanceTo(100);
+  assert.ok(same(p, referenceNow(p, h)), 'the canvas is the reference at 100 ms');
+});
+
+test('item 4 page: one step down glides for five or six frames before reaching the rest picture', () => {
+  const p = page(1280, 800);
+  const h = start(p, { wallX: 200, wallY: 46 });
+  takeTimedStep(p, h, ['ArrowDown'], 0, 1);
+  let displaced = 0;
+  for (let i = 0; i < 8; i++) {
+    if (!same(p, referenceNow(p, h))) displaced++;
+    p.frame();
+  }
+  assert.ok(displaced === 5 || displaced === 6, 'displaced frames: ' + displaced);
+  assert.ok(same(p, referenceNow(p, h)), 'the final picture is exactly the reference');
+});
+
+test('item 4 page: one step right or left is displaced at 60 ms and at rest at 70 ms', () => {
+  for (const [key, dx] of [['ArrowRight', 1], ['ArrowLeft', -1]]) {
+    const p = page(1280, 800);
+    const h = start(p);
+    const advanceTo = takeTimedStep(p, h, [key], dx, 0);
+    const row = (TOP + 3) * api.CELL_H * viewOf(p, h).scale + 2;
+    advanceTo(60);
+    const rest = referenceNow(p, h);
+    const wall = rowBar(rest.data, rest.width, row);
+    assert.ok(wall > 0, 'the wall is visible in the rest picture');
+    assert.ok(dx * (barX(p, row) - wall) > 0, 'the wall is still displaced at 60 ms');
+    advanceTo(70);
+    assert.ok(same(p, referenceNow(p, h)), 'the canvas is the reference at 70 ms');
+  }
 });

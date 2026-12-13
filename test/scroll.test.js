@@ -246,3 +246,106 @@ test('SCL-1 tracker: bad arguments throw a RangeError', () => {
   assert.throws(() => api.noteScroll(sc, 'key', at(0, 0), 0, false), RangeError);
   assert.throws(() => api.scrollOffset(sc, KEY, 0, -1, 2), RangeError);
 });
+
+test('item 4: a three-tick diagonal glide equals its two three-tick axis glides', () => {
+  assert.equal(api.glideMs(3), 100);
+  for (const scale of SCALES) {
+    for (const ms of [0, 20, 50, 70, 90, 100]) {
+      const from = at(8, 7);
+      const dx = api.glideOffset(from, at(7, 7), ms, scale, 3).x;
+      const dy = api.glideOffset(from, at(8, 8), ms, scale, 3).y;
+      assert.deepEqual(api.glideOffset(from, at(7, 8), ms, scale, 3), { x: dx, y: dy });
+    }
+  }
+});
+
+test('item 4: a three-tick tracker stays active until time ends even when the offset has rounded to zero', () => {
+  const tracker = api.createScroll();
+  api.noteScroll(tracker, KEY, at(1, 2), 40, false, 3);
+  api.noteScroll(tracker, KEY, at(2, 2), 41, false, 3);
+  assert.deepEqual(api.scrollOffset(tracker, KEY, 41, 50, 2), at(8, 0));
+  assert.deepEqual(api.scrollOffset(tracker, KEY, 41, 99, 2), at(0, 0));
+  assert.equal(api.scrollActive(tracker, KEY, 41, 99, 2), true);
+  assert.deepEqual(api.scrollOffset(tracker, KEY, 44, 0, 2), at(0, 0));
+  assert.equal(api.scrollActive(tracker, KEY, 44, 0, 2), false);
+});
+
+const ACROSS_MS = 2000 / 30;
+
+test('item 4: an across glide takes two ticks at every scale', () => {
+  assert.equal(api.glideMs(2), ACROSS_MS);
+  for (const scale of SCALES) {
+    for (const dx of [-1, 1]) {
+      const from = at(2, 3);
+      const to = at(2 + dx, 3);
+      assert.deepEqual(api.glideOffset(from, to, 0, scale, 2), at(dx * cellW(scale), 0));
+      assert.deepEqual(api.glideOffset(from, to, ACROSS_MS / 2, scale, 2), at(dx * cellW(scale) / 2, 0));
+      assert.deepEqual(api.glideOffset(from, to, ACROSS_MS, scale, 2), at(0, 0));
+    }
+  }
+});
+
+test('item 4: at 60 frames a second across glides move at most half a cell and down glides at most a quarter, without reversing', () => {
+  for (const scale of SCALES) {
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const ticks = dy === 0 ? 2 : 3;
+      const end = dy === 0 ? ACROSS_MS : STEP_MS;
+      for (let phase = 0; phase < FRAME_MS; phase += 0.37) {
+        let prev = at(dx * cellW(scale), dy * cellH(scale));
+        for (let time = phase; time < end + FRAME_MS; time += FRAME_MS) {
+          const next = api.glideOffset(at(0, 0), at(dx, dy), time, scale, ticks);
+          assert.ok(Number.isInteger(next.x) && Number.isInteger(next.y));
+          assert.ok(Math.abs(next.x - prev.x) <= cellW(scale) / (ticks === 2 ? 2 : 4));
+          assert.ok(Math.abs(next.y - prev.y) <= cellH(scale) / 4);
+          assert.ok(next.x * dx >= 0 && next.y * dy >= 0);
+          assert.ok(Math.abs(next.x) <= Math.abs(prev.x) && Math.abs(next.y) <= Math.abs(prev.y));
+          prev = next;
+        }
+        assert.deepEqual(prev, at(0, 0));
+      }
+    }
+  }
+});
+
+test('item 4: a steady walk across at two ticks a step scrolls at a steady speed', () => {
+  for (const scale of SCALES) {
+    const width = cellW(scale);
+    for (const sign of [1, -1]) {
+      let previous = 0;
+      for (let frame = 1; frame < 40; frame++) {
+        const camera = Math.floor(frame / 4) + 1;
+        const elapsed = (frame % 4) * FRAME_MS;
+        const offset = api.glideOffset(at(sign * (camera - 1), 0), at(sign * camera, 0), elapsed, scale, 2);
+        const position = sign * camera * width - offset.x;
+        assert.equal(sign * (position - previous), width / 4, 'frame ' + frame + ', scale ' + scale);
+        previous = position;
+      }
+    }
+  }
+});
+
+test('item 4: the tracker preserves the length of the step that moved the camera', () => {
+  for (const ticks of [2, 3]) {
+    const tracker = api.createScroll();
+    api.noteScroll(tracker, KEY, at(8, 2), 50, false);
+    api.noteScroll(tracker, KEY, at(9, 2), 51, false, ticks);
+    api.noteScroll(tracker, KEY, at(9, 2), 52, false, ticks === 2 ? 3 : 2);
+    assert.equal(tracker.ticks, ticks);
+    assert.deepEqual(api.scrollOffset(tracker, KEY, 51 + ticks - 1, 0, 2), at(ticks === 2 ? 8 : 5, 0));
+    assert.equal(api.scrollActive(tracker, KEY, 51 + ticks - 1, 0, 2), true);
+    assert.deepEqual(api.scrollOffset(tracker, KEY, 51 + ticks, 0, 2), at(0, 0));
+    assert.equal(api.scrollActive(tracker, KEY, 51 + ticks, 0, 2), false);
+  }
+});
+
+test('item 4: an invalid glide length throws before changing the tracker', () => {
+  const tracker = api.createScroll();
+  api.noteScroll(tracker, KEY, at(8, 2), 50, false, 2);
+  const saved = JSON.stringify(tracker);
+  for (const ticks of [0, -1, 2.5, NaN, Infinity, '2', null]) {
+    assert.throws(() => api.glideMs(ticks), RangeError);
+    assert.throws(() => api.glideOffset(at(0, 0), at(1, 0), 0, 2, ticks), RangeError);
+    assert.throws(() => api.noteScroll(tracker, KEY, at(9, 2), 51, true, ticks), RangeError);
+    assert.equal(JSON.stringify(tracker), saved);
+  }
+});

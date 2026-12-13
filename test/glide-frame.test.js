@@ -30,6 +30,49 @@ function played(seed, skill, ticks) {
 const optsFor = (cols, rows) => ({ cols: cols, rows: rows, hi: 1234 });
 const reference = (g, opts, scale) => api.rasterize(api.playingScreen(g, opts), scale);
 
+test('items 4 and 15: power-ups and wave glyphs glide with the maze including the margin', () => {
+  const g = played(5, 1, 0);
+  g.tick = 80;
+  const opts = optsFor(80, 25);
+  const cam = api.cameraFor(g.level, g.player, opts.cols, opts.rows - TOP);
+  g.hives = [];
+  g.powerUps = [{ x: cam.x + 10, y: cam.y + 5, left: 600 }];
+  g.shots = [{ x: cam.x - 1, y: cam.y + 6, facing: 2, wave: 78, part: 0 },
+    { x: cam.x + 12, y: cam.y + 6, facing: 2, wave: 78, part: 1 }];
+  const scale = 2;
+  const cache = api.createGlideCache();
+  const off = { x: api.CELL_W * scale, y: 0 };
+  const frame = api.glideFrame(cache, g, opts, scale, off, null);
+  assert.deepEqual(api.get(cache.worldCells, 0, 7), { code: 0x07, attr: api.attr(11, 0) });
+  assert.deepEqual(api.get(frame.buffer, 12, 7), { code: 0x09, attr: api.attr(11, 0) });
+  assert.deepEqual(api.get(frame.buffer, 10, 6), { code: 0x0f, attr: api.attr(11, 0) });
+  assert.ok(same(frame.frame, expectedFrame(g, opts, scale, 1, 0, off.x, 0)));
+  assert.ok(same(api.glideFrame(cache, g, opts, scale, { x: 0, y: 0 }, null).frame, reference(g, opts, scale)));
+});
+
+test('items 4 and 15: when a wave is under the banner or face, the fixed cells stay put during glide', () => {
+  const g = played(5, 1, 0);
+  const opts = optsFor(80, 25);
+  const cam = api.cameraFor(g.level, g.player, opts.cols, opts.rows - TOP);
+  g.shots = [{ x: g.player.x, y: g.player.y, facing: 2, wave: 0, part: 0 },
+    { x: cam.x + 40, y: cam.y + 1, facing: 2, wave: 0, part: 1 }];
+  const scale = 2;
+  const cache = api.createGlideCache();
+  const rest = reference(g, opts, scale);
+  const frame = api.glideFrame(cache, g, opts, scale, { x: 7, y: -9 }, null);
+  const cw = api.CELL_W * scale;
+  const ch = api.CELL_H * scale;
+  const face = [g.player.x - cam.x, g.player.y - cam.y + TOP];
+  for (const [x, y, code] of [[...face, 0x07], [40, 2, 0x09]]) {
+    assert.equal(api.get(cache.worldCells, x + 1, y).code, code);
+    assert.notEqual(api.get(frame.buffer, x, y).code, code);
+    for (let row = y * ch; row < (y + 1) * ch; row++) {
+      const at = row * frame.frame.width + x * cw;
+      assert.deepEqual(px(frame.frame).slice(at, at + cw), px(rest).slice(at, at + cw));
+    }
+  }
+});
+
 test('SCL-4 at rest: offset 0 is the v0.2.0 picture, byte for byte, over played games, views and font sizes', () => {
   let checked = 0;
   for (const [seed, skill, ticks] of [[3, 1, 0], [3, 1, 40], [8, 0, 300], [11, 2, 600], [20261127, 1, 900]]) {
@@ -234,4 +277,36 @@ test('SCL-2 glide frame: hives, hunters and shots move with the maze, also on th
       assert.ok(!same(out.frame, reference(g, opts, scale)), 'the frame is displaced');
     }
   }
+});
+
+test('item 4: enemy projectiles move with the maze, also on the strip a glide reveals', () => {
+  const g = played(8, 1, 0);
+  g.tick = 4000; // no banner
+  const scale = 2;
+  const opts = optsFor(80, 25);
+  const vh = opts.rows - TOP;
+  const cam = api.cameraFor(g.level, g.player, opts.cols, vh);
+  const bare = copyOf(reference(Object.assign({}, g, { hives: [], hunters: [], shots: [], bolts: [] }), opts, scale));
+  g.hives = [];
+  g.hunters = [];
+  g.shots = [];
+  g.bolts = [];
+  for (const x of [cam.x - 1, cam.x, cam.x + 9, cam.x + opts.cols - 1, cam.x + opts.cols]) {
+    for (const y of [cam.y - 1, cam.y, cam.y + 5, cam.y + vh - 1, cam.y + vh]) g.bolts.push({ x: x, y: y, facing: 2, acc: 0, by: 1 });
+  }
+  assert.ok(!same(reference(g, opts, scale), bare), 'the projectiles are in the picture');
+  const cw = api.CELL_W * scale;
+  const ch = api.CELL_H * scale;
+  const cache = api.createGlideCache();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    for (const f of [1, 0.75, 0.5, 1 / 3, 1 / cw]) {
+      const ox = dx * Math.round(cw * f);
+      const oy = dy * Math.round(ch * f);
+      const out = api.glideFrame(cache, g, opts, scale, { x: ox, y: oy }, null);
+      assert.ok(same(out.frame, expectedFrame(g, opts, scale, dx, dy, ox, oy)), 'direction ' + dx + ',' + dy + ' fraction ' + f);
+      assert.ok(!same(out.frame, reference(g, opts, scale)), 'the frame is displaced');
+    }
+  }
+  const rest = api.glideFrame(api.createGlideCache(), g, opts, scale, { x: 0, y: 0 }, null);
+  assert.ok(same(rest.frame, reference(g, opts, scale)), 'at rest the picture is the screen');
 });

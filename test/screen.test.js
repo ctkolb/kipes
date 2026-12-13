@@ -13,6 +13,30 @@ const rowText = (b, y) => {
   return s;
 };
 
+test('item 12: the power-up has its own glyph and flashes for its last 90 ticks', () => {
+  const s = game.newGame(1);
+  const view = { cols: 80, rows: 25 };
+  const cam = game.cameraFor(s.level, s.player, view.cols, view.rows - 1);
+  const x = s.player.x + 1;
+  const y = s.player.y;
+  const cell = () => game.get(game.playingScreen(s, view), x - cam.x, y - cam.y + 1);
+  const original = cell();
+  const powerUp = { x, y, left: 600 };
+  s.powerUps = [powerUp];
+  assert.equal(game.hasGlyph(0x0f), true);
+  for (const left of [600, 91]) {
+    powerUp.left = left;
+    assert.deepEqual(cell(), { code: 0x0f, attr: game.attr(11, 0) });
+  }
+  for (let elapsed = 0; elapsed < 90; elapsed++) {
+    powerUp.left = 90 - elapsed;
+    const fg = Math.floor(elapsed / 3) % 2 === 0 ? 15 : 8;
+    assert.deepEqual(cell(), { code: 0x0f, attr: game.attr(fg, 0) }, 'remaining ticks ' + powerUp.left);
+  }
+  s.powerUps = [];
+  assert.deepEqual(cell(), original);
+});
+
 test('createBuffer is an 80x25 grid of blank light-grey-on-black cells', () => {
   const b = game.createBuffer();
   assert.equal(b.cols, 80);
@@ -397,4 +421,117 @@ test('S7-INT1: screenFor rejects a corrupt mode with a RangeError', () => {
   flow.mode = 'attract';
   assert.throws(() => game.screenFor(flow), RangeError);
   assert.throws(() => game.screenFor(undefined), RangeError);
+});
+
+// ---- item 8: a shooter has its own face and colour in every mood ----
+
+const SHOOTER_FACE = { calm: 0x84, blink: 0x85, angry: 0x86, scared: 0x87, grin: 0x88 };
+
+test('item 8: a shooter is drawn with its own face and colour in every mood, different from an ordinary hunter\'s cell in that mood', () => {
+  needPlaying();
+  const rows = [
+    ['calm', 10, SHOOTER_FACE.calm, game.FACE.calm],
+    ['chase', 12, SHOOTER_FACE.angry, game.FACE.angry],
+    ['scared', 9, SHOOTER_FACE.scared, game.FACE.scared],
+  ];
+  for (const [mood, colour, face, plainFace] of rows) {
+    const s = scene();
+    s.tick = 10;
+    s.hunters = [
+      { x: 10, y: 5, mood: mood, dir: 2, scared: 3, kind: 'shooter', id: 1, cool: 0 },
+      { x: 12, y: 5, mood: mood, dir: 2, scared: 3 },
+    ];
+    const b = game.playingScreen(s);
+    const own = at(b, 10, 5);
+    const plain = at(b, 12, 5);
+    assert.deepEqual(own, { code: face, attr: game.attr(0, colour) }, mood + ': a black face on the mood colour');
+    assert.deepEqual(plain, { code: plainFace, attr: game.attr(colour, 0) }, mood + ': the ordinary hunter is as before');
+    assert.notEqual(own.code, plain.code);
+    assert.notEqual(own.attr, plain.attr);
+    assert.ok(game.hasGlyph(face));
+  }
+  const blink = scene();
+  blink.hunters = [{ x: 10, y: 5, mood: 'calm', dir: 2, scared: 0, kind: 'shooter', id: 1, cool: 0 }];
+  let blinks = 0;
+  for (let t = 0; t < 48; t++) {
+    blink.tick = t;
+    const c = at(game.playingScreen(blink), 10, 5);
+    if (c.code === SHOOTER_FACE.blink) blinks++;
+    assert.ok(c.code === SHOOTER_FACE.calm || c.code === SHOOTER_FACE.blink);
+    assert.equal(c.attr, game.attr(0, 10));
+  }
+  assert.equal(blinks, 3, 'a calm shooter blinks three ticks in 48, with its own blink face');
+  const grin = scene();
+  grin.gloat = 1;
+  grin.hunters = [
+    { x: 10, y: 5, mood: 'chase', dir: 2, scared: 0, kind: 'shooter', id: 1, cool: 0 },
+    { x: 12, y: 5, mood: 'scared', dir: 2, scared: 2, kind: 'shooter', id: 2, cool: 0 },
+  ];
+  const g = game.playingScreen(grin);
+  assert.deepEqual(at(g, 10, 5), { code: SHOOTER_FACE.grin, attr: game.attr(0, 12) });
+  assert.deepEqual(at(g, 12, 5), { code: SHOOTER_FACE.grin, attr: game.attr(0, 9) });
+});
+
+test('item 8: a shooter looks the same on the maze layer: a gliding frame at rest equals the picture of the screen', () => {
+  needPlaying();
+  const s = scene();
+  s.tick = 10;
+  s.hunters = [
+    { x: 38, y: 11, mood: 'calm', dir: 2, scared: 0, kind: 'shooter', id: 1, cool: 0 },
+    { x: 40, y: 11, mood: 'chase', dir: 2, scared: 0, kind: 'shooter', id: 2, cool: 0 },
+    { x: 42, y: 11, mood: 'scared', dir: 2, scared: 4, kind: 'shooter', id: 3, cool: 0 },
+  ];
+  const opts = { cols: 80, rows: 25, hi: 0 };
+  for (const scale of [1, 2]) {
+    const out = game.glideFrame(game.createGlideCache(), s, opts, scale, { x: 0, y: 0 }, null);
+    const want = game.rasterize(game.playingScreen(s, opts), scale);
+    assert.ok(Buffer.compare(Buffer.from(out.frame.data.buffer, out.frame.data.byteOffset, out.frame.data.length), Buffer.from(want.data.buffer, want.data.byteOffset, want.data.length)) === 0, 'scale ' + scale);
+    const shifted = game.glideFrame(game.createGlideCache(), s, opts, scale, { x: 3, y: 0 }, null);
+    assert.equal(shifted.frame.width, want.width);
+  }
+});
+
+test('item 8: the shooter faces are bitmap glyphs of the font, eight pixels wide', () => {
+  for (const code of Object.values(SHOOTER_FACE)) {
+    assert.ok(game.hasGlyph(code), '0x' + code.toString(16));
+    const g = game.GLYPHS[code];
+    assert.equal(g.length, 16);
+    assert.ok(g[3] === 0xff && g[4] === 0xff, 'the solid two-row helmet on rows 3 and 4');
+    assert.ok(g[12] === 0xff, 'the chin row');
+  }
+  assert.equal(new Set(Object.values(SHOOTER_FACE).map((c) => game.GLYPHS[c].join())).size, 5, 'five different faces');
+});
+
+// ---- item 10: the projectile has its own glyph and colour ----
+
+test('item 10: the projectile\'s cell differs from a player shot\'s: a light red diamond, not a yellow dot', () => {
+  needPlaying();
+  const s = scene();
+  s.shots = [{ x: 20, y: 8, facing: 2 }];
+  s.bolts = [{ x: 24, y: 8, facing: 6, acc: 0, by: 1 }];
+  const b = game.playingScreen(s);
+  const own = at(b, 24, 8);
+  const mine = at(b, 20, 8);
+  assert.deepEqual(own, { code: 0x04, attr: game.attr(12, 0) });
+  assert.deepEqual(mine, { code: 0xf9, attr: game.attr(14, 0) });
+  assert.notEqual(own.code, mine.code);
+  assert.notEqual(own.attr, mine.attr);
+  assert.ok(game.hasGlyph(0x04));
+  const g = game.GLYPHS[0x04];
+  assert.deepEqual(Array.from(g).filter((v) => v !== 0).length, 6, 'six rows of the diamond');
+  assert.equal(g[5], 0x18);
+  assert.equal(g[8], 0x7e);
+  const none = scene();
+  delete none.bolts;
+  assert.deepEqual(at(game.playingScreen(none), 24, 8), { code: 0x20, attr: game.attr(7, 0) }, 'a state without the list draws none');
+});
+
+test('item 10: a projectile is drawn under a hunter and above bare floor, and a player shot on its cell is drawn above it', () => {
+  needPlaying();
+  const s = scene();
+  s.bolts = [{ x: 10, y: 5, facing: 6, acc: 0, by: 1 }, { x: 30, y: 8, facing: 6, acc: 0, by: 1 }];
+  s.shots = [{ x: 30, y: 8, facing: 2 }];
+  const b = game.playingScreen(s);
+  assert.equal(at(b, 10, 5).code, game.FACE.angry, 'the hunter on its cell is above it');
+  assert.equal(at(b, 30, 8).code, 0xf9, 'a player shot is above it');
 });

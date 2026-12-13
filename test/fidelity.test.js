@@ -96,9 +96,11 @@ const D9_NEW = {
   nameLength: 3,
 };
 const EARLIER = Object.assign({}, D5_VALUES, D6_VALUES, D7_VALUES, D8_VALUES);
-const APPROVED = Object.assign({}, EARLIER, D9_CHANGED, D9_NEW);
-// The value a key has now: the D-9 one where D-9 changed it, else the earlier one.
-const current = (key) => (Object.prototype.hasOwnProperty.call(D9_CHANGED, key) ? D9_CHANGED[key] : EARLIER[key]);
+const V021 = Object.assign({}, EARLIER, D9_CHANGED, D9_NEW);
+const V030_CHANGED = { spawnEvery: 120, hunterCapStep: 1, hunterMoveEvery: 7, hunterMoveEveryMin: 5 };
+const V030_NEW = { shotSpeedAcross: 2, playerMoveEveryAcross: 2, scoreShooter: 25, shooterRange: 20, shooterCooldown: 90, boltPer: 12, powerUpTicks: 600, powerUpFlashTicks: 90, gunTicks: 450 };
+const APPROVED = Object.assign({}, V021, V030_CHANGED, V030_NEW);
+const current = (key) => APPROVED[key];
 
 function entryOf(doc, id) {
   const start = doc.indexOf('## ' + id + ' ');
@@ -158,7 +160,7 @@ test('FID-2: the Numeric values table lists each RULES key once with the value i
 test('FID-2: docs/decisions.md D-5 records the approved values and D-1 to D-11 are all kept', () => {
   const doc = read('docs/decisions.md');
   const headings = doc.split('\n').filter((l) => /^## D-\d+ /.test(l)).map((l) => l.match(/^## D-\d+ /)[0]);
-  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ', '## D-8 ', '## D-9 ', '## D-10 ', '## D-11 ']); // v0.2.1 (item 10): D-11 is the next entry
+  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ', '## D-8 ', '## D-9 ', '## D-10 ', '## D-11 ', '## D-12 ']);
   assert.match(doc, /^## D-5 — \d{4}-\d{2}-\d{2} — S3 simulation initial numeric values$/m);
   const start = doc.indexOf('## D-5 ');
   const after = doc.indexOf('\n## ', start + 5);
@@ -207,7 +209,7 @@ test('FID-2: docs/decisions.md D-7 records the owner-approved S5 decision text e
 test('FID-2: the nine S5 keys are in RULES with the D-7 values unless D-9 replaced them, and the S5 reading notes are in docs/fidelity.md', () => {
   need();
   for (const key of Object.keys(D7_VALUES)) assert.equal(api.RULES[key], current(key), key);
-  for (const key of ['hiveHits', 'spawnJitter', 'hunterMoveEvery', 'hunterWanderPercent']) assert.equal(api.RULES[key], D7_VALUES[key], key + ' is still the D-7 value');
+  for (const key of ['hiveHits', 'spawnJitter', 'hunterWanderPercent']) assert.equal(api.RULES[key], D7_VALUES[key], key + ' is still the D-7 value');
   const doc = read('docs/fidelity.md');
   assert.match(doc, /SHT-8[^\n]*`TBD`/, 'the accepted SHT-8 rule row keeps its text (D-3)');
   const start = doc.indexOf('Reading notes for S5');
@@ -241,7 +243,7 @@ test('FID-2: docs/decisions.md D-8 records the owner-approved S6 decision text e
 test('FID-2: the twelve S6 keys are in RULES with the D-8 values unless D-9 replaced them', () => {
   need();
   for (const key of Object.keys(D8_VALUES)) assert.equal(api.RULES[key], current(key), key);
-  for (const key of ['startLives', 'scoreHunter', 'scoreHive', 'hiveCountEvery', 'hunterMoveEveryLevels', 'hunterMoveEveryMin']) {
+  for (const key of ['startLives', 'scoreHunter', 'scoreHive', 'hiveCountEvery', 'hunterMoveEveryLevels']) {
     assert.equal(api.RULES[key], D8_VALUES[key], key + ' is still the D-8 value');
   }
   assert.equal(Object.keys(D8_VALUES).length, 12);
@@ -277,6 +279,14 @@ test('FID-2: the Numeric values table marks each row with the decision its value
     const m = /^\|\s*`(\w+)`\s*\|\s*(-?\d+)\s*\|([^|]*)\|/.exec(line);
     if (!m) continue;
     const key = m[1];
+    if (Object.hasOwn(V030_CHANGED, key)) {
+      assert.ok(m[3].includes('(D-12; was ' + V021[key] + ')'), key + ' names D-12 and its v0.2.1 value');
+      continue;
+    }
+    if (Object.hasOwn(V030_NEW, key)) {
+      assert.ok(m[3].includes('(D-12)'), key + ' names D-12');
+      continue;
+    }
     const isD9 = Object.prototype.hasOwnProperty.call(D9_CHANGED, key) || Object.prototype.hasOwnProperty.call(D9_NEW, key);
     assert.equal(/\(D-9[;)]/.test(m[3]), isD9, key + (isD9 ? ' is marked (D-9)' : ' is not marked (D-9)'));
     if (Object.prototype.hasOwnProperty.call(D9_CHANGED, key)) assert.ok(m[3].includes('was ' + EARLIER[key]), key + ' names its earlier value ' + EARLIER[key]);
@@ -294,6 +304,72 @@ test('FID-2: docs/fidelity.md lists the skill levels as the code has them', () =
       s.sensePercent, s.scorePercent, s.compass ? 'yes' : 'no'].join(' | ') + ' |';
     assert.ok(doc.includes(row), 'skill row: ' + row);
   }
+});
+
+test('FID-2: the D-12 skill rows list each cap step delta, hunter move floor delta, shooter share, projectile speeds and drop share', () => {
+  const doc = read('docs/fidelity.md');
+  const skillRules = doc.slice(doc.indexOf('## v0.2.0 rules (D-9)'), doc.indexOf('## v0.2.1 rules (D-11)'));
+  const numeric = numericSection();
+  for (const [key, values] of [['capStepDelta', [0, 0, 1]], ['beatMinDelta', [2, 0, -1]], ['shooterPercent', [5, 10, 20]], ['boltDown', [4, 6, 12]], ['boltAcross', [6, 9, 18]], ['dropPercent', [8, 4, 2]]]) {
+    assert.deepEqual(api.SKILLS.map((skill) => skill[key]), values, key);
+    const row = '| `' + key + '` | ' + values.join(' | ') + ' |';
+    const line = skillRules.split('\n').find((entry) => entry.startsWith(row));
+    assert.ok(line && line.includes('(D-12)'), row);
+    if (key === 'dropPercent') {
+      const numericRow = '| `' + key + '` | ' + values.map((value) => value + '%').join(' | ') + ' |';
+      const numericLine = numeric.split('\n').find((entry) => entry.startsWith(numericRow));
+      assert.ok(numericLine && numericLine.includes('(D-12)'), 'Numeric values includes ' + numericRow);
+    }
+  }
+});
+
+test('item 20: the Numeric values section records the v0.3.0 first values outside RULES', () => {
+  const section = numericSection();
+  for (const [name, words] of [
+    ['Hunter step across', 'Two thirds'], ['Shooter step', 'Twice'],
+    ['Shooter share by level', 'one quarter'], ['Wave width and cap', 'three parallel lanes'],
+    ['Drop flash period', 'three ticks'], ['Gun HUD field', 'Four cells after HIVES'],
+    ['Shooter and projectile glyphs', '0x84 to 0x88'], ['Drop and wave glyphs', '0x0f'],
+    ['Saved switch endings', '2047'], ['Settings rows', 'rows 9 through 21'],
+  ]) {
+    const line = section.split('\n').find((row) => row.startsWith('| ' + name + ' | '));
+    assert.ok(line && line.includes(words) && line.includes('(D-12)'), name);
+  }
+  for (const [label, key] of [['HUNTER FIRES', 'shooterFire'], ['POWER-UP appears', 'powerUp'], ['POWER-UP taken', 'powerUpTaken'], ['POWER-UP runs out', 'powerUpEnd']]) {
+    const line = section.split('\n').find((row) => row.startsWith('| ' + label + ' sound | '));
+    assert.ok(line && line.includes('Priority ' + api.SOUNDS[key].priority) && line.includes(JSON.stringify(api.SOUNDS[key].notes)) && line.includes('(D-12)'), label);
+  }
+});
+
+test('item 20: the rules and reconciliation record current verification and outstanding owner checks', () => {
+  const doc = read('docs/fidelity.md');
+  const start = doc.indexOf('## v0.3.0 rules (D-12)');
+  const end = doc.indexOf('## v0.3.0 reconciliation (D-12)');
+  assert.ok(start > 0 && end > start);
+  const rules = doc.slice(start, end);
+  for (const item of ['1–4', '5–6', '7–9', '10–11', '12', '13', '14', '15', '16–17', '18', '19–20']) {
+    assert.ok(rules.includes('| ' + item + ' |'), 'brief item ' + item);
+  }
+  const rec = doc.slice(end);
+  const count = /\b(\d+) tests, (\d+) pass, 0 fail\b/.exec(rec);
+  assert.ok(count && count[1] === count[2] && Number(count[1]) > 692);
+  assert.match(rec, /^\*\*NOT_CHECKED\.\*\* Sound heard by a person, the scroll modes in S3, the narrow-view top row with the gun running, other browsers, and frame pacing\./m);
+  assert.match(rec, /25 real-share runs, each with 2,000 playing ticks and eight checkpoints/);
+});
+
+test('item 20: D-12 records the first values, superseded rules and S2 playtest, with AL-4 recorded separately', () => {
+  const entry = entryOf(read('docs/decisions.md'), 'D-12');
+  for (const phrase of [
+    'Every number below is a first value', 'D-6 (shot speed', 'D-9 (the hunter and spawn values',
+    'D-11 item 6', 'spawnEvery` is 120 ticks', 'EASY 8 percent, NORMAL 4, HARD 2',
+    'lies for 600 ticks (20 seconds), flashes for its last 90 ticks',
+    'The wave gun then lasts 450 ticks (15', 'S2 owner playtest (2026-12-12)',
+    'Firefox 162.0 (aarch64)', 'shooters and projectiles on EASY, NORMAL and HARD',
+  ]) assert.ok(entry.includes(phrase), 'D-12 includes ' + phrase);
+  const limits = read('docs/accepted-limits.md');
+  for (const id of ['AL-1', 'AL-2', 'AL-3', 'AL-4']) assert.ok(limits.includes(id));
+  assert.match(limits, /AL-4.*shooter reach counters.*review r16/);
+  assert.match(limits, /Disposition: accepted, LOW\./);
 });
 
 test('FID-2: docs/fidelity.md has the v0.2.0 rules, their reading notes and a reconciliation that says what was not checked', () => {

@@ -160,6 +160,65 @@ test('D-9 view: a bad view throws a RangeError before anything is drawn', () => 
 
 // ---- HUD ----
 
+test('item 13: the HUD shows 15 down to 1 seconds in light cyan, after HIVES where both fit', () => {
+  const s = scene(1);
+  const wide = { cols: 80, rows: 25 };
+  const narrow = { cols: 40, rows: 12 };
+  for (let seconds = 15; seconds > 0; seconds--) {
+    for (const ticks of [seconds * 30, (seconds - 1) * 30 + 1]) {
+      s.gun = ticks;
+      for (const view of [wide, narrow]) {
+        const fields = api.hudLayout(s, view);
+        const gun = fields.find((field) => field.key === 'gun');
+        assert.ok(gun, 'countdown visible at ' + view.cols + ' columns');
+        assert.equal(gun.str, '\x0f ' + String(seconds).padStart(2));
+        assert.equal(gun.attr, api.attr(11, 0));
+        assert.equal(rowText(api.playingScreen(s, view), 0).slice(gun.x, gun.x + 4), gun.str);
+        assert.equal(api.get(api.playingScreen(s, view), gun.x, 0).attr, gun.attr);
+        const hives = fields.findIndex((field) => field.key === 'hives');
+        if (view === wide) {
+          assert.ok(hives >= 0);
+          assert.equal(fields[hives + 1], gun);
+        } else {
+          assert.equal(hives, -1, 'HIVES gives way to the countdown');
+          assert.equal(fields.find((field) => field.key === 'level').x < gun.x, true);
+        }
+      }
+    }
+  }
+  s.gun = 0;
+  for (const view of [wide, narrow]) {
+    const fields = api.hudLayout(s, view);
+    assert.ok(fields.some((field) => field.key === 'hives'));
+    assert.ok(!fields.some((field) => field.key === 'gun'));
+    assert.ok(!rowText(api.playingScreen(s, view), 0).includes('\x0f'));
+  }
+});
+
+test('item 13: with the gun running the gun field wins over HIVES where the row has no room', () => {
+  const g = scene(1);
+  g.hives = [{ x: 47, y: 9, hp: 3, wait: 99 }];
+  for (const [cols, level, keys] of [
+    [44, 9, ['score', 'lives', 'level', 'hives', 'gun']],
+    [44, 10, ['score', 'hi', 'lives', 'level', 'gun']],
+    [44, 100, ['score', 'lives', 'level', 'gun', 'pause']],
+    [40, 9, ['score', 'lives', 'level', 'gun', 'skill']],
+    [43, 9, ['score', 'hi', 'lives', 'level', 'gun']],
+    [80, 100, ['score', 'hi', 'lives', 'level', 'hives', 'gun', 'skill', 'pause']],
+  ]) {
+    const view = { cols, rows: 25 };
+    const label = cols + ' columns at level ' + level;
+    g.level.number = level;
+    g.gun = 0;
+    assert.match(rowText(api.playingScreen(g, view), 0), /HIVES 1 \x18\x1a/, label);
+    g.gun = 449;
+    assert.deepEqual(api.hudLayout(g, view).map((field) => field.key), keys, label);
+    const row = rowText(api.playingScreen(g, view), 0);
+    assert.ok(row.includes('\x0f 15'), label);
+    assert.equal(row.includes('HIVES 1 \x18\x1a'), keys.includes('hives'), label);
+  }
+});
+
 test('D-9 HUD: at 80 columns every field shows, each in its own colour', () => {
   const g = api.newGame(3);
   api.beginLevel(g);
@@ -438,10 +497,10 @@ test('D-9 settings screen: every setting and every sound effect has a labelled r
   assert.match(row('FONT SIZE'), /FONT SIZE\s+\x11 3X \x10\s+VIEW 80 BY 22/, 'the highlighted row has arrows, and the view size is shown');
   assert.match(row('SOUND  '), /SOUND\s+ON/);
   assert.match(row('VOLUME'), /VOLUME\s+4/);
-  const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE'];
+  const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
   assert.equal(labels.length, api.SFX.length);
   const ys = labels.map((label) => text.findIndex((r) => r.includes(label + ' ')));
-  assert.ok(ys.every((y, i) => y > 0 && (i === 0 || y === ys[i - 1] + 1)), 'eleven rows in the order of SFX');
+  assert.ok(ys.every((y, i) => y > 0 && (i === 0 || y === ys[i - 1] + 1)), 'thirteen rows in the order of SFX');
   labels.forEach((label, i) => assert.match(text[ys[i]], new RegExp(label + '\\s+' + (api.SFX[i] === 'spawn' ? 'OFF' : 'ON') + '\\s')));
   assert.ok(row('BACK'));
   assert.equal(api.settingsScreen(api.defaultSettings(), 1).codes.includes(0x41), true);
@@ -453,18 +512,19 @@ test('SCL-5 settings screen: SCROLL shows SMOOTH or STEP right after VOLUME; the
   const st = api.defaultSettings();
   const text = rowsOf(api.settingsScreen(st, 0));
   const y = (label) => text.findIndex((r) => r.includes(label));
-  assert.equal(y('VOLUME'), 7);
-  assert.equal(y('SCROLL'), 8);
-  assert.match(text[8], /SCROLL\s+SMOOTH/);
-  assert.equal(y('SOUND EFFECTS'), 10);
-  assert.equal(y('SHOT FIRED'), 11);
-  assert.equal(y('MENU AND PAUSE'), 21);
+  assert.equal(y('VOLUME'), 6);
+  assert.equal(y('SCROLL'), 7);
+  assert.match(text[7], /SCROLL\s+SMOOTH/);
+  assert.equal(y('SOUND EFFECTS'), 8);
+  assert.equal(y('SHOT FIRED'), 9);
+  assert.equal(y('MENU AND PAUSE'), 19);
+  assert.equal(y('HUNTER FIRES'), 20);
   assert.equal(y('BACK'), 22);
   st.scroll = 1;
   const on = rowsOf(api.settingsScreen(st, 4));
-  assert.match(on[8], /SCROLL\s+\x11 STEP \x10/, 'the highlighted row has arrows');
-  assert.equal(api.get(api.settingsScreen(st, 4), 20, 8).code, 0x10, 'the pointer is on the SCROLL line');
-  assert.doesNotMatch(on[8], /SMOOTH/);
+  assert.match(on[7], /SCROLL\s+\x11 STEP \x10/, 'the highlighted row has arrows');
+  assert.equal(api.get(api.settingsScreen(st, 4), 20, 7).code, 0x10, 'the pointer is on the SCROLL line');
+  assert.doesNotMatch(on[7], /SMOOTH/);
   for (const c of new Set(Array.from(api.settingsScreen(st, 4).codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
 });
 
@@ -755,4 +815,28 @@ test('D-9 page: a click on the HUD pause hint pauses, a second click resumes, an
   p.canvasListeners.click({ offsetX: x, offsetY: 10 });
   p.tick(1);
   assert.equal(h.flow.mode, 'playing');
+});
+
+test('item 16: the settings screen shows HUNTER FIRES with its value, and the difficulty note in a game', () => {
+  const st = api.defaultSettings();
+  const text = rowsOf(api.settingsScreen(st, 16, { cols: 80, rows: 25 }, true));
+  assert.match(text[20], /HUNTER FIRES\s+\x11 ON \x10/, 'highlighted, with arrows');
+  assert.match(text[3], /DIFFICULTY\s+NORMAL\s+FROM THE NEXT GAME/);
+  st.sfx.shooterFire = false;
+  const off = rowsOf(api.settingsScreen(st, 0, { cols: 80, rows: 25 }, false));
+  assert.match(off[20], /HUNTER FIRES\s+OFF/);
+  assert.equal(api.get(api.settingsScreen(st, 0), 46, 20).attr, api.attr(8, 0), 'OFF is dark grey like the others');
+  assert.equal(off.some((r) => r.includes('FROM THE NEXT GAME')), false);
+});
+
+test('item 16: POWER-UP shows its own ON and OFF values in row 21', () => {
+  const st = api.defaultSettings();
+  const selected = api.settingsScreen(st, 17);
+  assert.match(rowsOf(selected)[21], /POWER-UP\s+\x11 ON \x10/);
+  assert.equal(api.get(selected, 20, 21).code, 0x10);
+  st.sfx.powerUp = false;
+  const unselected = api.settingsScreen(st, 0);
+  assert.match(rowsOf(unselected)[21], /POWER-UP\s+OFF/);
+  assert.match(rowsOf(unselected)[20], /HUNTER FIRES\s+ON/);
+  assert.equal(api.get(unselected, 46, 21).attr, api.attr(8, 0));
 });

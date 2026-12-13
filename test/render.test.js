@@ -398,8 +398,8 @@ test('S7-IN1, S7-INT1: held arrow keys move the player once per sampled tick at 
   f.down('ArrowRight');
   f.ticks(1);
   assert.equal(h.flow.game.player.x, 40, 'the first tick moves');
-  f.ticks(2);
-  assert.equal(h.flow.game.player.x, 40, 'then the move timer holds it for playerMoveEvery - 1 ticks');
+  f.ticks(1);
+  assert.equal(h.flow.game.player.x, 40, 'then the move timer holds it for one tick');
   f.ticks(1);
   assert.equal(h.flow.game.player.x, 41);
   f.up('ArrowRight');

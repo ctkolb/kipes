@@ -343,3 +343,150 @@ test('D-9 store: a high score entered through the page keys is saved and is ther
   assert.deepEqual(next.flow.scores, [entry('CT7', 730, 1, 1)]);
   assert.equal(next.flow.settings.name, 'CT7');
 });
+
+// ---- item 17: HUNTER FIRES in the saved text ----
+
+const V020 = 'v1.2.4.0.5.2046.CTK';
+const V021_STEP = 'v1.2.4.0.5.2046.CTK.1';
+
+test('item 17: a literal v0.2.0 text and both literal v0.2.1 texts (SMOOTH and STEP) decode with every field as saved and HUNTER FIRES on', () => {
+  const smooth = api.decodeSettings(V020);
+  assert.deepEqual([smooth.skill, smooth.zoom, smooth.sound, smooth.volume, smooth.name, smooth.scroll], [2, 4, false, 5, 'CTK', 0]);
+  assert.equal(smooth.sfx.fire, false);
+  assert.equal(smooth.sfx.shooterFire, true);
+  assert.deepEqual(api.decodeSettings('v1.2.4.0.5.2046.CTK'), smooth, 'a v0.2.1 SMOOTH text is the v0.2.0 text');
+  const step = api.decodeSettings(V021_STEP);
+  assert.deepEqual([step.skill, step.zoom, step.sound, step.volume, step.name, step.scroll, step.sfx.shooterFire], [2, 4, false, 5, 'CTK', 1, true]);
+  assert.deepEqual(Object.assign({}, step, { scroll: 0 }), smooth, 'every other field as saved');
+  for (const [text, bits] of [['v1.1.0.1.3.2047.', 2047], ['v1.0.2.1.1.0.', 0], ['v1.1.3.1.4.1365.AB', 1365]]) {
+    const st = api.decodeSettings(text);
+    const old = ['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu'];
+    old.forEach((name, i) => assert.equal(st.sfx[name], (bits & (1 << i)) !== 0, text + ' ' + name));
+    assert.equal(st.sfx.shooterFire, true, text);
+  }
+});
+
+test('item 17: the page boots from literal v0.2.0 and v0.2.1 settings and scores: every field as saved, the new switch on, nothing written back', () => {
+  for (const [text, scroll] of [[V020, 0], [V021_STEP, 1]]) {
+    const f = pageWindow({ settings: text, scores: 'CTK.9000.7.2|AB.4500.3.1' });
+    const h = api.boot(f.win, { seed: 1 });
+    assert.deepEqual([h.flow.settings.skill, h.flow.settings.zoom, h.flow.settings.sound, h.flow.settings.volume, h.flow.settings.name, h.flow.settings.scroll], [2, 4, false, 5, 'CTK', scroll]);
+    assert.equal(h.flow.settings.sfx.fire, false);
+    assert.equal(h.flow.settings.sfx.shooterFire, true);
+    assert.deepEqual(h.flow.scores, [entry('CTK', 9000, 7, 2), entry('AB', 4500, 3, 1)]);
+    f.tick(3);
+    assert.equal(f.writes.length, 0, 'nothing is written back');
+  }
+});
+
+test('item 17: with the switch on, the saved text is the v0.2.1 text byte for byte, SMOOTH and STEP', () => {
+  const st = api.decodeSettings(V020);
+  assert.equal(api.encodeSettings(st), V020);
+  st.scroll = 1;
+  assert.equal(api.encodeSettings(st), V021_STEP);
+  assert.equal(api.encodeSettings(api.defaultSettings()), 'v1.1.0.1.3.2047.');
+  const wide = api.defaultSettings();
+  wide.sfx.menu = false;
+  assert.equal(api.encodeSettings(wide), 'v1.1.0.1.3.1023.', 'the eleven old switches keep their bits');
+});
+
+test('item 17: the switch off survives a round trip, with SMOOTH and with STEP', () => {
+  const st = api.defaultSettings();
+  st.sfx.shooterFire = false;
+  assert.equal(api.encodeSettings(st), 'v1.1.0.1.3.2047..x1');
+  assert.deepEqual(api.decodeSettings('v1.1.0.1.3.2047..x1'), st);
+  st.scroll = 1;
+  st.name = 'CTK';
+  st.skill = 2;
+  assert.equal(api.encodeSettings(st), 'v1.2.0.1.3.2047.CTK.1.x1');
+  assert.deepEqual(api.decodeSettings('v1.2.0.1.3.2047.CTK.1.x1'), st);
+  st.scroll = 0;
+  assert.equal(api.encodeSettings(st), 'v1.2.0.1.3.2047.CTK.x1');
+  assert.deepEqual(api.decodeSettings('v1.2.0.1.3.2047.CTK.x1'), st);
+  assert.match(api.encodeSettings(st), /^[A-Za-z0-9.]*$/);
+  const mixed = api.defaultSettings();
+  mixed.sfx.shooterFire = false;
+  mixed.sfx.fire = false;
+  assert.equal(api.encodeSettings(mixed), 'v1.1.0.1.3.2046..x1');
+  assert.deepEqual(api.decodeSettings(api.encodeSettings(mixed)), mixed);
+});
+
+test('item 17: each legal ending is read and each malformed one decodes to the defaults', () => {
+  const head = 'v1.2.4.0.5.2046.CTK';
+  const legal = [
+    [head, 0, true, true], [head + '.1', 1, true, true],
+    [head + '.x1', 0, false, true], [head + '.1.x1', 1, false, true],
+    [head + '.x2', 0, true, false], [head + '.1.x2', 1, true, false],
+    [head + '.x3', 0, false, false], [head + '.1.x3', 1, false, false],
+  ];
+  for (const [text, scroll, fires, powerUp] of legal) {
+    const st = api.decodeSettings(text);
+    assert.deepEqual([st.skill, st.name, st.scroll, st.sfx.shooterFire, st.sfx.powerUp], [2, 'CTK', scroll, fires, powerUp], text);
+  }
+  for (const end of ['.x1.1', '.x0', '.x', '.X1', '.x1.x1', '.x01', '.1.1.x1', '.1.x1.x1', '.x11', '.1.x', '.0.x1', '.2.x1', '.x1.x1.1']) {
+    assert.deepEqual(api.decodeSettings(head + end), api.defaultSettings(), end);
+  }
+  assert.deepEqual(api.decodeSettings('v1.2.4.0.5.2048.CTK'), api.defaultSettings(), 'bits stay within the eleven old switches');
+});
+
+test('item 17: POWER-UP and HUNTER FIRES use separate bits in the optional ending', () => {
+  for (const scroll of [0, 1]) {
+    const base = scroll ? V021_STEP : V020;
+    for (const [suffix, hunterFires, powerUp] of [['', true, true], ['.x1', false, true], ['.x2', true, false], ['.x3', false, false]]) {
+      const st = api.decodeSettings(base);
+      assert.equal(st.sfx.powerUp, true, 'legacy text defaults POWER-UP to on');
+      st.sfx.shooterFire = hunterFires;
+      st.sfx.powerUp = powerUp;
+      assert.equal(api.encodeSettings(st), base + suffix);
+      assert.deepEqual(api.decodeSettings(base + suffix), st);
+    }
+  }
+  for (const end of ['.x4', '.x03', '.x2.1', '.x3.x1', '.1.x02', '.1.x4', '.1.x2.1']) {
+    assert.deepEqual(api.decodeSettings(V020 + end), api.defaultSettings(), end);
+  }
+});
+
+test('item 17: the page loads legacy settings and scores, persists POWER-UP off, and restores the legacy bytes when on', () => {
+  for (const [saved, scroll] of [[V020, 0], [V021_STEP, 1]]) {
+    const scores = 'CTK.9000.7.2|AB.4500.3.1';
+    const f = pageWindow({ settings: saved, scores });
+    const h = api.boot(f.win, { seed: 1 });
+    const st = h.flow.settings;
+    assert.deepEqual([st.skill, st.zoom, st.sound, st.volume, st.name, st.scroll], [2, 4, false, 5, 'CTK', scroll]);
+    assert.deepEqual([st.sfx.fire, st.sfx.shooterFire, st.sfx.powerUp], [false, true, true]);
+    assert.deepEqual(h.flow.scores, [entry('CTK', 9000, 7, 2), entry('AB', 4500, 3, 1)]);
+    f.tick(1);
+    assert.equal(f.writes.length, 0);
+    for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) f.key(key);
+    assert.equal(h.flow.mode, 'settings');
+    for (let i = 0; i < 17; i++) f.key('ArrowDown');
+    assert.equal(h.flow.cursor, 17);
+    f.key('Enter');
+    assert.equal(st.sfx.powerUp, false);
+    assert.equal(f.box.get('mazearcade_settings'), saved + '.x2');
+    const next = pageWindow({ settings: saved + '.x2', scores });
+    assert.equal(api.boot(next.win, { seed: 1 }).flow.settings.sfx.powerUp, false);
+    f.key('Enter');
+    assert.equal(st.sfx.powerUp, true);
+    assert.equal(f.box.get('mazearcade_settings'), saved);
+    assert.equal(f.jar.get('mazearcade_scores'), encodeURIComponent(scores));
+    assert.equal(f.box.has('mazearcade_scores'), false, 'the existing score table was never rewritten');
+  }
+});
+
+test('item 17: the page saves HUNTER FIRES off with the xN ending and the v0.2.1 text again when it is on', () => {
+  const f = pageWindow({ settings: V020 });
+  const h = api.boot(f.win, { seed: 1 });
+  f.tick(1);
+  f.key('ArrowDown');
+  f.key('ArrowDown');
+  f.key('Enter');
+  assert.equal(h.flow.mode, 'settings');
+  for (let i = 0; i < 16; i++) f.key('ArrowDown');
+  assert.equal(h.flow.cursor, 16);
+  f.key('Enter');
+  assert.equal(h.flow.settings.sfx.shooterFire, false);
+  assert.equal(f.box.get('mazearcade_settings'), 'v1.2.4.0.5.2046.CTK.x1');
+  f.key('Enter');
+  assert.equal(f.box.get('mazearcade_settings'), V020);
+});

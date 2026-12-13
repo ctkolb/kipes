@@ -123,7 +123,7 @@ test('D-9 title: SETTINGS and HIGH SCORES open their screens and come back to th
 
 test('D-9 settings: one row per setting, one per sound effect and BACK; the cursor wraps', () => {
   const f = settingsFlow();
-  assert.equal(api.SFX.length, 11);
+  assert.equal(api.SFX.length, 13);
   press(f, { menuY: -1 });
   assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
   press(f, { menuY: 1 });
@@ -194,7 +194,7 @@ test('SCL-5 settings: the sound-effect rows and BACK come after SCROLL, and the 
   press(f, { menuY: -1 });
   press(f, { menuY: -1 });
   assert.equal(f.cursor, 3);
-  assert.equal(BACK_ROW, 16);
+  assert.equal(BACK_ROW, 18);
   press(f, { menuY: -1 }, 4);
   assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
 });
@@ -217,7 +217,7 @@ test('D-9 settings: every sound effect has its own switch, and switching one on 
     assert.equal(f.settings.sfx[name], false);
     press(f, { menuY: 1 });
   });
-  assert.ok(api.SFX.every((name) => f.settings.sfx[name] === false), 'all eleven can be off at once');
+  assert.ok(api.SFX.every((name) => f.settings.sfx[name] === false), 'all effects can be off at once');
   assert.equal(f.settings.sound, true, 'the master switch is separate');
 });
 
@@ -488,4 +488,77 @@ test('D-9, ARC-4: a run through every mode stays plain data, and a clone taken m
   modes.add(f.mode);
   assert.deepEqual(copy(f), f);
   assert.deepEqual(Array.from(modes).sort(), ['entry', 'gameover', 'paused', 'playing', 'scores', 'settings', 'title']);
+});
+
+// ---- item 16: the HUNTER FIRES row ----
+
+test('item 16: the settings screen fits 80 by 25 with the new row; every row is drawn inside the frame and none overlaps', () => {
+  const st = api.defaultSettings();
+  const text = (b) => Array.from({ length: b.rows }, (_, y) => Array.from({ length: b.cols }, (_, x) => String.fromCharCode(api.get(b, x, y).code)).join(''));
+  for (let cursor = 0; cursor < BACK_ROW + 1; cursor++) {
+    const b = api.settingsScreen(st, cursor, { cols: 80, rows: 25 }, true);
+    assert.deepEqual([b.cols, b.rows], [80, 25]);
+    const rows = text(b);
+    const at = (label) => rows.findIndex((r) => r.includes(label));
+    assert.equal(at('S E T T I N G S'), 2);
+    assert.deepEqual(['DIFFICULTY', 'FONT SIZE', 'SOUND  ', 'VOLUME', 'SCROLL'].map(at), [3, 4, 5, 6, 7]);
+    assert.equal(at('SOUND EFFECTS'), 8);
+    const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
+    assert.deepEqual(labels.map(at), labels.map((_, i) => 9 + i), 'rows 9 to 21 in the order of SFX');
+    assert.equal(at('BACK'), 22);
+    assert.equal(at('UP AND DOWN SELECT'), 24);
+    const pointers = [];
+    for (let y = 0; y < 25; y++) if (api.get(b, 20, y).code === 0x10) pointers.push(y);
+    assert.equal(pointers.length, 1);
+    assert.equal(pointers[0], cursor < 5 ? cursor + 3 : (cursor < 18 ? cursor + 4 : 22), 'the pointer is on the row of the cursor');
+    for (let y = 3; y <= 22; y++) {
+      const inside = rows[y].slice(2, 78);
+      assert.ok(inside.length === 76, 'row ' + y + ' is inside the frame');
+    }
+    assert.ok(rows[3].includes('FROM THE NEXT GAME') && rows[4].includes('VIEW 80 BY 25'), 'the two notes stay beside their rows');
+    for (const c of new Set(Array.from(b.codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
+  }
+});
+
+test('item 16: the new row switches like the others, from the title and from the pause menu', () => {
+  for (const via of ['title', 'pause']) {
+    const f = via === 'title' ? settingsFlow() : started();
+    if (via === 'pause') {
+      press(f, { pause: true });
+      press(f, { menuY: 1 });
+      press(f, { enter: true });
+      assert.equal(f.mode, 'settings');
+      assert.equal(f.back, 'paused');
+    }
+    const row = SFX_ROW + api.SFX.indexOf('shooterFire');
+    assert.equal(row, 16);
+    press(f, { menuY: 1 }, row);
+    assert.equal(f.cursor, row);
+    const others = copy(f.settings.sfx);
+    press(f, { enter: true });
+    assert.equal(f.settings.sfx.shooterFire, false, via + ': off');
+    assert.deepEqual(f.events, [], 'switching off is silent');
+    others.shooterFire = false;
+    assert.deepEqual(f.settings.sfx, others, 'only that switch changed');
+    press(f, { menuX: 1 });
+    assert.equal(f.settings.sfx.shooterFire, true);
+    assert.deepEqual(f.events, ['shooterFire'], 'switching on plays it as a sample');
+    press(f, { menuX: -1 });
+    assert.equal(f.settings.sfx.shooterFire, false, 'left flips it too');
+    press(f, { menuY: 1 });
+    assert.equal(f.cursor, 17);
+    assert.equal(api.SFX[f.cursor - SFX_ROW], 'powerUp');
+    const before = copy(f.settings.sfx);
+    press(f, { enter: true });
+    before.powerUp = false;
+    assert.deepEqual(f.settings.sfx, before, 'only POWER-UP changes');
+    assert.deepEqual(f.events, []);
+    press(f, { menuX: 1 });
+    assert.equal(f.settings.sfx.powerUp, true);
+    assert.deepEqual(f.events, ['powerUp']);
+    press(f, { menuY: 1 });
+    assert.equal(f.cursor, BACK_ROW);
+    press(f, { enter: true });
+    assert.equal(f.mode, via === 'title' ? 'title' : 'paused');
+  }
 });

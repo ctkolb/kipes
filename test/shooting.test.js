@@ -72,15 +72,15 @@ test('S4-F2, S4-F3, SHT-2: fire makes one plain-data shot next to the player and
   assert.equal(s.tick, 1);
 });
 
-test('S4-T1, SHT-3, TIM-4: a shot advances shotSpeed cells every tick and keeps flying', () => {
-  const s = build(room(13, 13), 2, 5, 2);
+test('S4-T1, SHT-3, TIM-4: an across shot advances shotSpeedAcross cells every tick and keeps flying', () => {
+  const s = build(room(15, 13), 2, 5, 2);
   need(s);
-  const v = api.RULES.shotSpeed;
+  assert.equal(api.RULES.shotSpeedAcross, 2);
   api.step(s, { fire: true });
   assert.equal(s.shots[0].x, 3);
   for (let k = 1; k <= 5; k++) {
     api.step(s, {});
-    assert.deepEqual(s.shots, [{ x: 3 + v * k, y: 5, facing: 2 }], 'after ' + k + ' ticks');
+    assert.deepEqual(s.shots, [{ x: 3 + 2 * k, y: 5, facing: 2 }], 'after ' + k + ' ticks');
   }
 });
 
@@ -94,9 +94,21 @@ test('SHT-1, OQ-4: a shot flies along each of the eight directions', () => {
     assert.deepEqual(s.shots, [{ x: 6 + dx, y: 6 + dy, facing: f }], 'start, facing ' + f);
     api.step(s, {});
     api.step(s, {});
-    assert.deepEqual(s.shots, [{ x: 6 + 3 * dx, y: 6 + 3 * dy, facing: f }], 'two ticks later, facing ' + f);
+    const cells = dy === 0 ? 5 : 3;
+    assert.deepEqual(s.shots, [{ x: 6 + cells * dx, y: 6 + cells * dy, facing: f }], 'two ticks later, facing ' + f);
     assert.deepEqual(s.player, { x: 6, y: 6, facing: f, moveWait: 0 }, 'player stays, facing ' + f);
   }
+});
+
+test('item 2: cells per tick in each direction', () => {
+  const s = build(room(17, 17), 8, 8);
+  s.shots = V.map(([dx, dy], facing) => ({ x: 8 + dx, y: 8 + dy, facing }));
+  const rng = JSON.stringify(s.rng);
+  api.step(s, {});
+  assert.deepEqual(s.shots, V.map(([dx, dy], facing) => ({
+    x: 8 + (dy === 0 ? 3 : 2) * dx, y: 8 + 2 * dy, facing,
+  })));
+  assert.equal(JSON.stringify(s.rng), rng);
 });
 
 test('S4-T1: the exported advanceShots moves every shot the number of cells it is given', () => {
@@ -110,7 +122,7 @@ test('S4-T1: the exported advanceShots moves every shot the number of cells it i
 });
 
 test('S4-T2, SHT-5, OQ-6: a shot is removed at the first wall, never bounces, and walls do not change', () => {
-  const rows = room(7, 3);
+  const rows = room(8, 3);
   const s = build(rows, 1, 1, 2);
   need(s);
   api.step(s, { fire: true });
@@ -119,7 +131,7 @@ test('S4-T2, SHT-5, OQ-6: a shot is removed at the first wall, never bounces, an
     for (const sh of s.shots) seen.push(sh.x);
     api.step(s, {});
   }
-  assert.deepEqual(seen, [2, 3, 4, 5], 'last seen in the cell before the wall');
+  assert.deepEqual(seen, [2, 4, 6], 'last seen in the cell before the wall');
   assert.deepEqual(s.shots, []);
   assert.deepEqual(s.level.rows, rows, 'walls are unchanged');
 });
@@ -172,7 +184,7 @@ test('S4-F4, SHT-6, D-6: at most shotCap shots in flight; a refused fire uses no
     api.step(s, { fire: true });
     assert.equal(s.shots.length, k, 'shot ' + k);
   }
-  assert.deepEqual(s.shots.map((sh) => sh.x), [4, 3, 2], 'oldest first, one cell apart');
+  assert.deepEqual(s.shots.map((sh) => sh.x), [6, 4, 2], 'oldest first, two cells apart');
   const twin = JSON.parse(JSON.stringify(s));
   api.step(s, { fire: true });
   api.step(twin, {});
@@ -181,13 +193,13 @@ test('S4-F4, SHT-6, D-6: at most shotCap shots in flight; a refused fire uses no
 });
 
 test('S4-C1: the cap counts shots as they stand before this tick\'s removals, then a slot frees up', () => {
-  const s = build(room(9, 3), 1, 1, 2);
+  const s = build(room(11, 3), 1, 1, 2);
   need(s);
-  s.shots.push({ x: 7, y: 1, facing: 2 }, { x: 4, y: 1, facing: 2 }, { x: 3, y: 1, facing: 2 });
+  s.shots.push({ x: 9, y: 1, facing: 2 }, { x: 4, y: 1, facing: 2 }, { x: 3, y: 1, facing: 2 });
   api.step(s, { fire: true });
-  assert.deepEqual(s.shots.map((sh) => sh.x), [5, 4], 'the wall took one and the fire was refused');
+  assert.deepEqual(s.shots.map((sh) => sh.x), [6, 5], 'the wall took one and the fire was refused');
   api.step(s, { fire: true });
-  assert.deepEqual(s.shots.map((sh) => sh.x), [6, 5, 2], 'the next tick the fire works');
+  assert.deepEqual(s.shots.map((sh) => sh.x), [8, 7, 2], 'the next tick the fire works');
 });
 
 test('S4-C1, S4-F5: a new shot stands in its start cell and is not advanced in its firing tick', () => {
@@ -196,7 +208,7 @@ test('S4-C1, S4-F5: a new shot stands in its start cell and is not advanced in i
   api.step(s, { fire: true });
   assert.equal(s.shots[0].x, 2);
   api.step(s, { fire: true });
-  assert.deepEqual(s.shots.map((sh) => sh.x), [3, 2]);
+  assert.deepEqual(s.shots.map((sh) => sh.x), [4, 2]);
 });
 
 test('S4-F2, COL-5: move then fire in one tick fires from the new cell along the new facing', () => {
@@ -230,7 +242,7 @@ test('S4-F3, SHT-3: a shot keeps its own direction while the player turns and wa
   api.step(s, { fire: true });
   for (let t = 0; t < 6; t++) api.step(s, { dx: 0, dy: 1 });
   assert.equal(s.player.facing, 4);
-  assert.deepEqual(s.shots, [{ x: 9, y: 2, facing: 2 }]);
+  assert.deepEqual(s.shots, [{ x: 15, y: 2, facing: 2 }]);
 });
 
 test('S4-F1, CTL-5: one fire per tick; a missing or false fire shoots nothing', () => {

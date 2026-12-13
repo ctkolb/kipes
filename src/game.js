@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
 
   // ---- PALETTE -----------------------------------------------------------
   // The 16 standard DOS/VGA colours. An attribute byte is bg << 4 | fg;
@@ -168,7 +168,25 @@
   drawn(FACE.angry, 3, '..####../.#....#./##....##/#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/.#....#./..####..');
   drawn(FACE.scared, 3, '..####../.#....#./#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/#..##..#/.#....#./..####..');
   drawn(FACE.grin, 3, '..####../.#....#./#.#..#.#/#.#..#.#/#......#/#.####.#/#.#..#.#/#..##..#/.#....#./..####..');
+  // A shooter wears the same expressions on a square head under a solid
+  // two-row helmet (codes 0x84-0x88, free in the code page like 0x80-0x83).
+  const SHOOTER_FACE = Object.freeze({ calm: 0x84, blink: 0x85, angry: 0x86, scared: 0x87, grin: 0x88 });
+  drawn(SHOOTER_FACE.calm, 3, '########/########/#.#..#.#/#.#..#.#/#......#/#.#..#.#/#..##..#/#......#/#......#/########');
+  drawn(SHOOTER_FACE.blink, 3, '########/########/#......#/#.#..#.#/#......#/#.#..#.#/#..##..#/#......#/#......#/########');
+  drawn(SHOOTER_FACE.angry, 3, '########/########/##....##/#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/#......#/########');
+  drawn(SHOOTER_FACE.scared, 3, '########/########/#.#..#.#/#.#..#.#/#......#/#..##..#/#.#..#.#/#..##..#/#......#/########');
+  drawn(SHOOTER_FACE.grin, 3, '########/########/#.#..#.#/#.#..#.#/#......#/#.####.#/#.#..#.#/#..##..#/#......#/########');
   drawn(FACE.player, 3, '..####../.######./########/##.##.##/##.##.##/########/##.##.##/###..###/.######./..####..');
+
+  // 0x04 is the diamond of a shooter's projectile (rows 5-10).
+  drawn(0x04, 5, '...##.../..####../.######./.######./..####../...##...');
+
+  // 0x0f is the power-up's flare.
+  drawn(0x0f, 3, '...##.../#..##..#/.#.##.#./..####../########/########/..####../.#.##.#./#..##..#/...##...');
+
+  // 0x07 and 0x09 are the wave front's alternating disc and ring.
+  drawn(0x07, 5, '..####../.######./.######./.######./.######./..####..');
+  drawn(0x09, 5, '..####../.##..##./.#....#./.#....#./.##..##./..####..');
 
   // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
   drawn(0xf9, 7, '...##.../...##...');
@@ -577,7 +595,8 @@
   const SFX_LABELS = Object.freeze({
     fire: 'SHOT FIRED', kill: 'HUNTER DESTROYED', hiveHit: 'HIVE HIT', hiveDown: 'HIVE DESTROYED',
     spawn: 'HUNTER SPAWNS', alert: 'HUNTER ALERT', lifeLost: 'LIFE LOST', levelClear: 'LEVEL CLEAR',
-    gameOver: 'GAME OVER', highScore: 'HIGH SCORE', menu: 'MENU AND PAUSE',
+    gameOver: 'GAME OVER', highScore: 'HIGH SCORE', menu: 'MENU AND PAUSE', shooterFire: 'HUNTER FIRES',
+    powerUp: 'POWER-UP',
   });
 
   // The settings screen for settings `st` with row `cursor` highlighted.
@@ -598,18 +617,18 @@
       text(b, 46, y, value, attr(on ? 15 : (value === 'OFF' ? 8 : 10), 0));
       if (on) put(b, 47 + value.length, y, 0x10, attr(14, 0));
     }
-    row(0, 4, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
-    if (inGame === true) text(b, 58, 4, 'FROM THE NEXT GAME', attr(8, 0));
-    row(1, 5, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
+    row(0, 3, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
+    if (inGame === true) text(b, 58, 3, 'FROM THE NEXT GAME', attr(8, 0));
+    row(1, 4, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
     if (typeof view === 'object' && view !== null && Number.isInteger(view.cols) && Number.isInteger(view.rows)) {
-      text(b, 58, 5, 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
+      text(b, 58, 4, 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
     }
-    row(2, 6, 'SOUND', st.sound ? 'ON' : 'OFF');
-    row(3, 7, 'VOLUME', String(st.volume));
-    row(4, 8, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
-    text(b, 22, 10, 'SOUND EFFECTS', attr(11, 0));
+    row(2, 5, 'SOUND', st.sound ? 'ON' : 'OFF');
+    row(3, 6, 'VOLUME', String(st.volume));
+    row(4, 7, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
+    text(b, 22, 8, 'SOUND EFFECTS', attr(11, 0));
     for (let i = 0; i < SFX.length; i++) {
-      row(SETTINGS_FIXED + i, 11 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
+      row(SETTINGS_FIXED + i, 9 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
     }
     row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
     centreText(b, 24, 'UP AND DOWN SELECT   LEFT AND RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
@@ -645,9 +664,14 @@
   // The scroll tracker remembers the last camera change and says when a view
   // change is to be shown at once.
 
-  // How long a glide lasts, in milliseconds: one player step.
-  function glideMs() {
-    return (RULES.playerMoveEvery * 1000) / RULES.tickHz;
+  function checkGlideTicks(ticks) {
+    if (!Number.isInteger(ticks) || ticks < 1) throw new RangeError('glide ticks must be a positive whole number');
+  }
+
+  // How long one player step lasts, in milliseconds.
+  function glideMs(ticks = RULES.playerMoveEvery) {
+    checkGlideTicks(ticks);
+    return (ticks * 1000) / RULES.tickHz;
   }
 
   function checkCamera(c, name) {
@@ -658,19 +682,20 @@
 
   // The pixel offset { x, y } to add to the maze: it starts one cell behind
   // (the picture of the old view) and shrinks in a straight line to 0 over
-  // glideMs(), rounded to whole pixels, so it only moves toward rest. A
+  // its step time, rounded to whole pixels, so it only moves toward rest. A
   // camera change of more than one cell on either axis is shown at once
   // (0, 0 on both axes), and so is an axis whose camera did not move. A time
   // before the step counts as its start.
-  function glideOffset(from, to, elapsedMs, scale) {
+  function glideOffset(from, to, elapsedMs, scale, ticks = RULES.playerMoveEvery) {
     checkCamera(from, 'from');
     checkCamera(to, 'to');
     if (typeof elapsedMs !== 'number' || Number.isNaN(elapsedMs)) throw new RangeError('elapsedMs must be a number');
     checkScale(scale);
+    const duration = glideMs(ticks);
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return { x: 0, y: 0 };
-    const left = 1 - Math.max(0, Math.min(1, elapsedMs / glideMs()));
+    const left = 1 - Math.max(0, Math.min(1, elapsedMs / duration));
     return {
       x: dx * Math.round(CELL_W * scale * left) || 0,
       y: dy * Math.round(CELL_H * scale * left) || 0,
@@ -693,27 +718,30 @@
   // level, the view size in cells and the font scale); a different key never
   // glides.
   function createScroll() {
-    return { key: null, from: null, to: null, at: 0 };
+    return { key: null, from: null, to: null, at: 0, ticks: RULES.playerMoveEvery };
   }
 
   // Notes the camera `cam` after the game tick `tick`. A new key, or snap
   // true (a respawn), shows the view at once; a camera change otherwise starts
-  // a glide from the old camera, finishing any glide still running.
-  function noteScroll(sc, key, cam, tick, snap) {
+  // a glide from the old camera for the given step time in ticks.
+  function noteScroll(sc, key, cam, tick, snap, ticks = RULES.playerMoveEvery) {
     checkKey(key);
     checkCamera(cam, 'cam');
     if (!Number.isSafeInteger(tick)) throw new RangeError('tick must be a whole number');
+    checkGlideTicks(ticks);
     if (snap === true || !sameKey(sc.key, key) || sc.to === null) {
       sc.key = key.slice();
       sc.from = { x: cam.x, y: cam.y };
       sc.to = { x: cam.x, y: cam.y };
       sc.at = tick;
+      sc.ticks = ticks;
       return;
     }
     if (cam.x === sc.to.x && cam.y === sc.to.y) return;
     sc.from = sc.to;
     sc.to = { x: cam.x, y: cam.y };
     sc.at = tick;
+    sc.ticks = ticks;
   }
 
   // Ends any glide at once (the game paused or ended).
@@ -730,11 +758,11 @@
     if (typeof leftoverMs !== 'number' || !Number.isFinite(leftoverMs) || leftoverMs < 0) throw new RangeError('leftoverMs must be a number of at least 0');
     checkScale(scale);
     if (sc.to === null || !sameKey(sc.key, key)) return { x: 0, y: 0 };
-    return glideOffset(sc.from, sc.to, ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs, scale);
+    return glideOffset(sc.from, sc.to, ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs, scale, sc.ticks);
   }
 
   // Whether a glide is still running: the camera moved by one cell (or less
-  // on each axis) and less than glideMs() has passed. The offset may already
+  // on each axis) and less than its step time has passed. The offset may already
   // round to 0 inside a glide; the glide is over only when its time is.
   function scrollActive(sc, key, tick, leftoverMs, scale) {
     scrollOffset(sc, key, tick, leftoverMs, scale);
@@ -742,7 +770,7 @@
     const dx = sc.to.x - sc.from.x;
     const dy = sc.to.y - sc.from.y;
     if ((dx === 0 && dy === 0) || Math.abs(dx) > 1 || Math.abs(dy) > 1) return false;
-    return ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs < glideMs();
+    return ((tick - sc.at) * 1000) / RULES.tickHz + leftoverMs < glideMs(sc.ticks);
   }
 
   // Up to two arrows that point from the player to the nearest hive, or ''
@@ -796,11 +824,8 @@
   // The HUD of row 0 for a game in a view `cols` wide, as a list of
   // { key, x, str, attr } in screen order. From left to right: score, best
   // score, lives, level, hives left (with the hive compass when the skill
-  // has one) and skill; the pause hint sits at the right edge. In a view too
-  // narrow for all of them each field is kept, in order of importance, only
-  // when it still fits: score, lives, level, hives, best score, pause hint,
-  // skill. Below NARROW_COLS columns the fields sit one space apart and
-  // LEVEL is written LVL, so the four that matter fit the smallest view.
+  // has one), gun time and skill. The pause hint sits at the right edge.
+  // In a narrow view the field with the lower rank gets space first.
   const NARROW_COLS = 56;
 
   function hudLayout(g, opts) {
@@ -812,14 +837,16 @@
     let hives = 'HIVES ' + g.hives.length;
     if (skill.compass) hives += ' ' + hiveCompass(g);
     while (hives.length < 10) hives += ' ';
+    const gun = g.gun > 0 ? '\x0f ' + String(Math.ceil(g.gun / RULES.tickHz)).padStart(2) : '';
     const all = [
       { key: 'score', str: 'SCORE ' + sixDigits(g.score), attr: attr(14, 0), rank: 0 },
-      { key: 'hi', str: 'HI ' + sixDigits(Math.max(v.hi, g.score)), attr: attr(7, 0), rank: 4 },
+      { key: 'hi', str: 'HI ' + sixDigits(Math.max(v.hi, g.score)), attr: attr(7, 0), rank: 5 },
       { key: 'lives', str: 'LIVES ' + g.lives, attr: attr(10, 0), rank: 1 },
       { key: 'level', str: (narrow ? 'LVL ' : 'LEVEL ') + g.level.number, attr: attr(11, 0), rank: 2 },
-      { key: 'hives', str: hives, attr: attr(13, 0), rank: 3 },
-      { key: 'skill', str: skill.name, attr: attr(9, 0), rank: 6 },
-      { key: 'pause', str: 'P=PAUSE', attr: attr(7, 0), rank: 5 },
+      { key: 'hives', str: hives, attr: attr(13, 0), rank: 4 },
+      { key: 'gun', str: gun, attr: attr(11, 0), rank: 3 },
+      { key: 'skill', str: skill.name, attr: attr(9, 0), rank: 7 },
+      { key: 'pause', str: 'P=PAUSE', attr: attr(7, 0), rank: 6 },
     ];
     const kept = {};
     let used = 1;
@@ -828,6 +855,7 @@
       for (let i = 0; i < all.length; i++) {
         if (all[i].rank === rank) seg = all[i];
       }
+      if (seg.str.length === 0) continue;
       const need = seg.str.length + (used > 1 ? gap : 0);
       if (used + need > v.cols - 1) continue;
       used += need;
@@ -847,38 +875,42 @@
 
   // How a hunter looks: its mood picks the face and the colour. A calm
   // hunter blinks now and then, and every hunter grins while the game's
-  // gloat runs. A hunter without a mood looks like one that hunts.
+  // gloat runs. A hunter without a mood looks like one that hunts. A shooter
+  // has its own five faces, drawn black on the colour of the mood.
   function hunterLook(g, i) {
     const mood = g.hunters[i].mood;
     const colour = mood === 'calm' ? 10 : (mood === 'scared' ? 9 : 12);
+    if (g.hunters[i].kind === 'shooter') {
+      // A shooter's face is its own and is drawn black on the mood colour.
+      let own = mood === 'calm' ? SHOOTER_FACE.calm : (mood === 'scared' ? SHOOTER_FACE.scared : SHOOTER_FACE.angry);
+      if (g.gloat > 0) own = SHOOTER_FACE.grin;
+      else if (mood === 'calm' && Number.isInteger(g.tick) && (g.tick + i * 11) % 48 < 3) own = SHOOTER_FACE.blink;
+      return { code: own, attr: attr(0, colour) };
+    }
     let code = mood === 'calm' ? FACE.calm : (mood === 'scared' ? FACE.scared : FACE.angry);
     if (g.gloat > 0) code = FACE.grin;
     else if (mood === 'calm' && Number.isInteger(g.tick) && (g.tick + i * 11) % 48 < 3) code = FACE.blink;
     return { code: code, attr: attr(colour, 0) };
   }
 
-  // The screen shown while playing: the HUD on row 0 and, below it, the part
-  // of the level around the player (cameraFor), drawn from the game state
-  // without changing it. opts is { cols, rows, hi }: the size of the view in
-  // cells (80x25) and the best score so far (0). Walls are line pieces; a
-  // hive wears down with its hit points and flashes just before it spawns.
-  // For the first bannerTicks ticks of a level a banner names it. Only
-  // glyphs the font has are used. A game that is not shaped like a game
-  // state, or a bad view, throws a RangeError before anything is drawn.
-  function playingScreen(g, opts) {
-    const hud = hudLayout(g, opts);
-    const v = viewOf(opts);
-    const b = createBuffer(v.cols, v.rows);
-    fill(b, 0x20, attr(7, 0));
-    for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
-    const top = RULES.playfieldY;
-    const vh = v.rows - top;
-    const cam = cameraFor(g.level, g.player, v.cols, vh);
+  function drawPowerUps(g, place) {
+    if (!Array.isArray(g.powerUps)) return;
+    g.powerUps.forEach(function (p) {
+      const elapsed = RULES.powerUpFlashTicks - p.left;
+      const colour = elapsed < 0 ? 11 : (Math.floor(elapsed / 3) % 2 === 0 ? 15 : 8);
+      place(p.x, p.y, 0x0f, attr(colour, 0));
+    });
+  }
+
+  // The moving part of the picture, shared by the playing screen and the
+  // layer that glides. The caller supplies the top-left level cell to draw.
+  function drawMaze(g, b, cam, top) {
+    const vh = b.rows - top;
     for (let sy = 0; sy < vh; sy++) {
       const y = cam.y + sy;
       if (y < 0 || y >= g.level.rows.length) continue;
       const row = g.level.rows[y];
-      for (let sx = 0; sx < v.cols; sx++) {
+      for (let sx = 0; sx < b.cols; sx++) {
         const x = cam.x + sx;
         if (x >= 0 && x < row.length && row.charAt(x) === '#') put(b, sx, top + sy, wallCode(g.level, x, y), attr(3, 0));
       }
@@ -886,9 +918,19 @@
     function place(x, y, code, at) {
       const sx = x - cam.x;
       const sy = y - cam.y;
-      if (sx >= 0 && sy >= 0 && sx < v.cols && sy < vh) put(b, sx, top + sy, code, at);
+      if (sx >= 0 && sy >= 0 && sx < b.cols && sy < vh) put(b, sx, top + sy, code, at);
     }
-    g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
+    drawPowerUps(g, place);
+    if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
+    g.shots.forEach(function (s) {
+      if (s.wave === undefined) place(s.x, s.y, 0xf9, attr(14, 0));
+    });
+    const even = g.tick % 2 === 0;
+    g.shots.forEach(function (s) {
+      if (s.wave === undefined) return;
+      const disc = (s.part === 0) === even;
+      place(s.x, s.y, disc ? 0x07 : 0x09, attr(11, 0));
+    });
     g.hives.forEach(function (h) {
       const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
       const about = typeof h.wait === 'number' && h.wait < 8;
@@ -898,6 +940,20 @@
       const look = hunterLook(g, i);
       place(h.x, h.y, look.code, look.attr);
     });
+    return place;
+  }
+
+  // The HUD and the player's face and banner are fixed over the moving maze.
+  // opts supplies the view size in cells and the best score so far.
+  function playingScreen(g, opts) {
+    const hud = hudLayout(g, opts);
+    const v = viewOf(opts);
+    const b = createBuffer(v.cols, v.rows);
+    fill(b, 0x20, attr(7, 0));
+    for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
+    const top = RULES.playfieldY;
+    const cam = cameraFor(g.level, g.player, v.cols, v.rows - top);
+    const place = drawMaze(g, b, cam, top);
     place(g.player.x, g.player.y, FACE.player, attr(15, 0));
     if (Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
       const banner = ' LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE ' : ' HIVES ');
@@ -948,30 +1004,7 @@
     b.codes = new Uint8Array(b.cols * b.rows);
     b.attrs = new Uint8Array(b.cols * b.rows);
     fill(b, 0x20, attr(7, 0));
-    for (let sy = -1; sy <= vh; sy++) {
-      const y = cam.y + sy;
-      if (y < 0 || y >= g.level.rows.length) continue;
-      const row = g.level.rows[y];
-      for (let sx = -1; sx <= v.cols; sx++) {
-        const x = cam.x + sx;
-        if (x >= 0 && x < row.length && row.charAt(x) === '#') put(b, sx + 1, sy + 1, wallCode(g.level, x, y), attr(3, 0));
-      }
-    }
-    function place(x, y, code, at) {
-      const sx = x - cam.x;
-      const sy = y - cam.y;
-      if (sx >= -1 && sy >= -1 && sx <= v.cols && sy <= vh) put(b, sx + 1, sy + 1, code, at);
-    }
-    g.shots.forEach(function (s) { place(s.x, s.y, 0xf9, attr(14, 0)); });
-    g.hives.forEach(function (h) {
-      const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
-      const about = typeof h.wait === 'number' && h.wait < 8;
-      place(h.x, h.y, code, attr(about ? 15 : 13, 0));
-    });
-    g.hunters.forEach(function (h, i) {
-      const look = hunterLook(g, i);
-      place(h.x, h.y, look.code, look.attr);
-    });
+    drawMaze(g, b, { x: cam.x - 1, y: cam.y - 1 }, 0);
     return b;
   }
 
@@ -1083,6 +1116,7 @@
     playfieldY: 1,
     tickHz: 30,
     playerMoveEvery: 3,
+    playerMoveEveryAcross: 2,
     playerStartX: 125,
     playerStartY: 37,
     initialFacing: 2,
@@ -1097,17 +1131,25 @@
     mazeRoomMaxSize: 3,
     shotCap: 3,
     shotSpeed: 1,
+    shotSpeedAcross: 2,
     hiveCount: 4,
     hiveHits: 3,
     hiveMinStartDist: 45,
     hiveMinSpacing: 24,
-    spawnEvery: 90,
+    spawnEvery: 120,
     spawnJitter: 60,
     hunterCap: 16,
-    hunterMoveEvery: 6,
+    hunterMoveEvery: 7,
     hunterWanderPercent: 10,
     startLives: 5,
     scoreHunter: 10,
+    scoreShooter: 25,
+    shooterRange: 20,
+    shooterCooldown: 90,
+    boltPer: 12,
+    powerUpTicks: 600,
+    powerUpFlashTicks: 90,
+    gunTicks: 450,
     scoreHive: 100,
     scoreLevel: 250,
     respawnClearRadius: 12,
@@ -1115,10 +1157,10 @@
     hiveCountMax: 8,
     spawnEveryStep: 8,
     spawnEveryMin: 45,
-    hunterCapStep: 2,
+    hunterCapStep: 1,
     hunterCapMax: 30,
     hunterMoveEveryLevels: 3,
-    hunterMoveEveryMin: 4,
+    hunterMoveEveryMin: 5,
     noticeDist: 24,
     loseDist: 40,
     calmRestPercent: 10,
@@ -1138,9 +1180,9 @@
   // delta, and every score by a percentage. compass says whether the HUD
   // points at the nearest hive. NORMAL changes nothing.
   const SKILLS = Object.freeze([
-    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, beatDelta: 2, sensePercent: 60, scorePercent: 50, compass: true }),
-    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, beatDelta: 0, sensePercent: 100, scorePercent: 100, compass: true }),
-    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, beatDelta: -1, sensePercent: 150, scorePercent: 200, compass: false }),
+    Object.freeze({ name: 'EASY', livesDelta: 2, hiveHitsDelta: -1, hiveDelta: -1, spawnPercent: 150, capDelta: -4, capStepDelta: 0, beatDelta: 2, beatMinDelta: 2, shooterPercent: 5, boltDown: 4, boltAcross: 6, dropPercent: 8, sensePercent: 60, scorePercent: 50, compass: true }),
+    Object.freeze({ name: 'NORMAL', livesDelta: 0, hiveHitsDelta: 0, hiveDelta: 0, spawnPercent: 100, capDelta: 0, capStepDelta: 0, beatDelta: 0, beatMinDelta: 0, shooterPercent: 10, boltDown: 6, boltAcross: 9, dropPercent: 4, sensePercent: 100, scorePercent: 100, compass: true }),
+    Object.freeze({ name: 'HARD', livesDelta: -2, hiveHitsDelta: 1, hiveDelta: 1, spawnPercent: 70, capDelta: 4, capStepDelta: 1, beatDelta: -2, beatMinDelta: -1, shooterPercent: 20, boltDown: 12, boltAcross: 18, dropPercent: 2, sensePercent: 150, scorePercent: 200, compass: false }),
   ]);
   const DEFAULT_SKILL = 1;
 
@@ -1167,11 +1209,13 @@
     };
   }
 
-  // The four level-sensitive numbers for level n (an integer of at least 1)
+  // The five level-sensitive numbers for level n (an integer of at least 1)
   // on a skill (NORMAL when left out), as a fresh plain object. Level 1 on
   // NORMAL is the RULES base set; each later level adds hives, shortens the
   // spawn interval and the hunter beat, and raises the hunter cap, each to
-  // its limit. All four sit at their limits from level 9 on.
+  // its limit. All four sit at their limits from level 15 on. The shooter
+  // share (percent of new hunters that are shooters) starts at the skill's
+  // value, gains a quarter of it (rounded down) per level, and stops at twice it.
   function difficulty(level, skill) {
     if (typeof level !== 'number' || !Number.isInteger(level) || level < 1) {
       throw new RangeError('level must be an integer of at least 1');
@@ -1181,8 +1225,9 @@
     return {
       hiveCount: Math.max(1, Math.min(RULES.hiveCountMax, RULES.hiveCount + Math.floor(k / RULES.hiveCountEvery)) + s.hiveDelta),
       spawnEvery: Math.floor((Math.max(RULES.spawnEveryMin, RULES.spawnEvery - RULES.spawnEveryStep * k) * s.spawnPercent) / 100),
-      hunterCap: Math.min(RULES.hunterCapMax, RULES.hunterCap + RULES.hunterCapStep * k) + s.capDelta,
-      hunterMoveEvery: Math.max(RULES.hunterMoveEveryMin + Math.max(0, s.beatDelta), RULES.hunterMoveEvery + s.beatDelta - Math.floor(k / RULES.hunterMoveEveryLevels)),
+      hunterCap: Math.min(RULES.hunterCapMax, RULES.hunterCap + (RULES.hunterCapStep + s.capStepDelta) * k) + s.capDelta,
+      hunterMoveEvery: Math.max(RULES.hunterMoveEveryMin + s.beatMinDelta, RULES.hunterMoveEvery + s.beatDelta - Math.floor(k / RULES.hunterMoveEveryLevels)),
+      shooterPercent: Math.min(2 * s.shooterPercent, Math.floor((s.shooterPercent * (4 + k)) / 4)),
     };
   }
 
@@ -1379,6 +1424,10 @@
     return true;
   }
 
+  function playerStepTicks(dy) {
+    return dy === 0 ? RULES.playerMoveEveryAcross : RULES.playerMoveEvery;
+  }
+
   function facingOf(dx, dy) {
     for (let i = 0; i < 8; i++) {
       if (DIRS[i].dx === dx && DIRS[i].dy === dy) return i;
@@ -1436,6 +1485,9 @@
       gloat: 0,
       events: [],
       status: 'play',
+      bolts: [],
+      powerUps: [],
+      gun: 0,
     };
   }
 
@@ -1449,6 +1501,26 @@
     return -1;
   }
 
+  function agePowerUps(state) {
+    const drops = state.powerUps;
+    if (!Array.isArray(drops)) return;
+    let kept = 0;
+    for (let i = 0; i < drops.length; i++) {
+      const drop = drops[i];
+      drop.left -= 1;
+      if (drop.left > 0) drops[kept++] = drop;
+    }
+    drops.length = kept;
+  }
+
+  function leavePowerUp(state, x, y) {
+    if (!Array.isArray(state.powerUps)) state.powerUps = [];
+    const at = indexAt(state.powerUps, x, y);
+    const drop = { x: x, y: y, left: RULES.powerUpTicks };
+    if (at < 0) state.powerUps.push(drop);
+    else state.powerUps[at] = drop;
+  }
+
   // The shot a fire would make: it starts on the cell next to the player in
   // the facing direction, or null when that cell cannot be entered (a wall,
   // the border or a cut corner).
@@ -1459,16 +1531,50 @@
     return { x: p.x + d.dx, y: p.y + d.dy, facing: p.facing };
   }
 
-  // Moves every shot except `held` one cell along its own facing. A shot
-  // whose next cell cannot be entered is removed. Order is kept.
-  function moveShots(state, held) {
+  // A wave follows the wall rule and also needs clear diagonal support cells.
+  // A hive on the destination is entered and hit.
+  function canWaveStep(state, x, y, d) {
+    if (!canStep(state.level, x, y, d.dx, d.dy)) return false;
+    return d.dx === 0 || d.dy === 0 ||
+      (indexAt(state.hives, x + d.dx, y) < 0 && indexAt(state.hives, x, y + d.dy) < 0);
+  }
+
+  function waveStart(state) {
+    const p = state.player;
+    const d = DIRS[p.facing];
+    const fresh = [];
+    for (let part = -1; part <= 1; part++) {
+      const x = p.x - part * d.dy;
+      const y = p.y + part * d.dx;
+      if (part !== 0 && (!isFree(state.level, x, y) || indexAt(state.hives, x, y) >= 0)) continue;
+      if (!canWaveStep(state, x, y, d)) continue;
+      fresh.push({ x: x + d.dx, y: y + d.dy, facing: p.facing, wave: state.tick, part: part });
+    }
+    return fresh;
+  }
+
+  function shotSlots(shots) {
+    const waves = new Set();
+    let ordinary = 0;
+    for (let i = 0; i < shots.length; i++) {
+      if (shots[i].wave === undefined) ordinary++;
+      else waves.add(shots[i].wave);
+    }
+    return ordinary + waves.size;
+  }
+
+  // Moves shots one cell along their facing, holding the fresh cells in place.
+  // An across-only sub-step also leaves the other directions in place.
+  // A shot whose next cell cannot be entered is removed. Order is kept.
+  function moveShots(state, held, acrossOnly) {
     const shots = state.shots;
     let kept = 0;
     for (let i = 0; i < shots.length; i++) {
       const s = shots[i];
-      if (s !== held) {
-        const d = DIRS[s.facing];
-        if (!canStep(state.level, s.x, s.y, d.dx, d.dy)) continue;
+      const d = DIRS[s.facing];
+      if (!held.includes(s) && (!acrossOnly || d.dy === 0)) {
+        const open = s.wave === undefined ? canStep(state.level, s.x, s.y, d.dx, d.dy) : canWaveStep(state, s.x, s.y, d);
+        if (!open) continue;
         s.x += d.dx;
         s.y += d.dy;
       }
@@ -1544,8 +1650,9 @@
     }
     let hunters = 0;
     let hives = 0;
+    const fresh = [held];
     for (let k = 0; k < cells; k++) {
-      moveShots(state, held);
+      moveShots(state, fresh);
       const hit = resolveShotHits(state);
       hunters += hit.hunters;
       hives += hit.hives;
@@ -1805,7 +1912,7 @@
   // path to the player is senses.notice steps or shorter, then it turns to
   // 'chase' and the event 'alert' is noted. 'chase': a chaseStep, until the
   // path is longer than senses.lose or gone, then it is 'calm' again.
-  // 'scared': a fleeStep for each of its `scared` beats, then 'chase'.
+  // 'scared': a fleeStep for each of its `scared` acts, then 'chase'.
   // senses defaults to the RULES distances. When every hunter has a mood the
   // paths are only searched as far as the senses reach, so a scared hunter
   // beyond them stands still. Returns how many hunters moved.
@@ -1822,20 +1929,39 @@
       notice = senses.notice;
       lose = senses.lose;
     }
+    return actHunters(state, wanderPercent, notice, lose);
+  }
+
+  // The tick path gives a down interval. Until its first act, a hunter uses
+  // the old shared beat. After that, wait counts the ticks before its act.
+  // The direct moveHunters path runs one act for every hunter.
+  function actHunters(state, wanderPercent, notice, lose, downTicks) {
     const hunters = state.hunters;
     if (hunters.length === 0) return 0;
+    const scheduled = downTicks !== undefined;
+    const firstBeat = scheduled && (state.tick + 1) % downTicks === 0;
     const w = state.level.w;
     const p = state.player;
-    const solid = hiveMask(state);
-    let moody = true;
-    for (let i = 0; i < hunters.length; i++) {
-      if (hunters[i].mood === undefined) moody = false;
-    }
-    const dist = playerDistances(state, solid, moody ? Math.max(notice, lose) : undefined);
+    let solid;
+    let dist;
     let moved = 0;
     for (let i = 0; i < hunters.length; i++) {
       const hu = hunters[i];
+      if (scheduled) {
+        const hasWait = isCount(hu.wait);
+        if (!hasWait && !firstBeat) continue;
+        if (hasWait && hu.wait > 0) {
+          hu.wait -= 1;
+          continue;
+        }
+        hu.wait = (hu.kind === 'shooter' ? 2 : 1) * downTicks - 1;
+      }
       if (hu.x === p.x && hu.y === p.y) continue;
+      if (dist === undefined) {
+        solid = hiveMask(state);
+        const moody = hunters.every(function (hunter) { return hunter.mood !== undefined; });
+        dist = playerDistances(state, solid, moody ? Math.max(notice, lose) : undefined);
+      }
       const here = dist[hu.y * w + hu.x];
       let to = -1;
       if (hu.mood === undefined) {
@@ -1855,8 +1981,10 @@
         to = hu.mood === 'chase' ? chaseStep(state, solid, dist, hu, here, wanderPercent) : calmStep(state, solid, hu);
       }
       if (to >= 0) {
-        hu.x += DIRS[to].dx;
-        hu.y += DIRS[to].dy;
+        const d = DIRS[to];
+        hu.x += d.dx;
+        hu.y += d.dy;
+        if (scheduled && d.dy === 0) hu.wait = (hu.kind === 'shooter' ? 2 : 1) * Math.round((2 * downTicks) / 3) - 1;
         if (hu.mood !== undefined) hu.dir = to;
         moved++;
       }
@@ -1904,6 +2032,7 @@
       kept++;
     }
     state.hunters.length = kept;
+    if (Array.isArray(state.bolts)) state.bolts.length = 0;
   }
 
   // -- spawning --
@@ -1916,12 +2045,24 @@
   // and a calm hunter appears there, heading away from the hive; then, made
   // or not, its wait becomes
   // every - 1 plus a draw from 0 to jitter. A hive without a numeric wait is
-  // inert. Returns how many hunters were made. A bad limit throws first.
+  // inert. limits.shooterPercent (optional, a whole number from 0 to 100,
+  // left out means 0): after the cell is picked and before the wait is drawn,
+  // one roll from 0 to 99 below it makes the new hunter a shooter, with a
+  // kind, an id (tick * 16 + the hive's index) and a cooldown of 0; at 0
+  // there is no roll. Returns how many hunters were made. A bad limit throws
+  // first.
   function spawnHunters(state, limits) {
     if (typeof limits !== 'object' || limits === null) throw new RangeError('limits must be an object');
     if (!Number.isInteger(limits.cap) || limits.cap < 0) throw new RangeError('cap must be an integer of at least 0');
     if (!Number.isInteger(limits.every) || limits.every < 1) throw new RangeError('every must be an integer of at least 1');
     if (!Number.isInteger(limits.jitter) || limits.jitter < 0) throw new RangeError('jitter must be an integer of at least 0');
+    let share = 0;
+    if (limits.shooterPercent !== undefined) {
+      if (!Number.isInteger(limits.shooterPercent) || limits.shooterPercent < 0 || limits.shooterPercent > 100) {
+        throw new RangeError('shooterPercent must be an integer from 0 to 100');
+      }
+      share = limits.shooterPercent;
+    }
     const p = state.player;
     let made = 0;
     for (let i = 0; i < state.hives.length; i++) {
@@ -1943,7 +2084,13 @@
         }
         if (open.length > 0) {
           const d = open[rngInt(state.rng, open.length)];
-          state.hunters.push({ x: hv.x + DIRS[d].dx, y: hv.y + DIRS[d].dy, mood: 'calm', dir: d, scared: 0 });
+          const born = { x: hv.x + DIRS[d].dx, y: hv.y + DIRS[d].dy, mood: 'calm', dir: d, scared: 0 };
+          if (share > 0 && rngInt(state.rng, 100) < share) {
+            born.kind = 'shooter';
+            born.id = state.tick * 16 + i;
+            born.cool = 0;
+          }
+          state.hunters.push(born);
           made++;
         }
       }
@@ -1953,7 +2100,7 @@
   }
 
   // Every hunter with a mood within scareRadius (Chebyshev) of the cell
-  // (x, y) turns 'scared' for scareBeats hunter beats.
+  // (x, y) turns 'scared' for scareBeats of its own acts.
   function scareNear(state, x, y) {
     for (let i = 0; i < state.hunters.length; i++) {
       const hu = state.hunters[i];
@@ -1964,17 +2111,138 @@
     }
   }
 
+  // How many cells each projectile moves in this tick: it adds the speed of
+  // the skill (cells per boltPer ticks, down for every direction that changes
+  // y, across otherwise) to its carry, and each whole boltPer is one cell. A
+  // Map from the projectile to 0, 1 or 2; it is never stored.
+  function dueBolts(state) {
+    const cells = new Map();
+    if (!Array.isArray(state.bolts)) return cells;
+    const sk = SKILLS[skillIndex(state.skill)];
+    for (let i = 0; i < state.bolts.length; i++) {
+      const b = state.bolts[i];
+      b.acc = (isCount(b.acc) ? b.acc : 0) + (DIRS[b.facing].dy === 0 ? sk.boltAcross : sk.boltDown);
+      const n = Math.floor(b.acc / RULES.boltPer);
+      b.acc -= n * RULES.boltPer;
+      cells.set(b, n);
+    }
+    return cells;
+  }
+
+  // One sub-step of the flight: every projectile due for more than `sub`
+  // cells moves one cell by the step rule with walls and hives solid, and is
+  // removed when that step is refused (a wall, a hive, a corner of either,
+  // the level edge). Hunters and shots do not stop it.
+  function moveBolts(state, cells, sub) {
+    const bolts = state.bolts;
+    if (!Array.isArray(bolts) || bolts.length === 0) return;
+    let solid = null;
+    let kept = 0;
+    for (let i = 0; i < bolts.length; i++) {
+      const b = bolts[i];
+      if (cells.get(b) > sub) {
+        if (solid === null) solid = hiveMask(state);
+        const d = DIRS[b.facing];
+        if (!hiveStepOpen(state.level, solid, b.x, b.y, d.dx, d.dy)) continue;
+        b.x += d.dx;
+        b.y += d.dy;
+      }
+      bolts[kept] = b;
+      kept++;
+    }
+    bolts.length = kept;
+  }
+
+  // A projectile and a player shot that stand on one cell cancel: every shot
+  // and every projectile on that cell is removed, with no score and no event.
+  // Crossing lines that never share a cell do not cancel.
+  function cancelBolts(state) {
+    const bolts = state.bolts;
+    if (!Array.isArray(bolts) || bolts.length === 0 || state.shots.length === 0) return;
+    const boltGone = bolts.map(function (b) { return indexAt(state.shots, b.x, b.y) >= 0; });
+    const shotGone = state.shots.map(function (s) { return indexAt(bolts, s.x, s.y) >= 0; });
+    let kept = 0;
+    for (let i = 0; i < bolts.length; i++) {
+      if (boltGone[i]) continue;
+      bolts[kept] = bolts[i];
+      kept++;
+    }
+    bolts.length = kept;
+    kept = 0;
+    for (let i = 0; i < state.shots.length; i++) {
+      if (shotGone[i]) continue;
+      state.shots[kept] = state.shots[i];
+      kept++;
+    }
+    state.shots.length = kept;
+  }
+
+  // Every projectile on the player's cell is spent and counts as one hit.
+  function boltHits(state) {
+    const bolts = state.bolts;
+    if (!Array.isArray(bolts) || bolts.length === 0) return 0;
+    const p = state.player;
+    let kept = 0;
+    for (let i = 0; i < bolts.length; i++) {
+      if (bolts[i].x === p.x && bolts[i].y === p.y) continue;
+      bolts[kept] = bolts[i];
+      kept++;
+    }
+    const hits = bolts.length - kept;
+    bolts.length = kept;
+    return hits;
+  }
+
+  // The shooters fire, in array order. A shooter fires one projectile when
+  // its mood is 'chase', the hunters do not gloat, its cooldown is 0, none of
+  // its projectiles is in flight, and the player stands on one of the eight
+  // lines from it, at most shooterRange cells away, with every step to the
+  // player passing the step rule with hives solid (walls, hives, and the
+  // corner rule on a diagonal). The projectile stands on the cell next to the
+  // shooter on that line; the cooldown is shooterCooldown. No draw. Returns
+  // whether any shooter fired.
+  function fireShooters(state) {
+    const p = state.player;
+    let solid = null;
+    let fired = false;
+    for (let i = 0; i < state.hunters.length; i++) {
+      const hu = state.hunters[i];
+      if (hu.kind !== 'shooter' || hu.mood !== 'chase' || state.gloat > 0 || hu.cool !== 0 || !isCount(hu.id)) continue;
+      const ax = p.x - hu.x;
+      const ay = p.y - hu.y;
+      const n = Math.max(Math.abs(ax), Math.abs(ay));
+      if (n < 1 || n > RULES.shooterRange || (ax !== 0 && ay !== 0 && Math.abs(ax) !== Math.abs(ay))) continue;
+      if (Array.isArray(state.bolts) && state.bolts.some(function (b) { return b.by === hu.id; })) continue;
+      const dx = Math.sign(ax);
+      const dy = Math.sign(ay);
+      if (solid === null) solid = hiveMask(state);
+      let clear = true;
+      for (let k = 0; k < n && clear; k++) clear = hiveStepOpen(state.level, solid, hu.x + k * dx, hu.y + k * dy, dx, dy);
+      if (!clear) continue;
+      if (!Array.isArray(state.bolts)) state.bolts = [];
+      state.bolts.push({ x: hu.x + dx, y: hu.y + dy, facing: facingOf(dx, dy), acc: 0, by: hu.id });
+      hu.cool = RULES.shooterCooldown;
+      fired = true;
+    }
+    return fired;
+  }
+
   // Exactly one tick, in place. A bad input throws before anything changes.
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
-  // wall, and a diagonal step past one cuts its corner. Order: move, fire,
-  // shots move, hits resolve, hunters move (only on a beat tick), hits resolve
-  // again, score, scare, contact, hives spawn, level clear. Each hunter or
-  // hive a shot destroys adds scoreHunter or scoreHive to the score, once,
-  // scaled by the skill; hunters near a destroyed hunter are scared. Each
-  // contact costs one life (never below 0): with lives left the player
-  // respawns and the hunters gloat, at zero the status becomes 'over',
+  // wall, and a diagonal step past one cuts its corner. Order: move, a
+  // pickup, a projectile on the player's cell is a hit, fire, then two sub-steps of
+  // flight (shots move, a shot and a projectile on one cell cancel, hits
+  // resolve, projectiles move, they cancel again, a projectile on the
+  // player's cell is a hit), due hunters act, hits resolve
+  // again, score, scare, shooters fire (a new projectile cancels and hits at
+  // once), contact, hives spawn, level clear, cooldowns count down. Each
+  // hunter or hive a shot destroys adds scoreHunter (scoreShooter for a
+  // shooter) or scoreHive to the score, once, scaled by the skill; hunters
+  // near a destroyed hunter are scared. Each contact and each projectile hit
+  // costs one life (never below 0): with lives left the player
+  // respawns, every projectile is removed and the hunters gloat, at zero the status becomes 'over',
   // nothing respawns and no hive spawns that tick. A state whose status is
   // 'over' only counts the tick, after its input is checked. A tick that
   // destroys the last hive of a 'play' state sets the status to 'clear' and
@@ -1983,7 +2251,8 @@
   // beat, the hunter cap, the spawn interval and the hunters' senses.
   // state.events is replaced each tick by the names of what happened in it:
   // 'fire', 'kill', 'hiveHit', 'hiveDown', 'alert', 'lifeLost', 'spawn',
-  // 'levelClear'.
+  // 'levelClear', 'shooterFire', 'powerUp', 'powerUpTaken', 'powerUpEnd'. A state may carry a plain `tuning`
+  // object (a test seam, never made by newGame) to override either share.
   function step(state, input) {
     const move = readInput(input);
     const level = difficulty(state.level.number, state.skill);
@@ -2002,28 +2271,79 @@
       p.x += move.dx;
       p.y += move.dy;
       p.facing = facingOf(move.dx, move.dy);
-      p.moveWait = RULES.playerMoveEvery - 1;
+      p.moveWait = playerStepTicks(move.dy) - 1;
+      if (Array.isArray(state.powerUps)) {
+        const at = indexAt(state.powerUps, p.x, p.y);
+        if (at >= 0) {
+          state.powerUps.splice(at, 1);
+          state.gun = RULES.gunTicks;
+          events.push('powerUpTaken');
+        }
+      }
     }
-    let fresh = null;
-    if (move.fire && state.shots.length < RULES.shotCap) fresh = shotStart(state);
-    if (fresh !== null) {
-      state.shots.push(fresh);
+    agePowerUps(state);
+    let bolted = boltHits(state);
+    let fresh = [];
+    if (move.fire && shotSlots(state.shots) < RULES.shotCap) {
+      if (state.gun > 0) fresh = waveStart(state);
+      else {
+        const ordinary = shotStart(state);
+        if (ordinary !== null) fresh.push(ordinary);
+      }
+    }
+    if (fresh.length > 0) {
+      state.shots.push(...fresh);
       events.push('fire');
     }
     const huntersBefore = state.hunters.slice();
     const hivesBefore = state.hives.slice();
     const hpBefore = hivesBefore.map(function (hv) { return hv.hp; });
-    const first = advanceShots(state, RULES.shotSpeed, fresh);
-    if ((state.tick + 1) % level.hunterMoveEvery === 0) moveHunters(state, RULES.hunterWanderPercent, { notice: skill.noticeDist, lose: skill.loseDist });
+    const first = { hunters: 0, hives: 0 };
+    const flying = dueBolts(state);
+    for (let sub = 0; sub < RULES.shotSpeedAcross; sub++) {
+      moveShots(state, fresh, sub >= RULES.shotSpeed);
+      cancelBolts(state);
+      const hit = resolveShotHits(state);
+      first.hunters += hit.hunters;
+      first.hives += hit.hives;
+      moveBolts(state, flying, sub);
+      cancelBolts(state);
+      bolted += boltHits(state);
+    }
+    actHunters(state, RULES.hunterWanderPercent, skill.noticeDist, skill.loseDist, level.hunterMoveEvery);
     const second = resolveShotHits(state);
     const kills = first.hunters + second.hunters;
     const downed = first.hives + second.hives;
-    state.score += ((kills * RULES.scoreHunter + downed * RULES.scoreHive) * skill.scorePercent) / 100;
+    let shooterKills = 0;
+    if (kills > 0) {
+      for (let i = 0; i < huntersBefore.length; i++) {
+        if (state.hunters.indexOf(huntersBefore[i]) < 0 && huntersBefore[i].kind === 'shooter') shooterKills++;
+      }
+    }
+    // A shooter's award is scaled and rounded down for each shooter; the rest is as it was.
+    state.score += (((kills - shooterKills) * RULES.scoreHunter + downed * RULES.scoreHive) * skill.scorePercent) / 100
+      + shooterKills * Math.floor((RULES.scoreShooter * skill.scorePercent) / 100);
+    const tuning = state.tuning;
     if (kills > 0) {
       events.push('kill');
+      const override = tuning && tuning.dropPercent;
+      const dropPercent = Number.isInteger(override) && override >= 0 && override <= 100 ? override : SKILLS[skillIndex(state.skill)].dropPercent;
+      let dropped = false;
       for (let i = 0; i < huntersBefore.length; i++) {
-        if (state.hunters.indexOf(huntersBefore[i]) < 0) scareNear(state, huntersBefore[i].x, huntersBefore[i].y);
+        const hunter = huntersBefore[i];
+        if (state.hunters.indexOf(hunter) >= 0) continue;
+        scareNear(state, hunter.x, hunter.y);
+        if (dropPercent > 0 && rngInt(state.rng, 100) < dropPercent) {
+          leavePowerUp(state, hunter.x, hunter.y);
+          dropped = true;
+        }
       }
+      if (dropped) events.push('powerUp');
+    }
+    if (fireShooters(state)) {
+      events.push('shooterFire');
+      cancelBolts(state);
+      bolted += boltHits(state);
     }
     if (downed > 0) {
       events.push('hiveDown');
@@ -2035,9 +2355,11 @@
         }
       }
     }
-    const touched = resolveContact(state);
+    const touched = resolveContact(state) + bolted;
+    state.contacts += bolted;
     if (touched > 0) {
       state.lives = Math.max(0, state.lives - touched);
+      if (state.gun > 0) state.gun = 0;
       events.push('lifeLost');
       if (state.lives > 0) {
         respawn(state);
@@ -2046,14 +2368,36 @@
         state.status = 'over';
       }
     }
-    if (state.status !== 'over' && spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter }) > 0) events.push('spawn');
+    const share = typeof tuning === 'object' && tuning !== null && Number.isInteger(tuning.shooterPercent) && tuning.shooterPercent >= 0 && tuning.shooterPercent <= 100 ? tuning.shooterPercent : level.shooterPercent;
+    if (state.status !== 'over' && spawnHunters(state, { cap: level.hunterCap, every: level.spawnEvery, jitter: RULES.spawnJitter, shooterPercent: share }) > 0) events.push('spawn');
     if (downed > 0 && state.hives.length === 0 && state.status === 'play') {
       state.status = 'clear';
+      clearLevelTransients(state);
       state.score += (RULES.scoreLevel * state.level.number * skill.scorePercent) / 100;
       events.push('levelClear');
     }
+    for (let i = 0; i < state.hunters.length; i++) {
+      if (state.hunters[i].kind === 'shooter' && isCount(state.hunters[i].cool) && state.hunters[i].cool > 0) state.hunters[i].cool -= 1;
+    }
+    if (state.gun > 0) {
+      state.gun -= 1;
+      if (state.gun === 0) events.push('powerUpEnd');
+    }
     state.tick += 1;
     return state;
+  }
+
+  // These objects disappear as soon as the level ends. Ordinary shots are
+  // replaced when nextLevel builds the new board, as before.
+  function clearLevelTransients(state) {
+    if (Array.isArray(state.bolts)) state.bolts.length = 0;
+    if (Array.isArray(state.powerUps)) state.powerUps.length = 0;
+    let kept = 0;
+    for (let i = 0; i < state.shots.length; i++) {
+      const shot = state.shots[i];
+      if (shot.wave === undefined) state.shots[kept++] = shot;
+    }
+    state.shots.length = kept;
   }
 
   // Puts the hives of the level now in state.level: difficulty(number).hiveCount
@@ -2062,7 +2406,10 @@
   // flow moves on instead of stalling.
   function beginLevel(state) {
     const placed = placeHives(state, difficulty(state.level.number, state.skill).hiveCount);
-    if (placed === 0) state.status = 'clear';
+    if (placed === 0) {
+      state.status = 'clear';
+      clearLevelTransients(state);
+    }
     return placed;
   }
 
@@ -2079,6 +2426,8 @@
     state.level = level;
     state.player = { x: level.start.x, y: level.start.y, facing: RULES.initialFacing, moveWait: 0 };
     state.shots = [];
+    if (Array.isArray(state.bolts)) state.bolts = [];
+    if (Array.isArray(state.powerUps)) state.powerUps = [];
     state.hunters = [];
     state.hives = [];
     state.since = state.tick;
@@ -2092,7 +2441,10 @@
 
   // The switchable sound effects, in the order of the settings screen and of
   // the saved settings. Each name is also an event name.
-  const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu']);
+  const SFX = Object.freeze(['fire', 'kill', 'hiveHit', 'hiveDown', 'spawn', 'alert', 'lifeLost', 'levelClear', 'gameOver', 'highScore', 'menu', 'shooterFire', 'powerUp']);
+  // The first SAVED_BITS switches are the ones v0.2.1 saved, one bit each (0 to 2047);
+  // later switches are saved by the text of the settings only when they are off.
+  const SAVED_BITS = 11;
   const ZOOM_MAX = 8;
   const VOLUME_MAX = 5;
   // The two ways the view follows the player (v0.2.1): SMOOTH glides it
@@ -2570,6 +2922,10 @@
     gameOver: sound('gameOver', 8, [[392, 180], [330, 180], [262, 180], [196, 420]]),
     highScore: sound('highScore', 9, [[523, 90], [659, 90], [784, 90], [1047, 90], [0, 45], [784, 90], [1047, 280]]),
     menu: sound('menu', 1, [[880, 18]]),
+    shooterFire: sound('shooterFire', 3, [[220, 20], [330, 20], [494, 20], [740, 30]]),
+    powerUp: sound('powerUp', 4, [[784, 30], [1047, 30], [1319, 45]]),
+    powerUpTaken: sound('powerUp', 4, [[523, 40], [659, 40], [784, 40], [1047, 40], [1319, 90]]),
+    powerUpEnd: sound('powerUp', 3, [[659, 50], [494, 50], [330, 90]]),
     pause: sound('menu', 4, [[659, 50], [440, 70]]),
     start: sound('menu', 4, [[262, 70], [330, 70], [392, 70], [523, 150]]),
   });
@@ -2596,15 +2952,20 @@
   // value. Decoding never throws: anything it does not recognise becomes the
   // default, and a damaged score entry is dropped.
 
-  // 'v1.skill.zoom.sound.volume.sfx.name': sfx is one bit per SFX name.
+  // 'v1.skill.zoom.sound.volume.sfx.name': sfx is one bit per SFX name, for
+  // the first SAVED_BITS names (those v0.2.1 knew).
   function encodeSettings(st) {
     let bits = 0;
-    for (let i = 0; i < SFX.length; i++) {
+    for (let i = 0; i < SAVED_BITS; i++) {
       if (st.sfx[SFX[i]] === true) bits |= 1 << i;
     }
-    const text = ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
+    let text = ['v1', st.skill, st.zoom, st.sound ? 1 : 0, st.volume, bits, st.name].join('.');
     // v0.2.1: STEP adds one trailing part; SMOOTH is the v0.2.0 text exactly.
-    return st.scroll === 1 ? text + '.1' : text;
+    if (st.scroll === 1) text += '.1';
+    // v0.3.0: 'xN' records the new switches that are off, in bits 1 and 2.
+    const quiet = (st.sfx.shooterFire !== true ? 1 : 0) | (st.sfx.powerUp === false ? 2 : 0);
+    if (quiet !== 0) text += '.x' + quiet;
+    return text;
   }
 
   function wholeIn(str, lo, hi) {
@@ -2621,22 +2982,29 @@
     const st = defaultSettings();
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
-    if ((parts.length !== 7 && parts.length !== 8) || parts[0] !== 'v1') return st;
-    if (parts.length === 8 && parts[7] !== '1') return st;
+    if (parts.length < 7 || parts.length > 9 || parts[0] !== 'v1') return st;
+    // The optional scroll and switch parts appear in that order.
+    const step = parts[7] === '1';
+    if (parts.length === 9 && !step) return st;
+    const extra = parts[step ? 8 : 7];
+    if (extra !== undefined && !/^x[1-3]$/.test(extra)) return st;
+    const quiet = extra === undefined ? 0 : Number(extra[1]);
     const skill = wholeIn(parts[1], 0, SKILLS.length - 1);
     const zoom = wholeIn(parts[2], 0, ZOOM_MAX);
     const on = wholeIn(parts[3], 0, 1);
     const volume = wholeIn(parts[4], 1, VOLUME_MAX);
-    const bits = wholeIn(parts[5], 0, (1 << SFX.length) - 1);
+    const bits = wholeIn(parts[5], 0, (1 << SAVED_BITS) - 1);
     const name = cleanName(parts[6]);
     if (skill === null || zoom === null || on === null || volume === null || bits === null || name === null) return st;
     st.skill = skill;
     st.zoom = zoom;
     st.sound = on === 1;
     st.volume = volume;
-    for (let i = 0; i < SFX.length; i++) st.sfx[SFX[i]] = (bits & (1 << i)) !== 0;
+    for (let i = 0; i < SAVED_BITS; i++) st.sfx[SFX[i]] = (bits & (1 << i)) !== 0;
+    st.sfx.shooterFire = (quiet & 1) === 0;
+    st.sfx.powerUp = (quiet & 2) === 0;
     st.name = name;
-    st.scroll = parts.length === 8 ? 1 : 0;
+    st.scroll = step ? 1 : 0;
     return st;
   }
 
@@ -2941,7 +3309,8 @@
       const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
       const g = flow.game;
       const cam = cameraFor(g.level, g.player, view.cols, view.rows - RULES.playfieldY);
-      noteScroll(scroll, scrollKey(view), cam, g.tick, flow.events.indexOf('lifeLost') >= 0);
+      const ticks = playerStepTicks(DIRS[g.player.facing].dy);
+      noteScroll(scroll, scrollKey(view), cam, g.tick, flow.events.indexOf('lifeLost') >= 0, ticks);
     }
 
     function gliding() {

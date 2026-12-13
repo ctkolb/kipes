@@ -133,9 +133,9 @@ test('MOV-5: the grid edge refuses steps even without a border', () => {
   assert.equal(api.isFree(lvl, 1, 1), true);
 });
 
-test('MOV-4: at most one step per tick, one step every playerMoveEvery ticks while held', () => {
+test('MOV-4: at most one step per tick, one step every playerMoveEveryAcross ticks while right is held', () => {
   need();
-  const every = api.RULES.playerMoveEvery;
+  const every = api.RULES.playerMoveEveryAcross;
   const corridor = ['.'.repeat(60)];
   for (let n = 1; n <= 24; n++) {
     const s = build(corridor, 0, 0, 2);
@@ -172,7 +172,7 @@ test('MOV-2: a refused move does not turn the player', () => {
 
 test('MOV-4: during the wait a held key does nothing but count the timer down', () => {
   need();
-  const every = api.RULES.playerMoveEvery;
+  const every = api.RULES.playerMoveEveryAcross;
   const s = build(['.'.repeat(30)], 0, 0, 2);
   api.step(s, { dx: 1, dy: 0 });
   assert.equal(s.player.x, 1);
@@ -221,7 +221,7 @@ test('MOV-1, MOV-5, LVL-1: a 5000-tick random walk on 20 generated levels never 
       if (mx + my > 0) moves++;
       assert.equal(api.isFree(s.level, s.player.x, s.player.y), true, 'seed ' + seed + ' tick ' + t);
     }
-    assert.ok(moves <= Math.ceil(5000 / api.RULES.playerMoveEvery), 'cadence bound');
+    assert.ok(moves <= Math.ceil(5000 / api.RULES.playerMoveEveryAcross), 'cadence bound');
     assert.ok(moves > 100, 'the walk actually moved');
     assert.equal(s.tick, 5000);
   }
@@ -263,4 +263,54 @@ test('MOV-3: strict corner rule keeps movement reachability equal to 4-connectiv
   let free = 0;
   for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) if (api.isFree(level, x, y)) free++;
   assert.equal(seen.size, free, 'every free cell reachable by legal steps');
+});
+
+test('item 1: step time in each of the eight directions', () => {
+  const rows = Array.from({ length: 15 }, () => '.'.repeat(15));
+  for (const [facing, [dx, dy]] of DIR_VECTORS.entries()) {
+    const s = build(rows, 7, 7, (facing + 4) % 8);
+    const observed = [];
+    for (let tick = 1; tick <= 9; tick++) {
+      const before = [s.player.x, s.player.y];
+      api.step(s, { dx, dy });
+      if (s.player.x !== before[0] || s.player.y !== before[1]) {
+        assert.deepEqual([s.player.x, s.player.y], [before[0] + dx, before[1] + dy]);
+        assert.equal(s.player.facing, facing);
+        observed.push(tick);
+      }
+    }
+    assert.deepEqual(observed, dy === 0 ? [1, 3, 5, 7, 9] : [1, 4, 7], 'facing ' + facing);
+  }
+});
+
+test('item 1: the wait is that of the step just made', () => {
+  for (const [first, second, wait] of [
+    [[1, 0], [1, 1], 1], [[0, 1], [1, 0], 2], [[1, 1], [-1, 0], 2],
+  ]) {
+    const s = build(OPEN, 1, 1);
+    api.step(s, { dx: first[0], dy: first[1] });
+    const x = 1 + first[0];
+    const y = 1 + first[1];
+    assert.equal(s.player.moveWait, wait);
+    for (let t = 0; t < wait; t++) {
+      api.step(s, { dx: second[0], dy: second[1] });
+      assert.deepEqual([s.player.x, s.player.y], [x, y]);
+      assert.equal(s.player.moveWait, wait - t - 1);
+    }
+    api.step(s, { dx: second[0], dy: second[1] });
+    assert.deepEqual([s.player.x, s.player.y], [x + second[0], y + second[1]]);
+    assert.equal(s.player.moveWait, second[1] === 0 ? 1 : 2);
+  }
+});
+
+test('item 1: a refused step starts no timer in any direction', () => {
+  for (const [dx, dy] of DIR_VECTORS) {
+    const rows = ['#####', '#####', '##.##', '#####', '#####'];
+    const s = build(rows, 2, 2, 7);
+    const idle = JSON.parse(JSON.stringify(s));
+    api.step(idle, {});
+    api.step(s, { dx, dy });
+    assert.equal(JSON.stringify(s), JSON.stringify(idle), 'same state as idle for ' + dx + ',' + dy);
+    assert.equal(s.player.moveWait, 0);
+  }
 });

@@ -13,13 +13,25 @@ const api = require('../src/game.js');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
-test('item 10: VERSION is 0.2.1, on the title screen and in the README', () => {
-  assert.equal(api.VERSION, '0.2.1');
+test('item 20: VERSION is 0.3.0, on the title screen and in the README', () => {
+  assert.equal(api.VERSION, '0.3.0');
   const b = api.titleScreen();
   let line = '';
   for (let x = 0; x < b.cols; x++) line += String.fromCharCode(b.codes[22 * b.cols + x]);
-  assert.match(line, /V0\.2\.1/);
-  assert.match(read('README.md'), /^Version 0\.2\.1\b/m);
+  assert.match(line, /V0\.3\.0/);
+  assert.match(read('README.md'), /^Version 0\.3\.0\b/m);
+});
+
+test('item 20: the README describes the changed play, both new sound switches and the gun HUD', () => {
+  const doc = read('README.md');
+  for (const phrase of [
+    'east or west step takes two ticks', 'shots move two cells per tick across',
+    'about every five seconds', 'nine ticks on EASY, seven on NORMAL and five on HARD',
+    'helmeted hunter', 'red diamond projectile', 'a shooter 25',
+    '8% on EASY, 4% on NORMAL and 2% on HARD', '20 seconds', 'last three seconds',
+    '15 seconds of wave fire', 'three cells wide', 'remaining seconds appear after HIVES',
+    '**HUNTER FIRES**', '**POWER-UP**', 'thirteen sound effects', 'AL-1 through AL-4',
+  ]) assert.ok(doc.includes(phrase), 'README explains ' + phrase);
 });
 
 test('item 10: README.md describes the SCROLL setting and its two values', () => {
