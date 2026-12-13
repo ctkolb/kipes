@@ -225,6 +225,10 @@ Other first values for v0.3.0
 | Saved switch endings | The eleven legacy switches keep bits 0–2047. Optional STEP part `.1` comes first. The last part is `.x1` for HUNTER FIRES off, `.x2` for POWER-UP off, or `.x3` for both off. Both on preserve the old bytes. | (D-12) |
 | Settings rows | The 80 by 25 screen has the thirteen effects on rows 9 through 21. HUNTER FIRES is row 20, POWER-UP is row 21, and BACK is row 22. | (D-12) |
 
+| Skill field | EASY | NORMAL | HARD | Meaning |
+|---|---|---|---|---|
+| `dropPercent` | 8% | 4% | 2% | Chance that a hunter destroyed by a player shot leaves a power-up on its cell (D-12). |
+
 Reading notes for S3 (test notes, not changes to the accepted rules above):
 
 - MOV-3 corner rule: strict. A diagonal step needs the destination and both orthogonal neighbours free (movement tests).

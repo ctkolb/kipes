@@ -308,11 +308,18 @@ test('FID-2: docs/fidelity.md lists the skill levels as the code has them', () =
 
 test('FID-2: the D-12 skill rows list each cap step delta, hunter move floor delta, shooter share, projectile speeds and drop share', () => {
   const doc = read('docs/fidelity.md');
+  const skillRules = doc.slice(doc.indexOf('## v0.2.0 rules (D-9)'), doc.indexOf('## v0.2.1 rules (D-11)'));
+  const numeric = numericSection();
   for (const [key, values] of [['capStepDelta', [0, 0, 1]], ['beatMinDelta', [2, 0, -1]], ['shooterPercent', [5, 10, 20]], ['boltDown', [4, 6, 12]], ['boltAcross', [6, 9, 18]], ['dropPercent', [8, 4, 2]]]) {
     assert.deepEqual(api.SKILLS.map((skill) => skill[key]), values, key);
     const row = '| `' + key + '` | ' + values.join(' | ') + ' |';
-    const line = doc.split('\n').find((entry) => entry.startsWith(row));
+    const line = skillRules.split('\n').find((entry) => entry.startsWith(row));
     assert.ok(line && line.includes('(D-12)'), row);
+    if (key === 'dropPercent') {
+      const numericRow = '| `' + key + '` | ' + values.map((value) => value + '%').join(' | ') + ' |';
+      const numericLine = numeric.split('\n').find((entry) => entry.startsWith(numericRow));
+      assert.ok(numericLine && numericLine.includes('(D-12)'), 'Numeric values includes ' + numericRow);
+    }
   }
 });
 
