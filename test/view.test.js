@@ -195,6 +195,30 @@ test('item 13: the HUD shows 15 down to 1 seconds in light cyan, after HIVES whe
   }
 });
 
+test('item 13: with the gun running the gun field wins over HIVES where the row has no room', () => {
+  const g = scene(1);
+  g.hives = [{ x: 47, y: 9, hp: 3, wait: 99 }];
+  for (const [cols, level, keys] of [
+    [44, 9, ['score', 'lives', 'level', 'hives', 'gun']],
+    [44, 10, ['score', 'hi', 'lives', 'level', 'gun']],
+    [44, 100, ['score', 'lives', 'level', 'gun', 'pause']],
+    [40, 9, ['score', 'lives', 'level', 'gun', 'skill']],
+    [43, 9, ['score', 'hi', 'lives', 'level', 'gun']],
+    [80, 100, ['score', 'hi', 'lives', 'level', 'hives', 'gun', 'skill', 'pause']],
+  ]) {
+    const view = { cols, rows: 25 };
+    const label = cols + ' columns at level ' + level;
+    g.level.number = level;
+    g.gun = 0;
+    assert.match(rowText(api.playingScreen(g, view), 0), /HIVES 1 \x18\x1a/, label);
+    g.gun = 449;
+    assert.deepEqual(api.hudLayout(g, view).map((field) => field.key), keys, label);
+    const row = rowText(api.playingScreen(g, view), 0);
+    assert.ok(row.includes('\x0f 15'), label);
+    assert.equal(row.includes('HIVES 1 \x18\x1a'), keys.includes('hives'), label);
+  }
+});
+
 test('D-9 HUD: at 80 columns every field shows, each in its own colour', () => {
   const g = api.newGame(3);
   api.beginLevel(g);
