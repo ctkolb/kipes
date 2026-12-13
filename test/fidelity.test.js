@@ -157,10 +157,10 @@ test('FID-2: the Numeric values table lists each RULES key once with the value i
   assert.deepEqual(rows, Object.assign({}, api.RULES));
 });
 
-test('FID-2: docs/decisions.md D-5 records the approved values and D-1 to D-11 are all kept', () => {
+test('FID-2: docs/decisions.md D-5 records the approved values and D-1 to D-13 are all kept', () => {
   const doc = read('docs/decisions.md');
   const headings = doc.split('\n').filter((l) => /^## D-\d+ /.test(l)).map((l) => l.match(/^## D-\d+ /)[0]);
-  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ', '## D-8 ', '## D-9 ', '## D-10 ', '## D-11 ', '## D-12 ']);
+  assert.deepEqual(headings, ['## D-1 ', '## D-2 ', '## D-3 ', '## D-4 ', '## D-5 ', '## D-6 ', '## D-7 ', '## D-8 ', '## D-9 ', '## D-10 ', '## D-11 ', '## D-12 ', '## D-13 ']);
   assert.match(doc, /^## D-5 — \d{4}-\d{2}-\d{2} — S3 simulation initial numeric values$/m);
   const start = doc.indexOf('## D-5 ');
   const after = doc.indexOf('\n## ', start + 5);
@@ -383,8 +383,8 @@ test('FID-2: docs/fidelity.md has the v0.2.0 rules, their reading notes and a re
     const line = section.split('\n').find((l) => l.startsWith('| ' + id + ' | '));
     assert.ok(line, id + ' has a row');
     const owner = line.includes('| OWNER (D-9) | ACCEPT |');
-    const assumed = line.includes('| ASSUMED | OPEN |');
-    assert.ok(owner !== assumed, id + ' is either an owner request (ACCEPT) or a builder choice the owner has not reviewed (OPEN)');
+    const assumed = line.includes('| ASSUMED | ACCEPT |');
+    assert.ok(owner !== assumed, id + ' is either an owner request or a builder choice the owner accepted in D-13 (both ACCEPT)');
   }
   const notes = section.slice(section.indexOf('Reading notes for v0.2.0'));
   for (const word of ['D-9', 'events', 'skill', 'moveHunters', 'createStore', 'createSpeaker', 'playView', 'cameraFor', 'pauseFlow', 'sampleInput']) {
