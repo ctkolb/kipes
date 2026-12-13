@@ -31,6 +31,7 @@ The game also pauses when the window loses focus, and a click on `P=PAUSE` in th
 ### What is on screen
 
 - The top row shows the score, the best score, lives, the level, the hives left with arrows that point to the nearest hive, and the difficulty. While you have the wave gun, a cyan symbol and its remaining seconds appear after HIVES. If the top row has room for only one, the countdown hides the hive count and arrows. This happens at 40 to 43 columns at every level and at 44 columns from level 10 on.
+- The wave front spans up to three light-cyan cells across its direction of travel. A disc and a ring swap places between the centre and the sides every tick, and only cells that can hit are drawn.
 - You are the solid white face. Hives are the magenta blocks; they fade as you hit them and flash white just before a hunter comes out.
 - Hunters are the outlined faces. A green one is calm and has not noticed you. A red one is hunting you. A blue one is scared and running away: that happens to hunters near one you destroy. They all grin when they catch you.
 - The maze is larger than the screen, and the view follows you. The maze slides under you in small steps (see Scroll under Settings below); the top row, the new-level banner and your face stay where they are.
