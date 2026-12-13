@@ -353,7 +353,7 @@ test('item 20: the rules and reconciliation record current verification and outs
   const rec = doc.slice(end);
   const count = /\b(\d+) tests, (\d+) pass, 0 fail\b/.exec(rec);
   assert.ok(count && count[1] === count[2] && Number(count[1]) > 692);
-  assert.match(rec, /NOT_CHECKED.*owner playtest from disk.*independent S3 code review/);
+  assert.match(rec, /^\*\*NOT_CHECKED\.\*\* Sound heard by a person, the scroll modes in S3, the narrow-view top row with the gun running, other browsers, and frame pacing\./m);
   assert.match(rec, /25 real-share runs, each with 2,000 playing ticks and eight checkpoints/);
 });
 

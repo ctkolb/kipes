@@ -321,6 +321,8 @@ item cannot be done without touching an excluded area, STOP and ask.
 
 **S2 owner playtest (2026-12-12).** The owner opened `index.html` from disk at commit `d47ab0684cbf200dde5bb9dc3a49f8bac40a798b` in Firefox 162.0 (aarch64) and played the shooters and projectiles on EASY, NORMAL and HARD. The owner said "It's good!", asked for "no changes" and agreed S2 could close.
 
+**S3 owner playtest (2026-12-12).** The owner opened `index.html` from disk at commit `199abcf604cb2b1e666ba57893ce3ac6d2f4a1e5` in Firefox 162.0 (aarch64), played EASY, NORMAL and HARD, got the power-up and used the wave gun. The owner said "the wave gun was good" and "It was all great." No value was changed. The owner did not describe the scroll modes, the sound, the narrow-view top row or the per-case detail, so this record makes no claim about them.
+
 ## Pending
 
 - None for OG-1; see D-3.
