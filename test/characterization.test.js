@@ -98,6 +98,38 @@ function powerUpSetup(flow) {
   g.player = { x, y, facing: 2, moveWait: 0 };
 }
 
+function powerUpScenarioSetup(flow, scenario) {
+  powerUpSetup(flow);
+  const g = flow.game;
+  const { x, y } = g.player;
+  switch (scenario) {
+    case 'waveHunter':
+      g.hunters.push({ x: x + 4, y, wait: 1000 });
+      break;
+    case 'waveHive':
+    case 'clearWithGun':
+      g.hives.push({ x: x + 4, y, hp: scenario === 'waveHive' ? 2 : 1 });
+      break;
+    case 'waveProjectile':
+      g.hunters.push({ x: x + 10, y, wait: 2000, mood: 'chase', kind: 'shooter', id: 1, cool: 0 });
+      break;
+    case 'gunLostWithLife':
+      g.hunters.push({ x: x + 1, y: y + 1, wait: 1000 });
+      break;
+    case 'secondPickup':
+      g.hunters.push({ x: x + 3, y, wait: 1000 });
+      break;
+  }
+}
+
+function powerUpScenarioInput(scenario, tick) {
+  return {
+    dx: Number((tick === 1 && scenario !== 'dropExpired') || (scenario === 'secondPickup' && (tick === 3 || tick === 5))),
+    dy: Number((scenario === 'gunLostWithLife' && tick === 3) || (scenario === 'waveProjectile' && tick === 5)),
+    fire: tick === 0 || (tick === 1 && scenario !== 'dropExpired' && scenario !== 'gunLostWithLife'),
+  };
+}
+
 // What the S1 file hashed is the game without the keys a later stage added. A key removed here is
 // first checked: it must be absent or hold the value the comparison names. Every other key keeps its place.
 function projected(game, drop) {
@@ -157,6 +189,70 @@ function reachOf(game, start, step, before, flow) {
   return found;
 }
 
+// A fresh lane or drop can disappear before flowStep returns. Observe actual
+// insertions and pickups during the tick without changing the saved state.
+function stepObservingPowerUps(game, flow, input) {
+  const g = flow.game;
+  const { tick, shots, powerUps } = g;
+  const knownDrops = new Set(powerUps);
+  const expiring = powerUps.filter((drop) => drop.left === 1);
+  const lanes = shots.filter((shot) => shot.wave !== undefined);
+  const fresh = [];
+  let ordinaryFired = false;
+  let drop = 0;
+  let pickup = 0;
+  const observedDrops = new Proxy(powerUps, {
+    set(list, key, value) {
+      if (g.tick === tick && value?.left === api.RULES.powerUpTicks && !knownDrops.has(value)) {
+        knownDrops.add(value);
+        drop += 1;
+      }
+      return Reflect.set(list, key, value);
+    },
+  });
+  Object.defineProperty(powerUps, 'splice', { configurable: true, value(index, count) {
+    const removed = Array.prototype.splice.call(this, index, count);
+    if (g.tick === tick && removed.some((p) => p.x === g.player.x && p.y === g.player.y)) pickup += 1;
+    return removed;
+  } });
+  Object.defineProperty(shots, 'push', { configurable: true, value(...added) {
+    if (g.tick === tick) {
+      fresh.push(...added.filter((shot) => shot.wave === tick));
+      ordinaryFired ||= added.some((shot) => shot.wave === undefined);
+    }
+    return Array.prototype.push.apply(this, added);
+  } });
+  g.powerUps = observedDrops;
+  try {
+    game.flowStep(flow, input);
+  } finally {
+    if (g.powerUps === observedDrops) g.powerUps = powerUps;
+    delete powerUps.splice;
+    delete shots.push;
+  }
+  return { drop, pickup, fresh, lanes, ordinaryFired, expired: expiring.filter((p) => p.left === 0).length };
+}
+
+function emptyScenarioReach() {
+  return { waveHunter: 0, waveHive: 0, waveProjectile: 0, dropExpired: 0, gunLostWithLife: 0, secondPickup: 0, clearWithGun: 0 };
+}
+
+function countScenarioReach(counts, observed, before, g, cancelled) {
+  const active = observed.pickup ? api.RULES.gunTicks : before.gun;
+  counts.dropExpired += observed.expired;
+  if (before.gun > 0 && g.gun === api.RULES.gunTicks - 1) counts.secondPickup += observed.pickup;
+  if (active > 0 && g.gun === 0 && g.lives < before.lives) counts.gunLostWithLife += 1;
+  if (active > 1 && g.level.number > before.level && g.gun === active - 1) counts.clearWithGun += 1;
+
+  // These target scripts spend the ordinary shot on the first drop. Compare
+  // actual targets only on ticks where the sole shots in play were wave lanes.
+  const spent = observed.lanes.concat(observed.fresh).some((lane) => !g.shots.includes(lane));
+  if (!before.onlyWaves || observed.ordinaryFired || !spent || g.lives < before.lives) return;
+  if (g.events.includes('kill') && before.hunters.some((hunter) => !g.hunters.includes(hunter))) counts.waveHunter += 1;
+  if (before.hives.some(([hive, hp]) => hive.hp < hp)) counts.waveHive += 1;
+  if (cancelled) counts.waveProjectile += 1;
+}
+
 // Runs the flow up to the tick limit, counting only steps taken while playing.
 // Returns a digest checkpoint every CHECK game ticks.
 function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
@@ -171,7 +267,8 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
   let maxLevel = 1;
   const reach = { shooterFire: 0, hit: 0, cancel: 0 };
   const powerUpReach = { drop: 0, pickup: 0, wave: 0 };
-  let before = null;
+  const scenarioReach = emptyScenarioReach();
+  const powerUpScenario = Object.hasOwn(scenarioReach, scenario);
   for (let i = 0; ticks < tickLimit && i < STEPS * 3; i++) {
     let step;
     if (flow.mode === 'title') step = { enter: true };
@@ -180,18 +277,30 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
     else if (!setUp) {
       if (scenario === 'hive') hiveSetup(flow);
       else if (scenario === 'shooter') shooterSetup(flow);
+      else if (powerUpScenario) powerUpScenarioSetup(flow, scenario);
       else powerUpSetup(flow);
       setUp = true;
-      step = scenario === 'hive' ? { dx: 0, dy: 0, fire: true } : (scenario === 'shooter' ? shooterInput(0) : powerUpInput(0));
+      if (scenario === 'hive') step = { dx: 0, dy: 0, fire: true };
+      else if (scenario === 'shooter') step = shooterInput(0);
+      else if (powerUpScenario) step = powerUpScenarioInput(scenario, 0);
+      else step = powerUpInput(0);
     } else if (scenario === 'hive' && ticks < 60) step = { dx: 0, dy: 0, fire: true };
     else if (scenario === 'shooter') step = shooterInput(ticks);
     else if (scenario === 'power-up') step = powerUpInput(ticks);
+    else if (powerUpScenario) step = powerUpScenarioInput(scenario, ticks);
     else step = input(i);
     const playing = flow.mode === 'playing';
-    before = playing && flow.game !== null ? { game: flow.game, tick: flow.game.tick } : null;
+    const g = flow.game;
+    const before = playing && g !== null ? { game: g, tick: g.tick, gun: g.gun } : null;
+    if (before !== null && powerUpScenario) Object.assign(before, {
+      lives: g.lives, level: g.level.number, onlyWaves: g.shots.every((shot) => shot.wave !== undefined),
+      hunters: g.hunters.slice(), hives: g.hives.map((hive) => [hive, hive.hp]),
+    });
     // A tick that starts with a projectile in flight is replayed on copies (see reachOf).
     const start = before !== null && Array.isArray(flow.game.bolts) && flow.game.bolts.length > 0 ? structuredClone(flow.game) : null;
-    game.flowStep(flow, step);
+    let observed = null;
+    if (before !== null && !reproduce && Array.isArray(g.powerUps)) observed = stepObservingPowerUps(game, flow, step);
+    else game.flowStep(flow, step);
     if (reproduce && flow.game !== null && !tuned.has(flow.game)) {
       flow.game.tuning = Object.assign({}, reproduce.tuning);
       tuned.add(flow.game);
@@ -199,18 +308,21 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
     for (const e of flow.events) seen[e] = (seen[e] || 0) + 1;
     if (flow.game !== null) maxLevel = Math.max(maxLevel, flow.game.level.number);
     if (reproduce && flow.game !== null) assertReproducible(flow, reproduce, 'step ' + i);
+    let cancelled = false;
     if (before !== null && flow.game !== null) {
       if (flow.events.includes('shooterFire')) reach.shooterFire += 1;
       if (start !== null) {
         const found = reachOf(game, start, step, before, flow);
         if (found.hit) reach.hit += 1;
         if (found.cancel) reach.cancel += 1;
+        cancelled = found.cancel;
       }
     }
-    if (before !== null && flow.game === before.game && flow.game.tick === before.tick + 1) {
-      if (flow.events.includes('powerUp')) powerUpReach.drop += 1;
-      if (flow.events.includes('powerUpTaken')) powerUpReach.pickup += 1;
-      if (flow.events.includes('fire') && flow.game.shots.some((shot) => shot.wave === before.tick)) powerUpReach.wave += 1;
+    if (observed !== null && flow.game === before.game && g.tick === before.tick + 1) {
+      powerUpReach.drop += observed.drop;
+      powerUpReach.pickup += observed.pickup;
+      if (flow.events.includes('fire') && (before.gun > 0 || observed.pickup > 0) && observed.fresh.length > 0) powerUpReach.wave += 1;
+      if (powerUpScenario) countScenarioReach(scenarioReach, observed, before, g, cancelled);
     }
     const json = JSON.stringify([flow.mode, flow.game !== null && reproduce ? projected(flow.game, reproduce.drop) : flow.game, flow.rng]);
     chain = crypto.createHash('sha256').update(chain + json).digest('hex');
@@ -219,7 +331,7 @@ function digests(game, { seed, skill, scenario }, input, tickLimit, reproduce) {
       if (ticks % CHECK === 0) marks.push(chain.slice(0, 16));
     }
   }
-  return { marks: marks, ticks: ticks, events: seen, level: maxLevel, reach: reach, powerUpReach: powerUpReach };
+  return { marks: marks, ticks: ticks, events: seen, level: maxLevel, reach: reach, powerUpReach: powerUpReach, scenarioReach: scenarioReach };
 }
 
 const RUNS = [];
@@ -228,6 +340,12 @@ for (const skill of SKILLS) RUNS.push({ key: 'hive:7/' + skill, seed: 7, skill: 
 // The runs S2 adds. They have shooters, so they are included for S2 and S3.
 const SCENARIO_RUNS = SKILLS.map((skill) => ({ key: 'shooter:11/' + skill, seed: 11, skill: skill, scenario: 'shooter' }));
 const POWER_UP_RUNS = [2, 59, 8].map((seed, skill) => ({ key: 'power-up:' + seed + '/' + skill, seed, skill, scenario: 'power-up' }));
+// Seed 2 rolls a drop on the first hunter. Seed 3 also rolls a drop on the
+// second hunter, so both pickups use the unmodified EASY drop share.
+const POWER_UP_SCENARIOS = Object.keys(emptyScenarioReach()).map((scenario) => {
+  const seed = scenario === 'secondPickup' ? 3 : 2;
+  return { key: scenario + ':' + seed + '/0', seed, skill: 0, scenario };
+});
 
 const INPUT_PIN = {
   "1/0": "6803b8b290d6ea34defc350bb55026e4d84ec44c104c43bab584956842b54870",
@@ -252,6 +370,16 @@ const SCENARIO_INPUT_PIN = {
 };
 
 const POWER_UP_INPUT_PIN = '9f67ff9dba6b762f9ffcf9c4677123455e348ae5499327354fd347761ff18539';
+
+const POWER_UP_SCENARIO_INPUT_PIN = {
+  'waveHunter:2/0': '9f67ff9dba6b762f9ffcf9c4677123455e348ae5499327354fd347761ff18539',
+  'waveHive:2/0': '9f67ff9dba6b762f9ffcf9c4677123455e348ae5499327354fd347761ff18539',
+  'waveProjectile:2/0': '05faf8907644e73282a286c591db92c10e8172764f9868e23fd54e41093730b1',
+  'dropExpired:2/0': '88252c84a03aedc71032d7209c0af4f7eab641f432f35cf4de236c5e35515295',
+  'gunLostWithLife:2/0': '96b11d347dba2efd0295fdd8e009daabbd7e07c05281e4de469afa3bf9d90f27',
+  'secondPickup:3/0': '3b701f3120e8381241714fd9504ec03eb04d54edf6cc69b3bdd205a240ba372c',
+  'clearWithGun:2/0': '9f67ff9dba6b762f9ffcf9c4677123455e348ae5499327354fd347761ff18539',
+};
 
 const EXPECTED_S1 = {
   '1/0': ['6c18db33cbf2aa9a', 'cf2446661e532fd0', '93b6c3e9604190af', 'c75da7c6e6d0a52d', '8eee0cd5e093345d', '52ae746f7e226064', '687246a08a46d310', '7a8b0018749be538'],
@@ -307,12 +435,20 @@ const EXPECTED_S3 = {
   'power-up:2/0': ['a9b6c6bb24078d4c', '08f2d7a92be906b7', '8dd78a7accbe090e', 'fec3a1f65e571647', 'ed1ad97c5b684354', '3e2092bc001612f1', '0c2428b56ba41e62', 'd47281817c2959fd'],
   'power-up:59/1': ['120bba392857e09b', 'f16a05ec12d64e2d', '016e20fe13de0aa4', '25a58512b3f521c4', '6c948b364de0de1e', '0c6bb83b29858545', '11e75c6bfb583d51', '92b1c59aeb9937b5'],
   'power-up:8/2': ['bad13832cb0be3bb', '6620bd7fc273cc39', '28605c84c2742818', '115dbc55dde12341', 'c33e7bee6f79df72', 'df533e2607fd5aeb', '8222fb20bd6b08b8', '691a6f2857952d40'],
+  'waveHunter:2/0': ['0eb982e3c8471ff4', '52cd8f9743028350', '0d8c27d9ab2fba77', '52a4daf0cd4c6079', 'ca26e794b5d83561', 'adedff44cd12c45e', '75f9e3bd2c07c9eb', 'f6cb966e50fb6a78'],
+  'waveHive:2/0': ['5d0abbd9fcb58aa6', 'b6945451c7a53771', 'ccef83713c22fa87', 'f771db0b2c2feb51', '3c88946fadefc24e', 'b1c6c5cfe011eb63', '4bce0dbceba505b4', '211714f9a0c1a416'],
+  'waveProjectile:2/0': ['3dad4d69abbab939', '2fba1102c2cf1f23', 'bce4cef3fcc4ae28', '354beb520edee688', 'c6677c60b597a142', 'e9676284fd56db22', 'ae31621b37ded8e5', '09b2087a63c53fae'],
+  'dropExpired:2/0': ['ac2e1991c8873842', '052b1a0deedd9ce9', 'a51810272e3ca980', 'b2fc0613666d6623', '044627d6581168e9', '31330600a141b70f', 'c27906766a0bf04c', '64a4f08755e9d6d0'],
+  'gunLostWithLife:2/0': ['e839f75077d80ab6', '827808b5c5d8cfbd', 'ed1ad146f22dfe45', 'e7472e6110cef16d', '03492c5f49b2f869', 'd38dfc81be0dde3b', '0cf7bb0a0bccc0f5', '7e1b0bf0f367ad20'],
+  'secondPickup:3/0': ['19c327d1e82536c0', '457f45dbb7a904a2', '8d17aae61423464a', 'ed08b6ac00f3d964', 'b1a4b6cf8a811c0a', 'bd68447900738f15', '1a298eb729f0d649', '7258be4518b5ef4b'],
+  'clearWithGun:2/0': ['6208ddb47c240419', 'cfb97eb2bb20a528', '071b0c88ff5d8609', '05ccb52be01a7798', '53e6d6dbaa5b9cbb', 'c20cdc1f433a04d7', '78a5d6b3123d5b75', '2ef07764a988939e'],
 };
 
 function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reproduce = null, reach = null, powerUpReach = null } = {}) {
   const { key, seed, skill, scenario } = run;
   const scriptSeed = seed * 7 + skill;
   const input = inputScript(scriptSeed);
+  const scenarioRun = Object.hasOwn(POWER_UP_SCENARIO_INPUT_PIN, key);
   let samples;
   let expectedPin;
   if (scenario === 'shooter') {
@@ -321,6 +457,9 @@ function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reprod
   } else if (scenario === 'power-up') {
     samples = Array.from({ length: STEPS }, (_, i) => powerUpInput(i));
     expectedPin = POWER_UP_INPUT_PIN;
+  } else if (scenarioRun) {
+    samples = Array.from({ length: STEPS }, (_, i) => powerUpScenarioInput(scenario, i));
+    expectedPin = POWER_UP_SCENARIO_INPUT_PIN[key];
   } else {
     samples = Array.from({ length: 6000 }, (_, i) => input(i));
     expectedPin = INPUT_PIN[key];
@@ -343,6 +482,17 @@ function checkedDigests(run, { inputScript = scripted, tickLimit = STEPS, reprod
   if (scenario === 'power-up') {
     assert.deepEqual(got.powerUpReach, { drop: 1, pickup: 1, wave: 1 }, key + ': the first shot creates a drop and the next step takes it and fires a wave');
   }
+  if (scenarioRun) {
+    const expected = { ...emptyScenarioReach(), [scenario]: 1 };
+    if (scenario === 'clearWithGun') expected.waveHive = 1;
+    if (scenario === 'secondPickup') expected.waveHunter = 1;
+    assert.deepEqual(got.scenarioReach, expected, key + ': real power-up scenario reach');
+    assert.deepEqual(got.powerUpReach, {
+      drop: scenario === 'secondPickup' ? 2 : 1,
+      pickup: scenario === 'secondPickup' ? 2 : Number(scenario !== 'dropExpired'),
+      wave: Number(scenario !== 'dropExpired' && scenario !== 'gunLostWithLife'),
+    }, key + ': drops, pickups and launches');
+  }
   return got.marks;
 }
 
@@ -353,7 +503,7 @@ function recordDigests(options) {
   const noShooters = options?.reproduce === REPRODUCE_S1;
   const runs = [...RUNS];
   if (!noShooters) runs.push(...SCENARIO_RUNS);
-  if (!options?.reproduce) runs.push(...POWER_UP_RUNS);
+  if (!options?.reproduce) runs.push(...POWER_UP_RUNS, ...POWER_UP_SCENARIOS);
   for (const run of runs) recorded[run.key] = checkedDigests(run, { ...options, reach, powerUpReach });
   if (!noShooters) {
     // Keep the S2 features alive in both comparisons that include shooters.
@@ -470,7 +620,7 @@ if (process.env.KIPES_RECORD) {
   // F2: the reach counters, each on a one-tick fixture in a small open room (13 by 5, the player at 5,2, HARD).
   // The room is made by the stand-in's createFlow, so the tick is a real flow step of the real game.
   const idle = () => ({ dx: 0, dy: 0, fire: false });
-  const fixtureDigests = (setup, input = idle) => digests(Object.assign({}, api, {
+  const fixtureDigests = (setup, input = idle, after = () => {}) => digests(Object.assign({}, tampered(after), {
     createFlow(seed) {
       const f = api.createFlow(seed);
       f.mode = 'playing';
@@ -518,6 +668,28 @@ if (process.env.KIPES_RECORD) {
     assert.deepEqual(fixtureDigests((g) => {
       g.powerUps.push({ x: 6, y: 2, left: 1 });
     }, () => ({ dx: 1, dy: 0, fire: true })).powerUpReach, { drop: 0, pickup: 1, wave: 1 });
+  });
+
+  test('F2, item 18: a wave counts even when all three lanes spend at launch', () => {
+    const got = fixtureDigests((g) => {
+      g.gun = 449;
+      g.hunters = [1, 2, 3].map((y) => ({ x: 6, y, wait: 1000 }));
+    }, () => ({ dx: 0, dy: 0, fire: true }), (flow) => {
+      assert.equal(flow.game.hunters.length, 0);
+      assert.equal(flow.game.shots.length, 0);
+      assert.ok(flow.events.includes('fire'));
+    });
+    assert.equal(got.powerUpReach.wave, 1);
+  });
+
+  test('F2, item 18: cue tags and a stray fresh marker do not count as power-up reach', () => {
+    for (const gun of [0, 449]) {
+      const got = fixtureDigests((g) => { g.gun = gun; }, idle, (flow) => {
+        flow.events.push('powerUp', 'powerUpTaken', 'fire');
+        flow.game.shots.push({ ...aShot(6, 3, 2), wave: flow.game.tick - 1, part: 0 });
+      });
+      assert.deepEqual(got.powerUpReach, { drop: 0, pickup: 0, wave: 0 });
+    }
   });
 
   test('item 6: the digests tell seeds, skills and scripts apart', () => {

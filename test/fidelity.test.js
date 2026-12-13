@@ -347,7 +347,7 @@ test('item 20: the rules and reconciliation record current verification and outs
   const count = /\b(\d+) tests, (\d+) pass, 0 fail\b/.exec(rec);
   assert.ok(count && count[1] === count[2] && Number(count[1]) > 692);
   assert.match(rec, /NOT_CHECKED.*owner playtest from disk.*independent S3 code review/);
-  assert.match(rec, /18 real-share runs, each with 2,000 playing ticks and eight checkpoints/);
+  assert.match(rec, /25 real-share runs, each with 2,000 playing ticks and eight checkpoints/);
 });
 
 test('item 20: D-12 records the first values, superseded rules and S2 playtest, with AL-4 recorded separately', () => {
