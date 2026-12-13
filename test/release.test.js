@@ -58,7 +58,7 @@ test('item 10: docs/fidelity.md has the scrolling rules, WLD-3 and WLD-4 annotat
   for (let i = 1; i <= 9; i++) {
     const line = section.split('\n').find((l) => l.startsWith('| SCL-' + i + ' | '));
     assert.ok(line, 'SCL-' + i + ' has a row');
-    assert.ok(line.includes('| OWNER (D-11) | ACCEPT |') !== line.includes('| ASSUMED | OPEN |'), 'SCL-' + i + ' is an owner rule or a builder choice');
+    assert.ok(line.includes('| OWNER (D-11) | ACCEPT |') !== line.includes('| ASSUMED | ACCEPT |'), 'SCL-' + i + ' is an owner rule or a builder choice the owner accepted (D-13)');
   }
   for (const word of ['glideOffset', 'noteScroll', 'glideFrame', 'playingScreen', 'STEP', 'first value']) assert.ok(section.includes(word), 'the notes mention ' + word);
   const rec = doc.slice(doc.indexOf('\n## v0.2.1 reconciliation (D-11)'));

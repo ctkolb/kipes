@@ -323,8 +323,15 @@ item cannot be done without touching an excluded area, STOP and ask.
 
 **S3 owner playtest (2026-12-12).** The owner opened `index.html` from disk at commit `199abcf604cb2b1e666ba57893ce3ac6d2f4a1e5` in Firefox 162.0 (aarch64), played EASY, NORMAL and HARD, got the power-up and used the wave gun. The owner said "the wave gun was good" and "It was all great." No value was changed. The owner did not describe the scroll modes, the sound, the narrow-view top row or the per-case detail, so this record makes no claim about them.
 
+## D-13 — 2026-12-13 — Owner review of the v0.2.0 and v0.2.1 builder rules; Chrome and Safari playtest
+
+**Rules accepted.** The owner reviewed the eleven rules that were `ASSUMED` and `OPEN` in `docs/fidelity.md`: PAU-2, SND-2, SND-3, DIF-2, SCO-3, SCO-4, WLD-2, WLD-4, FCE-2 and FNT-2 (v0.2.0, D-9) and SCL-9 (v0.2.1, D-11). The owner said "All 11 tested." Each is now `ACCEPT`; rule text is unchanged. No rule in `docs/fidelity.md` is `OPEN` any more.
+
+**Browser playtest.** The owner played the v0.3.0 build in Google Chrome 158.0.8127.109 (Official Build, arm64) and Safari 27.2 (22625.2.8.11.9) on macOS, with the version screens shown in chat, and said it "went well" and that there were no timing issues. The statement does not say which difficulty levels, scroll modes or font sizes were played, nor whether the page was opened from disk; this record claims none of those.
+
+**Follow-up.** Testing the rules prompted a scoring change: a multiplier based on how much of the maze is shown. It is filed as a GitHub issue for a future version and changes no rule here.
+
 ## Pending
 
 - None for OG-1; see D-3.
-- v0.2.0 (D-9): owner review of the rules marked OPEN in `docs/fidelity.md`. The owner has played v0.2.0 (D-10); whether that covered all three difficulty levels and the sound effects is not recorded.
-- v0.2.1 (D-11): the owner's observation (DoD item 9) is recorded in D-11 for Firefox only; other browsers are not observed.
+- None for D-9 or D-11: the owner accepted the open rules and played in Chrome and Safari (D-13).
