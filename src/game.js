@@ -447,6 +447,7 @@
     return s;
   }
 
+  const TITLE_MENU = { x: 29, y: 11, right: 53 };
   const TITLE_LABELS = Object.freeze(['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES', 'ABOUT']);
   const PROFILE_LINK = Object.freeze({ x: 60, y: 22, label: 'GITHUB.COM/CTKOLB', path: 'ctkolb' });
   const ACODER_LINK = Object.freeze({ x: 53, y: 13, label: 'ACODER', path: 'ctkolb/acoder/' });
@@ -487,12 +488,12 @@
 
     for (let i = 0; i < TITLE_LABELS.length; i++) {
       const on = i === cursor;
-      if (on) put(b, 29, 11 + i, 0x10, attr(14, 0));
-      text(b, 31, 11 + i, TITLE_LABELS[i], attr(on ? 15 : 7, 0));
+      if (on) put(b, TITLE_MENU.x, TITLE_MENU.y + i, 0x10, attr(14, 0));
+      text(b, 31, TITLE_MENU.y + i, TITLE_LABELS[i], attr(on ? 15 : 7, 0));
       if (i === 1) {
-        if (on) put(b, 44, 11 + i, 0x11, attr(14, 0));
-        text(b, 46, 11 + i, skill.name, attr(on ? 15 : 7, 0));
-        if (on) put(b, 47 + skill.name.length, 11 + i, 0x10, attr(14, 0));
+        if (on) put(b, 44, TITLE_MENU.y + i, 0x11, attr(14, 0));
+        text(b, 46, TITLE_MENU.y + i, skill.name, attr(on ? 15 : 7, 0));
+        if (on) put(b, 47 + skill.name.length, TITLE_MENU.y + i, 0x10, attr(14, 0));
       }
     }
 
@@ -597,6 +598,30 @@
     if (entering) centreText(b, 21, 'NEW HIGH SCORE - TYPE YOUR INITIALS AND PRESS ENTER', attr(14, 0));
     else centreText(b, 21, 'PRESS ENTER TO CONTINUE', attr(15, 0));
     return b;
+  }
+
+  const ENTRY_BUTTONS = [
+    { x: 18, width: 9 }, { x: 28, width: 9 }, { x: 38, width: 9 },
+    { x: 52, width: 8, label: 'OK' }, { x: 62, width: 8, label: 'SKIP' },
+  ];
+
+  function promptRow(b, row, label, colour) {
+    text(b, 2, row, ' '.repeat(b.cols - 4), attr(7, 0));
+    centreText(b, row, label, attr(colour, 0));
+  }
+
+  function touchPrompts(b, mode, slots) {
+    if (mode === 'scores' || mode === 'about') promptRow(b, 20, 'TAP TO RETURN', 15);
+    if (mode === 'gameover') promptRow(b, 21, 'TAP TO CONTINUE', 15);
+    if (mode !== 'entry') return;
+    promptRow(b, 20, 'TAP LETTERS THEN OK OR SKIP', 14);
+    promptRow(b, 21, '', 7);
+    ENTRY_BUTTONS.forEach(function (button, i) {
+      const label = button.label || slots[i];
+      const left = button.x + Math.floor((button.width - label.length) / 2);
+      for (let row = 21; row <= 22; row++) text(b, button.x, row, ' '.repeat(button.width), attr(15, 1));
+      text(b, left, 22, label, attr(15, 1));
+    });
   }
 
   // The score table on its own, reached from the title.
@@ -2963,6 +2988,7 @@
           if (target === null || contacts.has(id) || contacts.size >= limit) continue;
           const start = { x, y, target, time: event.timeStamp, tap: true };
           contacts.set(id, start);
+          if (target === 'field') touch.active = true;
           if (target === 'field' && !touch.stick) touch.stick = start;
           continue;
         }
@@ -3451,6 +3477,7 @@
       if (drawGlide(view)) return;
       const scale = inPlay() ? view.scale : auto;
       const next = screenFor(flow, view);
+      if (touch.active) touchPrompts(next, flow.mode, touch.slots);
       const width = next.cols * CELL_W * scale;
       const height = next.rows * CELL_H * scale;
       if (glideOn) {
@@ -3486,16 +3513,33 @@
       }
     }
 
+    // Keep blanks independent on the buttons. The existing editor and
+    // score preview only see the compact name, including on a keyboard save.
+    function applyTap(input, action) {
+      if (action === 'hud') input.pause = true;
+      else if (action === 'return' || action === 'OK') input.enter = true;
+      else if (action === 'SKIP') input.escape = true;
+      else if (flow.mode === 'entry') {
+        const alphabet = '_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        const slots = touch.slots;
+        slots[action] = alphabet[(alphabet.indexOf(slots[action]) + 1) % alphabet.length];
+        input.typed = Array(flow.entry.length).fill('Backspace').concat(slots.join('').replace(/_/g, '').split(''));
+      } else {
+        flow.cursor = action;
+        input.enter = action !== (flow.mode === 'title' ? 2 : 1);
+      }
+    }
+
     function tick() {
       const mode = flow.mode;
+      const keyboard = keys.pressed.length || keys.typed.length;
       const input = sampleInput(keys, touch);
-      if (touch.actions.length) {
-        const action = touch.actions.shift();
-        if (action === 'hud') input.pause = true;
-        if (action === 'resume') input.enter = true;
-      }
+      if ((!keyboard || mode === 'playing') && touch.actions.length) applyTap(input, touch.actions.shift());
       flowStep(flow, input);
       if (mode !== flow.mode) touch.reset();
+      if (flow.mode === 'entry' && (mode !== 'entry' || keyboard)) {
+        touch.slots = flow.entry.padEnd(RULES.nameLength, '_').split('');
+      }
       if (mode === 'playing' && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
       noteView();
       const name = soundFor(flow.events, flow.settings);
@@ -3532,16 +3576,30 @@
       if (!cell) return null;
       const { cx, cy } = cell;
       if (flow.mode === 'playing') return cy === 0 ? 'hud' : 'field';
+      const link = linkAt(cx, cy);
+      if (link) return link;
+      if (flow.mode === 'title' && cx >= TITLE_MENU.x && cx <= TITLE_MENU.right) {
+        const row = cy - TITLE_MENU.y;
+        if (row >= 0 && row < TITLE_ITEMS) return row;
+      }
       if (flow.mode === 'paused') {
         const box = pauseBox(shown);
-        if (cx > box.x0 && cx < box.x0 + box.w - 1 && cy === box.y0 + 3) return 'resume';
+        const row = cy - box.y0 - 3;
+        if (cx > box.x0 && cx < box.x0 + box.w - 1 && row >= 0 && row < PAUSE_ITEMS) return row;
       }
-      return null;
+      if (flow.mode === 'entry' && touch.active && (cy === 21 || cy === 22)) {
+        const slot = ENTRY_BUTTONS.findIndex(b => cx >= b.x && cx < b.x + b.width);
+        if (slot >= 0) return ENTRY_BUTTONS[slot].label || slot;
+      }
+      if (flow.mode === 'about' || flow.mode === 'scores' || flow.mode === 'gameover') return 'return';
+      return 'blank';
     }
 
     function activate(target) {
-      if (target === 'field') touch.shots++;
-      else touch.actions.push(target);
+      touch.active = true;
+      if (target === PROFILE_LINK || target === ACODER_LINK) openLink(target);
+      else if (target === 'field') touch.shots++;
+      else if (target !== 'blank') touch.actions.push(target);
     }
 
     function onClick(event) {
@@ -3565,6 +3623,7 @@
     win.addEventListener('resize', function () { touch.reset(); draw(true); });
     win.addEventListener('keydown', function (event) {
       speaker.wake();
+      touch.active = false;
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
     });
     win.addEventListener('keyup', function (event) {
