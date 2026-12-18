@@ -576,3 +576,21 @@ The v0.3.0 brief and first values are in `docs/decisions.md` D-12. Rows below us
 **Recorded state.** S3 re-derived the archived S1 and S2 checkpoints and reproduced their marks with each required zero-share override. The two earlier literals and both earlier input pins are byte-identical. S3 records 25 real-share runs, each with 2,000 playing ticks and eight checkpoints. AL-4 in `docs/accepted-limits.md` records the limits of the legacy shooter reach counters.
 
 **NOT_CHECKED.** Sound heard by a person, the scroll modes in S3, the narrow-view top row with the gun running, other browsers, and frame pacing. The S3 owner playtest from disk (item 21) is recorded in D-12 and covers one browser and three difficulty levels. Two independent reviews covered the S3 code, one by Claude Fable 5.2 and one by GPT-6.2 Sol. Their LOW and MEDIUM findings were closed or decided by the owner. The S2 playtest is recorded separately in D-12.
+
+## v0.4.0 rules (D-14)
+
+Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/). S1 changes the title and adds two links. The v0.3.0 game rules still apply.
+
+| Item | S1 rule | Tests |
+|---|---|---|
+| 1 | The page and title screen say Kipes. Internal identifiers and the keys `mazearcade_scores` and `mazearcade_settings` stay unchanged so saves from v0.2.0 through v0.3.0 still load. | links, store, release |
+| 2–3 | ABOUT comes last on the title menu. It explains the 1982 inspiration without naming the game and links ACODER to the project above. Enter or Escape returns to the title with ABOUT selected. | menus, view, links, release |
+| 4 | [GITHUB.COM/CTKOLB](https://github.com/ctkolb) sits at the bottom right of the title screen. Only a click on a visible link opens its destination in a new tab with `noopener`. | links |
+| 10–11 | Keep desktop controls, fixed ticks, seeded simulation and whole-pixel bitmap rendering. The single classic script runs from disk without dependencies, a build step or network requests. | about, characterization, arch, static |
+| 12 | Keep the displayed version at 0.3.0 during S1. Record the brief in D-14. | release, fidelity |
+
+## v0.4.0 reconciliation (D-14)
+
+At `d4a920b`, 757 tests passed under `node --test`. The desktop tests cover the original four menu actions and the pause hint. A stand-in browser checks both URLs, link boundaries and new-tab arguments. The game state digests and static ban lists are unchanged.
+
+**Pending for S1.** Reviewer assessment and owner playtest (item 13). The stand-in cannot show whether a browser opens the tabs or how the game feels. Touch controls, mobile browser support and the version bump belong to S2.

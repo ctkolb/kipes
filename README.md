@@ -1,4 +1,6 @@
-# Maze arcade
+# Kipes
+
+Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
 
 A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
 
@@ -7,6 +9,8 @@ Version 0.3.0. Walking and shooting across the maze are faster, hunter pace and 
 ## Play
 
 Open `index.html` directly from disk (`file://`) in a current desktop browser. Nothing is downloaded or installed.
+
+Choose **ABOUT** at the end of the title menu to read what inspired Kipes. Click **ACODER** there to visit the project, or press Enter or Esc to return to the title menu. Click [GITHUB.COM/CTKOLB](https://github.com/ctkolb) in the bottom-right corner of the title screen to visit the author's profile. Each link opens in a new tab. The game itself makes no network requests.
 
 Destroy every hive to clear the level. Later levels add hives and increase hunter pressure. A hunter that touches you or a projectile that reaches you costs a life.
 
@@ -48,6 +52,8 @@ SETTINGS on the title screen, or in the pause menu:
 ### Scores and saved data
 
 On NORMAL, destroying an ordinary hunter scores 10, a shooter 25 and a hive 100. Clearing a level scores 250 times the level number. EASY scores half, rounded down for a shooter, and HARD double. The leaderboard keeps the ten best games and asks for three initials when your score makes the list.
+
+The rename to Kipes keeps the internal identifiers (including `MazeArcade`) and both storage keys so saves from v0.2.0 through v0.3.0 still load.
 
 The leaderboard and the settings are saved in the browser as cookies (`mazearcade_scores`, `mazearcade_settings`) and, under the same names, in local storage. The second copy is there because some browsers, Chrome among them, keep no cookies for a page opened from disk. Nothing is sent anywhere. Clearing the site data of the page resets both.
 

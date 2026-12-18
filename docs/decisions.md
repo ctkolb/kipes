@@ -331,7 +331,23 @@ item cannot be done without touching an excluded area, STOP and ask.
 
 **Follow-up.** Testing the rules prompted a scoring change: a multiplier based on how much of the maze is shown. It is filed as a GitHub issue for a future version and changes no rule here.
 
+## D-14 — 2026-12-17 — Kipes v0.4.0 confirmed brief, revision 1
+
+Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
+
+```text
+# Kipes v0.4.0 objective brief, revision 1 (confirmed by owner 2026-12-17, 2026-12-17)
+Objective: release v0.4.0: rename to Kipes, GitHub link on start screen, phone touch play. Rules unchanged. Deliverable: code changes. Open-ended: no. Tier LOW (max 2 fix rounds).
+Settled at intake: title menu = start screen; ABOUT is last title-menu entry; About text (uppercase glyphs): "KIPES IS INSPIRED OUT OF NOSTALGIA FOR A 1982 GAME WITH A SIMILAR NAME. IT STARTED AS A TEST PROJECT FOR ACODER." ACODER is a tappable/clickable link to https://github.com/ctkolb/acoder/ (new tab, noopener). Start-screen link bottom-right: GITHUB.COM/CTKOLB -> https://github.com/ctkolb (new tab, noopener). README/docs link acoder at the same URL. Visible strings and <title> become Kipes; storage keys mazearcade_* and internal identifiers stay (docs say so). Mobile: Chrome Android and iOS reviewed; non-Chrome touch device (no Chrome/ or CriOS token) gets one-time notice "UNTESTED BROWSER - USE CHROME", play allowed. Touch: hold = 8-way move; tap = fire; second finger taps fire; pause by tapping HUD PAUSE area, resume by tapping RESUME; title and pause entries tappable; initials by touch (tap letter to cycle, tap OK); settings stay keyboard-only (#7). No emulation tooling/devDependency; builder unit-tests input layer; owner playtest on Chrome is the evidence.
+Stages: S1 = A+B (rename, About, link); S2 = C (touch). D holds in every stage. Definition of done items 1-14 as in project-config.md, with the OPEN points above settled.
+Exclusions: #5 #7 #8 #9, tablets, rules/values/maze generator/sound/scoring.
+Glyphs, colours, layouts: approved by owner on each plan sheet.
+```
+
+**S1 implementation (approved option a).** On a click, `openLink` assembles the destination from the HTTPS scheme, the GitHub host and a fixed path. This keeps literal URLs out of the script as required by `test/static.test.js` without shortening its ban lists. The browser opens the selected page in a new tab with `noopener`. The game makes no network request. `test/links.test.js` checks both complete URLs and the arguments to `win.open`.
+
 ## Pending
 
+- D-14 S1 awaits reviewer assessment and the owner playtest (item 13). S2 covers touch play.
 - None for OG-1; see D-3.
 - None for D-9 or D-11: the owner accepted the open rules and played in Chrome and Safari (D-13).
