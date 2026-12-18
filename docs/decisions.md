@@ -360,6 +360,8 @@ The entire HUD row pauses. Taps choose title and pause rows, with SETTINGS highl
 
 Show the notice once per page load on a touch-capable device without either Chrome token. Consume the dismissing tap, mouse click or key including repeats. See AL-5 and AL-6 for the accepted detection limits.
 
+**2026-12-18.** Initials entry and game over each ignore touches that begin in the first half second (15 ticks), so repeated fire taps cannot dismiss either screen. The owner will assess small touch targets (F1) during the phone playtest. View sizing remains issue #8.
+
 ## Pending
 
 - D-14 S2 awaits review and the owner phone playtest (item 13).

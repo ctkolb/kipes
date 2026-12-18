@@ -2789,7 +2789,8 @@
   // END SIMULATION
 
   // ---- INPUT -------------------------------------------------------------
-  // Pure key handling: events in, plain data out. No page access. Held keys
+  // Keyboard sampling and touch input. bindTouch takes the canvas as a
+  // parameter and registers listeners on it. Held keys
   // are kept as a set and sampled once per tick (CTL-5). Every other use of a
   // key is a press: Enter, pause, escape and mute once per key-down (CTL-6),
   // the menu arrows and the zoom keys also on the keyboard's own repeat.
@@ -2972,7 +2973,10 @@
 
     function handle(event) {
       if (event.cancelable) event.preventDefault();
-      if (event.type === 'touchstart') wake();
+      if (event.type === 'touchstart') {
+        if (touch.guardTicks > 0) return;
+        wake();
+      }
       const rect = canvas.getBoundingClientRect();
       for (const point of event.changedTouches) {
         const id = point.identifier;
@@ -3380,7 +3384,7 @@
     const options = opts || {};
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
-    const touch = {};
+    const touch = { guardTicks: 0 };
     const nav = win.navigator || {};
     let notice = (nav.maxTouchPoints > 0 || 'ontouchstart' in win) && !/Chrome\/|CriOS/.test(nav.userAgent || '');
     let dismissedKey = null;
@@ -3543,7 +3547,13 @@
       const input = sampleInput(keys, touch);
       if ((!keyboard || mode === 'playing') && touch.actions.length) applyTap(input, touch.actions.shift());
       flowStep(flow, input);
-      if (mode !== flow.mode) touch.reset();
+      if (mode !== flow.mode) {
+        touch.reset();
+        // Ignore follow-up fire taps for half a second on each end screen.
+        touch.guardTicks = flow.mode === 'entry' || flow.mode === 'gameover' ? RULES.tickHz / 2 : 0;
+      } else if (touch.guardTicks > 0) {
+        touch.guardTicks--;
+      }
       if (flow.mode === 'entry' && (mode !== 'entry' || keyboard)) {
         touch.slots = flow.entry.padEnd(RULES.nameLength, '_').split('');
       }

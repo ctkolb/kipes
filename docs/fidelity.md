@@ -608,4 +608,6 @@ At `d4a920b`, 757 tests passed under `node --test`. The desktop tests cover the 
 
 **S2.** At `b1c0bd7`, `node --test` passed all 775 tests. Fake touch events drive the same seeded games as key input. Tests compare game state at fixed ticks, rendered pixels for prompts and buttons, both link calls and saved data before and after SKIP. The version and records follow this run.
 
+**2026-12-18.** Initials entry and game over each ignore touches that begin in the first half second (15 ticks), so repeated fire taps cannot dismiss either screen. The owner will assess small touch targets (F1) during the phone playtest. View sizing remains issue #8.
+
 **NOT_CHECKED.** Actual phone gestures, tab opening, browser callouts and feel await the owner playtest (item 13). Chrome on Android and iOS is the review target. Tablets are deferred.

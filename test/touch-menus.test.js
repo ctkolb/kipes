@@ -83,6 +83,7 @@ test('7–8: pause box edges and all actions at normal and minimum view', () => 
     p.cell(0, 0); p.cell(left + 1, top + 5);
     assert.equal(p.flow.mode, 'gameover');
     prompt(p, 21, 32, 'TAP TO CONTINUE');
+    for (let i = 0; i < 15; i++) p.tick();
     p.cell(3, 5);
     assert.equal(p.flow.mode, 'title');
     assert.equal(p.bytes(), before);
@@ -99,6 +100,7 @@ test('8 rev 2: SKIP never writes either store, even with remembered initials and
     const before = p.bytes();
     finish(p, 50);
     prompt(p, 20, 26, 'TAP LETTERS THEN OK OR SKIP', 'X9_');
+    for (let i = 0; i < 15; i++) p.tick();
     p.cell(28, 21); p.cell(46, 22);
     assert.equal(p.flow.entry, 'XA');
     prompt(p, 20, 26, 'TAP LETTERS THEN OK OR SKIP', 'X_A');
@@ -110,6 +112,7 @@ test('8 rev 2: SKIP never writes either store, even with remembered initials and
     assert.equal(p.flow.settings.name, 'X9');
     assert.deepEqual(p.flow.scores, api.decodeScores(storage.mazearcade_scores));
     prompt(p, 21, 32, 'TAP TO CONTINUE');
+    for (let i = 0; i < 15; i++) p.tick();
     p.cell(30, 21); assert.equal(p.flow.mode, 'title');
     assert.equal(p.bytes(), before);
   }
@@ -132,6 +135,7 @@ test('8: independent slots wrap, empty OK refuses, short OK saves once, keyboard
   const p = surface();
   finish(p, 50);
   const before = p.bytes();
+  for (let i = 0; i < 15; i++) p.tick();
   for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_') {
     p.cell(18, 21);
     assert.equal(p.flow.entry, ch === '_' ? '' : ch);
@@ -146,9 +150,11 @@ test('8: independent slots wrap, empty OK refuses, short OK saves once, keyboard
   assert.equal(p.flow.mode, 'gameover');
   assert.equal(p.writes.filter(k => k === 'mazearcade_scores').length, 1);
   assert.deepEqual(api.decodeScores(p.storage.mazearcade_scores), [{ name: 'BA', score: 50, skill: 1, level: 1 }]);
+  for (let i = 0; i < 15; i++) p.tick();
   p.cell(10, 10); finish(p, 60);
   p.key('Backspace'); p.key('z');
   p.picture(api.screenFor(p.flow));
+  for (let i = 0; i < 15; i++) p.tick();
   p.cell(5, 5);
   prompt(p, 20, 26, 'TAP LETTERS THEN OK OR SKIP', 'BZ_');
   p.cell(26, 22); p.key('Enter');
