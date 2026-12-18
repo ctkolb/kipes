@@ -982,16 +982,19 @@
 
   const PAUSE_LABELS = Object.freeze(['RESUME', 'SETTINGS', 'END GAME']);
 
+  function pauseBox(b) {
+    const w = 24;
+    const h = 7;
+    return { w, h, x0: Math.floor((b.cols - w) / 2), y0: Math.floor((b.rows - h) / 2) };
+  }
+
   // The playing screen with the pause menu boxed over its middle; row
   // `cursor` of the menu is highlighted.
   function pausedScreen(g, opts, cursor) {
     const at = cursor === undefined ? 0 : cursor;
     if (!Number.isInteger(at) || at < 0 || at >= PAUSE_LABELS.length) throw new RangeError('cursor must be a pause menu row');
     const b = playingScreen(g, opts);
-    const w = 24;
-    const h = 7;
-    const x0 = Math.floor((b.cols - w) / 2);
-    const y0 = Math.floor((b.rows - h) / 2);
+    const { w, h, x0, y0 } = pauseBox(b);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) put(b, x0 + x, y0 + y, 0x20, attr(7, 1));
     }
@@ -2890,9 +2893,9 @@
   // escape or mute as a flag, a menu arrow as menuX or menuY, a zoom key as
   // zoom (each -1, 0 or 1). The typed characters are reported as a list and
   // cleared.
-  function sampleInput(keys) {
-    let dx = 0;
-    let dy = 0;
+  function sampleInput(keys, touch) {
+    let dx = touch && touch.direction ? touch.direction.dx : 0;
+    let dy = touch && touch.direction ? touch.direction.dy : 0;
     for (const name of Object.keys(KEY_VECTORS)) {
       if (keys.held[name] === true) {
         dx += KEY_VECTORS[name][0];
@@ -2907,6 +2910,10 @@
       pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0,
       typed: keys.typed,
     };
+    if (touch && touch.shots > 0) {
+      touch.shots--;
+      out.fire = true;
+    }
     if (keys.pressed.length > 0) {
       const field = PRESS_FIELDS[keys.pressed[0]];
       if (field !== undefined) out[field[0]] = field[1];
@@ -2915,6 +2922,76 @@
     keys.edge = keys.pressed.indexOf('Enter') >= 0;
     keys.typed = [];
     return out;
+  }
+
+  // A contact owns its role until lift. Never promote a firing finger to
+  // steering, or count a drag back to the anchor as a tap.
+  function bindTouch(canvas, touch, targetAt, activate, wake) {
+    const contacts = new Map();
+    const radius = 12;
+    function drop(id) {
+      if (contacts.get(id) === touch.stick) {
+        touch.stick = null;
+        touch.direction = null;
+      }
+      contacts.delete(id);
+    }
+    touch.reset = function () {
+      contacts.clear();
+      touch.direction = touch.stick = null;
+      touch.shots = 0;
+      touch.actions = [];
+    };
+    touch.reset();
+    if (typeof canvas.addEventListener !== 'function') return;
+
+    function handle(event) {
+      if (event.cancelable) event.preventDefault();
+      if (event.type === 'touchstart') wake();
+      const rect = canvas.getBoundingClientRect();
+      for (const point of event.changedTouches) {
+        const id = point.identifier;
+        const x = point.clientX;
+        const y = point.clientY;
+        if (event.type === 'touchcancel' || !Number.isFinite(x) || !Number.isFinite(y)) {
+          drop(id);
+          continue;
+        }
+        const target = targetAt(x - rect.left, y - rect.top);
+        if (event.type === 'touchstart') {
+          const limit = target === 'field' || target === 'hud' ? 2 : 1;
+          if (target === null || contacts.has(id) || contacts.size >= limit) continue;
+          const start = { x, y, target, time: event.timeStamp, tap: true };
+          contacts.set(id, start);
+          if (target === 'field' && !touch.stick) touch.stick = start;
+          continue;
+        }
+        const start = contacts.get(id);
+        if (!start) continue;
+        const dx = x - start.x;
+        const dy = y - start.y;
+        const held = Math.hypot(dx, dy) >= radius;
+        if (held) start.tap = false;
+        if (event.type === 'touchend') {
+          drop(id);
+          const elapsed = event.timeStamp - start.time;
+          if (start.tap && elapsed >= 0 && elapsed <= 250 && target === start.target) activate(target);
+        } else if (start === touch.stick) {
+          const sector = Math.round(Math.atan2(dy, dx) * 4 / Math.PI);
+          touch.direction = held ? DIRS[(sector + 10) % 8] : null;
+        }
+      }
+    }
+    for (const name of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+      canvas.addEventListener(name, handle, { passive: false });
+    }
+    canvas.addEventListener('contextmenu', function (event) {
+      if (fromTouch(event) || (!event.pointerType && contacts.size)) event.preventDefault();
+    });
+  }
+
+  function fromTouch(event) {
+    return event && (event.pointerType === 'touch' || (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents));
   }
 
   // ---- SOUND -------------------------------------------------------------
@@ -3277,6 +3354,7 @@
     const options = opts || {};
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
+    const touch = {};
     const loop = createLoop();
     const store = createStore(win);
     const speaker = createSpeaker(win);
@@ -3410,7 +3488,14 @@
 
     function tick() {
       const mode = flow.mode;
-      flowStep(flow, sampleInput(keys));
+      const input = sampleInput(keys, touch);
+      if (touch.actions.length) {
+        const action = touch.actions.shift();
+        if (action === 'hud') input.pause = true;
+        if (action === 'resume') input.enter = true;
+      }
+      flowStep(flow, input);
+      if (mode !== flow.mode) touch.reset();
       if (mode === 'playing' && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
       noteView();
       const name = soundFor(flow.events, flow.settings);
@@ -3429,16 +3514,44 @@
       win.open(url, '_blank', 'noopener');
     }
 
-    // Links and the HUD pause hint use the same device-pixel grid.
-    function onClick(event) {
-      speaker.wake();
-      if (shown === null || frameScale < 1) return;
-      if (typeof event !== 'object' || event === null || !Number.isFinite(event.offsetX) || !Number.isFinite(event.offsetY)) return;
-      const dpr = ratio();
-      const cx = Math.floor((event.offsetX * dpr) / (CELL_W * frameScale));
-      const cy = Math.floor((event.offsetY * dpr) / (CELL_H * frameScale));
+    function cellAt(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !shown) return null;
+      const cx = Math.floor(x * ratio() / (CELL_W * frameScale));
+      const cy = Math.floor(y * ratio() / (CELL_H * frameScale));
+      if (cx < 0 || cy < 0 || cx >= shown.cols || cy >= shown.rows) return null;
+      return { cx, cy };
+    }
+
+    function linkAt(cx, cy) {
       const link = flow.mode === 'title' ? PROFILE_LINK : flow.mode === 'about' ? ACODER_LINK : null;
-      if (link && cy === link.y && cx >= link.x && cx < link.x + link.label.length) openLink(link);
+      return link && cy === link.y && cx >= link.x && cx < link.x + link.label.length ? link : null;
+    }
+
+    function targetAt(x, y) {
+      const cell = cellAt(x, y);
+      if (!cell) return null;
+      const { cx, cy } = cell;
+      if (flow.mode === 'playing') return cy === 0 ? 'hud' : 'field';
+      if (flow.mode === 'paused') {
+        const box = pauseBox(shown);
+        if (cx > box.x0 && cx < box.x0 + box.w - 1 && cy === box.y0 + 3) return 'resume';
+      }
+      return null;
+    }
+
+    function activate(target) {
+      if (target === 'field') touch.shots++;
+      else touch.actions.push(target);
+    }
+
+    function onClick(event) {
+      if (!event || fromTouch(event)) return;
+      speaker.wake();
+      const cell = cellAt(event.offsetX, event.offsetY);
+      if (!cell) return;
+      const { cx, cy } = cell;
+      const link = linkAt(cx, cy);
+      if (link) openLink(link);
       if (!inPlay() || cy !== 0) return;
       const hud = hudLayout(flow.game, { cols: shown.cols, rows: shown.rows });
       for (let i = 0; i < hud.length; i++) {
@@ -3446,9 +3559,10 @@
       }
     }
 
+    bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);
     draw(true);
-    win.addEventListener('resize', function () { draw(true); });
+    win.addEventListener('resize', function () { touch.reset(); draw(true); });
     win.addEventListener('keydown', function (event) {
       speaker.wake();
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
@@ -3457,6 +3571,7 @@
       releaseKey(keys, event);
     });
     win.addEventListener('blur', function () {
+      touch.reset();
       releaseAll(keys);
       if (pauseFlow(flow)) {
         finishScroll(scroll);
