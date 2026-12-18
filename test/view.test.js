@@ -588,7 +588,7 @@ test('D-9 game-over screen: while the initials are typed the row is shown where 
   assert.equal(table.length, 2, 'the table itself is not changed by drawing');
 });
 
-test('D-9 screenFor: each of the seven modes draws its own screen from the flow', () => {
+test('D-9 screenFor: each of the eight modes draws its own screen from the flow', () => {
   const f = api.createFlow(4);
   f.scores.push({ name: 'CTK', score: 5000, level: 4, skill: 1 });
   f.settings.skill = 2;
@@ -600,6 +600,8 @@ test('D-9 screenFor: each of the seven modes draws its own screen from the flow'
   assert.equal(snap(api.screenFor(f, { cols: 96, rows: 27 })), snap(api.settingsScreen(f.settings, 5, { cols: 96, rows: 27 }, false)));
   f.mode = 'scores';
   assert.equal(snap(api.screenFor(f)), snap(api.scoresScreen(f.scores)));
+  f.mode = 'about';
+  assert.equal(snap(api.screenFor(f)), snap(api.aboutScreen()));
   f.mode = 'title';
   f.cursor = 0;
   api.flowStep(f, { enter: true });
@@ -619,7 +621,7 @@ test('D-9 screenFor: each of the seven modes draws its own screen from the flow'
   f.mode = 'gameover';
   f.rank = 0;
   assert.equal(snap(api.screenFor(f, view)), snap(api.gameOverScreen({ score: 7000, level: 1, skill: 2, scores: f.scores, rank: 0 })));
-  for (const mode of ['settings', 'scores', 'entry', 'gameover', 'title']) {
+  for (const mode of ['settings', 'scores', 'about', 'entry', 'gameover', 'title']) {
     f.mode = mode;
     const b = api.screenFor(f, view);
     assert.deepEqual([b.cols, b.rows], [80, 25], mode + ' is always 80x25');

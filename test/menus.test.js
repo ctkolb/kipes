@@ -53,13 +53,13 @@ function settingsFlow() {
 
 // ---- title menu ----
 
-test('D-9 title: up and down move the cursor over four rows and wrap', () => {
+test('D-9 title: up and down move the cursor over five rows and wrap', () => {
   const f = api.createFlow(1);
   const seen = [];
-  for (let i = 0; i < 5; i++) seen.push(press(f, { menuY: 1 }).cursor);
-  assert.deepEqual(seen, [1, 2, 3, 0, 1]);
+  for (let i = 0; i < 6; i++) seen.push(press(f, { menuY: 1 }).cursor);
+  assert.deepEqual(seen, [1, 2, 3, 4, 0, 1]);
   assert.deepEqual(f.events, ['menu'], 'a move blips');
-  assert.equal(press(f, { menuY: -1 }, 2).cursor, 3, 'up from the first row wraps to the last');
+  assert.equal(press(f, { menuY: -1 }, 2).cursor, 4, 'up from the first row wraps to the last');
   assert.equal(f.mode, 'title');
   assert.equal(f.game, null);
 });
@@ -463,6 +463,7 @@ test('D-9 entry: a score that does not make a full table goes straight to game o
 test('D-9, ARC-4: a run through every mode stays plain data, and a clone taken mid-run ends identical', () => {
   const script = [
     { menuY: 1 }, { menuX: 1 }, { menuY: 1 }, { enter: true }, { menuY: 1 }, { menuX: 1 }, { escape: true },
+    { menuY: 1 }, { enter: true }, { escape: true },
     { menuY: 1 }, { enter: true }, { escape: true }, { menuY: 1 }, { enter: true },
     { dx: 1 }, { fire: true }, { zoom: 1 }, { pause: true }, { menuY: 1 }, { enter: true }, { menuY: 1 }, { enter: true }, { escape: true },
     { menuY: -1 }, { enter: true }, { dx: -1, fire: true }, { mute: true },
@@ -487,7 +488,7 @@ test('D-9, ARC-4: a run through every mode stays plain data, and a clone taken m
   press(f, { enter: true });
   modes.add(f.mode);
   assert.deepEqual(copy(f), f);
-  assert.deepEqual(Array.from(modes).sort(), ['entry', 'gameover', 'paused', 'playing', 'scores', 'settings', 'title']);
+  assert.deepEqual(Array.from(modes).sort(), ['about', 'entry', 'gameover', 'paused', 'playing', 'scores', 'settings', 'title']);
 });
 
 // ---- item 16: the HUNTER FIRES row ----

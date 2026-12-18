@@ -176,15 +176,15 @@ test('titleScreen only uses codes that have a glyph', () => {
 test('titleScreen shows the title, the menu, the premise and a frame', () => {
   const t = game.titleScreen();
   const rows = Array.from({ length: 25 }, (_, y) => rowText(t, y));
-  const titleText = 'M A Z E   A R C A D E';
+  const titleText = 'K I P E S';
   const titleRow = rows.findIndex((r) => r.includes(titleText));
   assert.ok(titleRow >= 0, 'title row');
   const left = rows[titleRow].indexOf(titleText);
   const right = 80 - (left + titleText.length);
   assert.ok(Math.abs(left - right) <= 1, 'title is centred (left ' + left + ', right ' + right + ')');
-  const menu = ['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES'].map((label) => rows.findIndex((r) => r.includes(label)));
-  assert.ok(menu.every((y) => y > titleRow), 'the four menu rows, below the title');
-  assert.deepEqual(menu, [menu[0], menu[0] + 1, menu[0] + 2, menu[0] + 3], 'on four rows in that order');
+  const menu = ['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES', 'ABOUT'].map((label) => rows.findIndex((r) => r.includes(label)));
+  assert.ok(menu.every((y) => y > titleRow), 'the five menu rows, below the title');
+  assert.deepEqual(menu, [menu[0], menu[0] + 1, menu[0] + 2, menu[0] + 3, menu[0] + 4], 'on five rows in that order');
   assert.ok(rows[menu[1]].includes('NORMAL'), 'the difficulty row shows the skill');
   assert.equal(game.get(t, rows[menu[0]].indexOf('START GAME') - 2, menu[0]).code, 0x10, 'a pointer marks the first row');
   assert.ok(rows.some((r) => r.includes('V' + game.VERSION)), 'the version');

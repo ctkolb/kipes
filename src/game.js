@@ -1,5 +1,5 @@
 /*
- * Maze arcade: a text-mode maze shooter with a scrolling playfield. From
+ * Kipes: a text-mode maze shooter with a scrolling playfield. From
  * v0.2.1 the view glides between its whole-cell positions in whole device
  * pixels (SCROLL SMOOTH, the default); SCROLL STEP is v0.2.0's jump.
  *
@@ -8,7 +8,7 @@
  * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, SIMULATION, INPUT, SOUND,
  * STORE, LOOP, BROWSER. The simulation is headless: a seeded RNG, a generated
  * maze of wide rooms, player movement, shots, hives that spawn hunters with
- * moods, lives, score, levels, and the flow of title, settings, playing,
+ * moods, lives, score, levels, and the flow of title, settings, scores, about, playing,
  * paused, initials entry and game over. INPUT turns key events into the
  * flow's input, SOUND holds the square-wave effect tables, STORE the text
  * formats of the saved settings and score table, LOOP is a fixed-tick
@@ -447,7 +447,13 @@
     return s;
   }
 
-  const TITLE_LABELS = Object.freeze(['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES']);
+  const TITLE_LABELS = Object.freeze(['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES', 'ABOUT']);
+  const PROFILE_LINK = Object.freeze({ x: 60, y: 22, label: 'GITHUB.COM/CTKOLB', path: 'ctkolb' });
+  const ACODER_LINK = Object.freeze({ x: 53, y: 13, label: 'ACODER', path: 'ctkolb/acoder/' });
+
+  function drawLink(b, link) {
+    text(b, link.x, link.y, link.label, attr(11, 0));
+  }
 
   // The title screen. view is { cursor, skill, top }: the highlighted menu
   // row (0), the skill index shown beside DIFFICULTY (NORMAL) and the best
@@ -460,7 +466,7 @@
     const skill = SKILLS[skillIndex(v.skill)];
     const b = framed();
 
-    centreText(b, 3, 'M A Z E   A R C A D E', attr(14, 0));
+    centreText(b, 3, 'K I P E S', attr(14, 0));
 
     let bar = '';
     for (let i = 0; i < 5; i++) bar += String.fromCharCode(0xb0, 0xb1, 0xb2, 0xdb, 0xb2, 0xb1, 0xb0);
@@ -504,7 +510,19 @@
       text(b, 3, 22, 'TOP ' + sixDigits(v.top.score) + ' ' + v.top.name, attr(11, 0));
     }
     const version = 'V' + VERSION;
-    text(b, 77 - version.length, 22, version, attr(8, 0));
+    text(b, PROFILE_LINK.x - 2 - version.length, 22, version, attr(8, 0));
+    drawLink(b, PROFILE_LINK);
+    return b;
+  }
+
+  function aboutScreen() {
+    const b = framed();
+    centreText(b, 3, 'A B O U T', attr(14, 0));
+    centreText(b, 9, 'KIPES IS INSPIRED OUT OF NOSTALGIA', attr(7, 0));
+    centreText(b, 10, 'FOR A 1982 GAME WITH A SIMILAR NAME.', attr(7, 0));
+    centreText(b, 13, 'IT STARTED AS A TEST PROJECT FOR ' + ACODER_LINK.label + '.', attr(7, 0));
+    drawLink(b, ACODER_LINK);
+    centreText(b, 20, 'PRESS ENTER TO RETURN', attr(15, 0));
     return b;
   }
 
@@ -1092,11 +1110,12 @@
     if (flow.mode === 'title') return titleScreen({ cursor: flow.cursor, skill: st.skill, top: top });
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
     if (flow.mode === 'scores') return scoresScreen(scores);
+    if (flow.mode === 'about') return aboutScreen();
     if (flow.mode === 'playing') return playingScreen(flow.game, play);
     if (flow.mode === 'paused') return pausedScreen(flow.game, play, flow.cursor);
     if (flow.mode === 'entry') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill, scores: scores, entry: flow.entry });
     if (flow.mode === 'gameover') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill, scores: scores, rank: flow.rank });
-    throw new RangeError('flow mode must be one of title, settings, scores, playing, paused, entry, gameover');
+    throw new RangeError('flow mode must be one of title, settings, scores, about, playing, paused, entry, gameover');
   }
 
   // ---- SIMULATION --------------------------------------------------------
@@ -2483,10 +2502,10 @@
     return at;
   }
 
-  // -- flow: title, settings, scores, playing, paused, entry, game over --
+  // -- flow: title, settings, scores, about, playing, paused, entry, game over --
 
-  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'playing', 'paused', 'entry', 'gameover']);
-  const TITLE_ITEMS = 4;
+  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover']);
+  const TITLE_ITEMS = TITLE_LABELS.length;
   const PAUSE_ITEMS = 3;
   const SETTINGS_FIXED = 5;
   const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
@@ -2640,10 +2659,10 @@
   // fields of readFlowInput; a press means pressed in this step (finding the
   // key edge is the caller's job). A bad input or a corrupt mode throws a
   // RangeError before anything changes. flow.events is replaced each step.
-  // title: a four-row menu (start, difficulty, settings, high scores); enter
+  // title: a five-row menu (start, difficulty, settings, high scores, about); enter
   // on the first row starts a new game (no tick runs). settings: one row per
   // setting; left, right and enter change the row, escape goes back.
-  // scores: enter or escape returns to the title. playing: pause or escape
+  // scores and about: enter or escape returns to the title. playing: pause or escape
   // pauses (no tick runs); otherwise exactly one step of the game, enter
   // ignored; then game over ends the game and a cleared level starts the
   // next one. paused: a three-row menu (resume, settings, end game); pause or
@@ -2670,7 +2689,7 @@
           flow.cursor = 0;
           flow.events.push('menu');
         } else {
-          flow.mode = 'scores';
+          flow.mode = flow.cursor === 3 ? 'scores' : 'about';
           flow.events.push('menu');
         }
       }
@@ -2686,10 +2705,9 @@
       } else if (inp.enter) {
         changeSetting(flow, flow.cursor, 1);
       }
-    } else if (flow.mode === 'scores') {
+    } else if (flow.mode === 'scores' || flow.mode === 'about') {
       if (inp.enter || inp.escape) {
         flow.mode = 'title';
-        flow.cursor = 3;
         flow.events.push('menu');
       }
     } else if (flow.mode === 'playing') {
@@ -3405,15 +3423,23 @@
       win.requestAnimationFrame(onFrame);
     }
 
-    // A click on the HUD's pause hint works as the pause key.
+    function openLink(link) {
+      const scheme = 'https';
+      const url = [scheme + ':', '', 'github.com', link.path].join('/');
+      win.open(url, '_blank', 'noopener');
+    }
+
+    // Links and the HUD pause hint use the same device-pixel grid.
     function onClick(event) {
       speaker.wake();
-      if (!inPlay() || shown === null || frameScale < 1) return;
-      if (typeof event !== 'object' || event === null || typeof event.offsetX !== 'number' || typeof event.offsetY !== 'number') return;
+      if (shown === null || frameScale < 1) return;
+      if (typeof event !== 'object' || event === null || !Number.isFinite(event.offsetX) || !Number.isFinite(event.offsetY)) return;
       const dpr = ratio();
       const cx = Math.floor((event.offsetX * dpr) / (CELL_W * frameScale));
       const cy = Math.floor((event.offsetY * dpr) / (CELL_H * frameScale));
-      if (cy !== 0) return;
+      const link = flow.mode === 'title' ? PROFILE_LINK : flow.mode === 'about' ? ACODER_LINK : null;
+      if (link && cy === link.y && cx >= link.x && cx < link.x + link.label.length) openLink(link);
+      if (!inPlay() || cy !== 0) return;
       const hud = hudLayout(flow.game, { cols: shown.cols, rows: shown.rows });
       for (let i = 0; i < hud.length; i++) {
         if (hud[i].key === 'pause' && cx >= hud[i].x && cx < hud[i].x + hud[i].str.length) keys.pressed.push('Pause');
@@ -3461,7 +3487,7 @@
     GLYPHS: GLYPHS, hasGlyph: hasGlyph, FACE: FACE, WALL_CODES: WALL_CODES,
     createBuffer: createBuffer, put: put, get: get, fill: fill, text: text, box: box,
     rasterize: rasterize, paintCells: paintCells,
-    titleScreen: titleScreen, gameOverScreen: gameOverScreen, scoresScreen: scoresScreen,
+    titleScreen: titleScreen, aboutScreen: aboutScreen, gameOverScreen: gameOverScreen, scoresScreen: scoresScreen,
     settingsScreen: settingsScreen, playingScreen: playingScreen, pausedScreen: pausedScreen,
     screenFor: screenFor, wallCode: wallCode, cameraFor: cameraFor, hudLayout: hudLayout,
     glideMs: glideMs, glideOffset: glideOffset, createGlideCache: createGlideCache, glideFrame: glideFrame, createScroll: createScroll, noteScroll: noteScroll,
