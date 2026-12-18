@@ -346,8 +346,22 @@ Glyphs, colours, layouts: approved by owner on each plan sheet.
 
 **S1 implementation (approved option a).** On a click, `openLink` assembles the destination from the HTTPS scheme, the GitHub host and a fixed path. This keeps literal URLs out of the script as required by `test/static.test.js` without shortening its ban lists. The browser opens the selected page in a new tab with `noopener`. The game makes no network request. `test/links.test.js` checks both complete URLs and the arguments to `win.open`.
 
+### D-14 addition — 2026-12-18 — brief revision 2
+
+```text
+BRIEF REVISION 2 (owner, 2026-12-18; an addition to item 8, nothing else changes): a player can SKIP initials entry. By touch only: a `SKIP` button on the initials screen, next to OK, same size and colours as OK (use columns 62-69, same two rows as OK, text SKIP in existing capitals; keep it inside the frame and report the final cells). Skipping does not save the score to the high-score table; play goes on to the game over screen and then the title, as after a non-qualifying score. The keyboard is unchanged (no skip key; desktop stays exactly as in v0.3.0, item 10). Scoring and the table's rules are unchanged.
+```
+
+**S1 owner playtest.** Desktop, Firefox, EASY, passed.
+
+**S2 decisions approved 2026-12-18.** Use the first playfield contact as a fixed anchor. Movement begins at 12 CSS pixels and rounds to the nearest of eight directions, ties clockwise. A tap stays below 12 pixels for at most 250 ms and ends on its starting target. A second finger can tap to fire. Lifting stops steering without transferring it. Cancel drops the affected contact. Blur, resize and screen transitions clear pending touch input.
+
+The entire HUD row pauses. Taps choose title and pause rows, with SETTINGS highlighted only. Keep desktop input including the existing Escape behavior. Both links open on touch release. Touch prompts replace keyboard prompts until keyboard input resumes. Initials cycle from blank through A–Z and 0–9 to blank. OK saves nonblank slots in order. SKIP uses the existing exit without saving. Both occupy rows 21–22, OK at columns 52–59 and SKIP at 62–69, in white on blue.
+
+Show the notice once per page load on a touch-capable device without either Chrome token. Consume the dismissing tap, mouse click or key including repeats. See AL-5 and AL-6 for the accepted detection limits.
+
 ## Pending
 
-- D-14 S1 awaits reviewer assessment and the owner playtest (item 13). S2 covers touch play.
+- D-14 S2 awaits review and the owner phone playtest (item 13).
 - None for OG-1; see D-3.
 - None for D-9 or D-11: the owner accepted the open rules and played in Chrome and Safari (D-13).

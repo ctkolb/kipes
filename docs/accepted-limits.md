@@ -22,3 +22,7 @@ Approved by the owner on 2026-12-11 (option 1 of the F2 choice).
 
 (The same-vendor reviewer limit does not arise for S2: the final S2 code was reviewed by a model of another family, r14 and r16.)
 
+
+**AL-5 (2026-12-18, D-14, S2).** Chrome-based mobile browsers that send `Chrome/` (Edge, Samsung Internet and others) get no notice. The owner accepted this limit of the user-agent check.
+
+**AL-6 (2026-12-18, D-14, S2).** A touchscreen laptop on a browser without `Chrome/` or `CriOS` gets the notice. The owner accepted using touch capability without classifying devices.

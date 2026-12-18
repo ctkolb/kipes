@@ -589,8 +589,23 @@ Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
 | 10–11 | Keep desktop controls, fixed ticks, seeded simulation and whole-pixel bitmap rendering. The single classic script runs from disk without dependencies, a build step or network requests. | about, characterization, arch, static |
 | 12 | Keep the displayed version at 0.3.0 during S1. Record the brief in D-14. | release, fidelity |
 
+### S2 phone controls
+
+| Item | S2 rule | Tests |
+|---|---|---|
+| 5–6 | Drag from a fixed anchor by at least 12 CSS pixels for eight-way movement. A tap stays inside that radius for at most 250 ms and fires once. A second finger can fire while the first steers. | touch |
+| 7–8 | Tap the HUD to pause, then RESUME to continue. Title and pause rows accept taps. SETTINGS only highlights. Tap to leave About, scores and game over. Both links open on a tap. | touch, touch-menus |
+| 8 revision 2 | Tap initials to cycle through letters, digits and blank. OK saves a nonempty name. SKIP goes to game over without writing a score or changing saved initials. The next tap returns to the title. | touch-menus |
+| 9 | Touch capability without `Chrome/` or `CriOS` triggers a one-time title notice. Dismiss by tap, click or key to play. AL-5 and AL-6 describe the limits. | touch-notice |
+| 10–11 | Sample touch alongside keyboard input on the existing tick. Cancel default touch gestures on the canvas. Keep mouse behavior, game rules, glyphs, palette and rendering. | touch-baseline, touch, characterization, static |
+| 12 | Display version 0.4.0 and record the addition to D-14 separately. | release, touch-records |
+
 ## v0.4.0 reconciliation (D-14)
 
 At `d4a920b`, 757 tests passed under `node --test`. The desktop tests cover the original four menu actions and the pause hint. A stand-in browser checks both URLs, link boundaries and new-tab arguments. The game state digests and static ban lists are unchanged.
 
-**Pending for S1.** Reviewer assessment and owner playtest (item 13). The stand-in cannot show whether a browser opens the tabs or how the game feels. Touch controls, mobile browser support and the version bump belong to S2.
+**S1 owner playtest.** Passed on desktop Firefox at EASY.
+
+**S2.** At `b1c0bd7`, `node --test` passed all 775 tests. Fake touch events drive the same seeded games as key input. Tests compare game state at fixed ticks, rendered pixels for prompts and buttons, both link calls and saved data before and after SKIP. The version and records follow this run.
+
+**NOT_CHECKED.** Actual phone gestures, tab opening, browser callouts and feel await the owner playtest (item 13). Chrome on Android and iOS is the review target. Tablets are deferred.

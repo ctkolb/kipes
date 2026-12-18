@@ -13,13 +13,13 @@ const api = require('../src/game.js');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
-test('item 20: VERSION is 0.3.0, on the title screen and in the README', () => {
-  assert.equal(api.VERSION, '0.3.0');
+test('item 20: VERSION is 0.4.0, on the title screen and in the README', () => {
+  assert.equal(api.VERSION, '0.4.0');
   const b = api.titleScreen();
   let line = '';
   for (let x = 0; x < b.cols; x++) line += String.fromCharCode(b.codes[22 * b.cols + x]);
-  assert.match(line, /V0\.3\.0/);
-  assert.match(read('README.md'), /^Version 0\.3\.0\b/m);
+  assert.match(line, /V0\.4\.0/);
+  assert.match(read('README.md'), /^Version 0\.4\.0\b/m);
 });
 
 test('item 20: the README describes the changed play, both new sound switches and the gun HUD', () => {

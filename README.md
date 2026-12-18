@@ -4,7 +4,7 @@ Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
 
 A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
 
-Version 0.3.0. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
+Version 0.4.0 adds phone controls to Kipes. The v0.3.0 game rules still apply. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
 
 ## Play
 
@@ -31,6 +31,17 @@ Destroy every hive to clear the level. Later levels add hives and increase hunte
 | `Enter` | Choose the highlighted menu row |
 
 The game also pauses when the window loses focus, and a click on `P=PAUSE` in the top row pauses too.
+
+### Play by touch
+
+Tap **START GAME** to play or **DIFFICULTY** to cycle through the levels. Tap **HIGH SCORES** or **ABOUT** to read that screen and tap again to return. Both GitHub links also open by tap. Tapping **SETTINGS** only highlights it. Use Enter to open it and the keyboard to change settings.
+
+- Put a finger on the maze and drag at least 12 screen pixels from where you started. Hold to keep moving in one of eight directions. Steer around that starting point, slide back inside the circle to stop, or lift.
+- Tap the maze to shoot in the direction you face. While steering, tap with a second finger to shoot. A tap lasts at most a quarter second and stays within 12 pixels of its start.
+- Tap anywhere on the top status row to pause. Tap **RESUME** to continue or **END GAME** to finish.
+- For a high score, tap each slot to cycle through A–Z, then 0–9, then blank again. **OK** saves a name with at least one character. **SKIP** leaves the table unchanged. Tap the game-over screen to return to the title.
+
+Chrome on Android and iOS is the target for phone review and playtesting. Other touch browsers show **UNTESTED BROWSER - USE CHROME** once per page load. Tap or press a key to dismiss it and play. The check looks for `Chrome/` or `CriOS`, so some other Chromium browsers also bypass the notice. Tablet review is deferred.
 
 ### What is on screen
 
