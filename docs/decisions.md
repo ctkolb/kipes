@@ -362,6 +362,8 @@ Show the notice once per page load on a touch-capable device without either Chro
 
 **2026-12-18.** Initials entry and game over each ignore touches that begin in the first half second (15 ticks), so repeated fire taps cannot dismiss either screen. The owner will assess small touch targets (F1) during the phone playtest. View sizing remains issue #8.
 
+**2026-12-18.** Owner playtest on iPhone 17 Pro Max, Chrome for iOS over local HTTP, NORMAL. Touch did not respond in either orientation. Read changed touches by index so taps work without a TouchList iterator. Phone retest pending. View sizing (items 2–4) is deferred to issue #8 pending the owner's decision.
+
 ## Pending
 
 - D-14 S2 awaits review and the owner phone playtest (item 13).

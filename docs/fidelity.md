@@ -610,4 +610,6 @@ At `d4a920b`, 757 tests passed under `node --test`. The desktop tests cover the 
 
 **2026-12-18.** Initials entry and game over each ignore touches that begin in the first half second (15 ticks), so repeated fire taps cannot dismiss either screen. The owner will assess small touch targets (F1) during the phone playtest. View sizing remains issue #8.
 
+**2026-12-18.** On iPhone 17 Pro Max, Chrome for iOS over local HTTP, NORMAL, the owner saw no touch response in portrait or landscape. Two tests reproduced an exception with a non-iterable TouchList and passed after switching to indexed access. View sizing (items 2–4) is deferred to issue #8 pending the owner's decision.
+
 **NOT_CHECKED.** Actual phone gestures, tab opening, browser callouts and feel await the owner playtest (item 13). Chrome on Android and iOS is the review target. Tablets are deferred.
