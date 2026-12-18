@@ -3381,6 +3381,9 @@
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
     const touch = {};
+    const nav = win.navigator || {};
+    let notice = (nav.maxTouchPoints > 0 || 'ontouchstart' in win) && !/Chrome\/|CriOS/.test(nav.userAgent || '');
+    let dismissedKey = null;
     const loop = createLoop();
     const store = createStore(win);
     const speaker = createSpeaker(win);
@@ -3477,6 +3480,10 @@
       if (drawGlide(view)) return;
       const scale = inPlay() ? view.scale : auto;
       const next = screenFor(flow, view);
+      if (notice) {
+        promptRow(next, 16, 'UNTESTED BROWSER - USE CHROME', 14);
+        promptRow(next, 17, 'TAP OR PRESS ANY KEY', 15);
+      }
       if (touch.active) touchPrompts(next, flow.mode, touch.slots);
       const width = next.cols * CELL_W * scale;
       const height = next.rows * CELL_H * scale;
@@ -3575,6 +3582,7 @@
       const cell = cellAt(x, y);
       if (!cell) return null;
       const { cx, cy } = cell;
+      if (notice) return 'notice';
       if (flow.mode === 'playing') return cy === 0 ? 'hud' : 'field';
       const link = linkAt(cx, cy);
       if (link) return link;
@@ -3595,9 +3603,16 @@
       return 'blank';
     }
 
+    function dismissNotice() {
+      notice = false;
+      touch.reset();
+      draw(false);
+    }
+
     function activate(target) {
       touch.active = true;
-      if (target === PROFILE_LINK || target === ACODER_LINK) openLink(target);
+      if (target === 'notice') dismissNotice();
+      else if (target === PROFILE_LINK || target === ACODER_LINK) openLink(target);
       else if (target === 'field') touch.shots++;
       else if (target !== 'blank') touch.actions.push(target);
     }
@@ -3607,6 +3622,7 @@
       speaker.wake();
       const cell = cellAt(event.offsetX, event.offsetY);
       if (!cell) return;
+      if (notice) return dismissNotice();
       const { cx, cy } = cell;
       const link = linkAt(cx, cy);
       if (link) openLink(link);
@@ -3624,13 +3640,24 @@
     win.addEventListener('keydown', function (event) {
       speaker.wake();
       touch.active = false;
+      const key = event.code || event.key;
+      if (notice || (dismissedKey !== null && dismissedKey === key)) {
+        if (notice) {
+          dismissedKey = key;
+          dismissNotice();
+        }
+        if (event.preventDefault) event.preventDefault();
+        return;
+      }
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
     });
     win.addEventListener('keyup', function (event) {
+      if ((event.code || event.key) === dismissedKey) dismissedKey = null;
       releaseKey(keys, event);
     });
     win.addEventListener('blur', function () {
       touch.reset();
+      dismissedKey = null;
       releaseAll(keys);
       if (pauseFlow(flow)) {
         finishScroll(scroll);
