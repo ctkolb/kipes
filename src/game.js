@@ -2978,7 +2978,10 @@
         wake();
       }
       const rect = canvas.getBoundingClientRect();
-      for (const point of event.changedTouches) {
+      // TouchList can expose indexed contacts without an iterator.
+      const changed = event.changedTouches;
+      for (let i = 0; i < changed.length; i++) {
+        const point = changed[i];
         const id = point.identifier;
         const x = point.clientX;
         const y = point.clientY;
