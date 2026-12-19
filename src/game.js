@@ -678,6 +678,183 @@
     return b;
   }
 
+  // Phone menus occupy the same frame as the desktop menus. A doubled
+  // cell covers two ordinary columns and rows, leaving one unused row.
+  const PHONE_TITLE = { x: 5, right: 34, y: 2 };
+  const PHONE_BUTTONS = [
+    { x: 1, width: 6 }, { x: 8, width: 6 }, { x: 15, width: 6 },
+    { x: 22, width: 8, label: 'OK' }, { x: 31, width: 8, label: 'SKIP' },
+  ];
+  const PHONE_PROFILE = { x: 22, y: 11, link: PROFILE_LINK };
+  const PHONE_ACODER = { x: 16, y: 7, link: ACODER_LINK };
+
+  function phoneTitle(b, flow, notice) {
+    centreText(b, 0, 'K I P E S', 14);
+    text(b, 32, 0, 'V' + VERSION, 8);
+    centreText(b, 1, 'DESTROY THE HIVES - OUTRUN THE HUNTERS', 10);
+    put(b, 8, PHONE_TITLE.y + flow.cursor, 0x10, 14);
+    TITLE_LABELS.forEach(function (label, i) {
+      text(b, 10, PHONE_TITLE.y + i, label, flow.cursor === i ? 15 : 7);
+    });
+    text(b, 24, 3, SKILLS[flow.settings.skill].name, flow.cursor === 1 ? 15 : 7);
+    if (flow.cursor === 1) {
+      put(b, 22, 3, 0x11, 14);
+      put(b, 31, 3, 0x10, 14);
+    }
+    centreText(b, 7, notice ? 'UNTESTED BROWSER - USE CHROME' : 'DRAG TO MOVE   TAP TO FIRE', notice ? 14 : 7);
+    centreText(b, 8, notice ? 'TAP OR PRESS ANY KEY' : 'TAP HUD TO PAUSE', notice ? 15 : 7);
+    const top = flow.scores[0];
+    if (top) centreText(b, 9, 'TOP ' + sixDigits(top.score) + ' ' + top.name, 11);
+    text(b, PHONE_PROFILE.x, PHONE_PROFILE.y, PROFILE_LINK.label, 11);
+  }
+
+  function phoneSettings(b, flow, view) {
+    const st = flow.settings;
+    const labels = ['DIFFICULTY', 'FONT SIZE', 'SOUND', 'VOLUME', 'SCROLL'];
+    const values = [SKILLS[st.skill].name, st.zoom ? st.zoom + 'X' : 'AUTO',
+      st.sound ? 'ON' : 'OFF', String(st.volume), SCROLLS[st.scroll]];
+    for (const key of SFX) {
+      labels.push(SFX_LABELS[key]);
+      values.push(st.sfx[key] ? 'ON' : 'OFF');
+    }
+    labels.push('BACK');
+    centreText(b, 0, 'SETTINGS', 14);
+    const start = Math.max(0, Math.min(labels.length - 10, flow.cursor - 4));
+    for (let y = 1; y <= 10; y++) {
+      const i = start + y - 1;
+      const on = i === flow.cursor;
+      if (on) put(b, 0, y, 0x10, 14);
+      text(b, 2, y, labels[i], on ? 15 : 7);
+      const value = values[i];
+      if (!value) continue;
+      if (on) {
+        put(b, 22, y, 0x11, 14);
+        put(b, 25 + value.length, y, 0x10, 14);
+      }
+      text(b, 24, y, value, on ? 15 : value === 'OFF' ? 8 : 10);
+    }
+    let hint = 'UP DOWN SELECT  LEFT RIGHT CHANGE  ESC';
+    if (flow.cursor === 0 && flow.back === 'paused') hint = 'NEXT GAME';
+    if (flow.cursor === 1) hint = 'VIEW ' + view.cols + ' BY ' + view.rows;
+    centreText(b, 11, hint, 8);
+  }
+
+  function phoneScore(b, y, i, e, selected) {
+    const at = selected ? attr(15, 1) : e ? 7 : 8;
+    text(b, 0, y, ' '.repeat(40), at);
+    text(b, 0, y, String(i + 1).padStart(2), at);
+    text(b, 3, y, e ? e.name : '---', at);
+    text(b, 7, y, (e ? sixDigits(e.score) : '------').padStart(16), at);
+    if (!e) return;
+    const level = 'L' + e.level;
+    text(b, 24, y, level.length > 9 ? level.slice(0, 8) + '+' : level, at);
+    text(b, 34, y, SKILLS[e.skill].name, at);
+  }
+
+  function phoneMenu(flow, view, touch, notice) {
+    const b = createBuffer(40, 12);
+    const g = flow.game;
+    const back = touch.active ? 'TAP TO RETURN' : 'ENTER TO RETURN';
+    if (flow.mode === 'title') phoneTitle(b, flow, notice);
+    else if (flow.mode === 'settings') phoneSettings(b, flow, view);
+    else if (flow.mode === 'about') {
+      centreText(b, 1, 'A B O U T', 14);
+      centreText(b, 3, 'KIPES IS INSPIRED OUT OF NOSTALGIA', 7);
+      centreText(b, 4, 'FOR A 1982 GAME WITH A SIMILAR NAME.', 7);
+      centreText(b, 6, 'IT STARTED AS A TEST PROJECT FOR', 7);
+      centreText(b, 7, ACODER_LINK.label + '.', 7);
+      text(b, PHONE_ACODER.x, PHONE_ACODER.y, ACODER_LINK.label, 11);
+      centreText(b, 10, back, 15);
+    } else if (flow.mode === 'entry') {
+      centreText(b, 0, 'NEW HIGH SCORE', 14);
+      centreText(b, 1, 'SCORE ' + g.score, 14);
+      centreText(b, 2, 'LEVEL ' + g.level.number, 10);
+      const name = flow.entry.length < RULES.nameLength ? flow.entry + '_' : flow.entry;
+      phoneScore(b, 4, scoreRank(flow.scores, g.score), { name, score: g.score, level: g.level.number, skill: g.skill }, true);
+      centreText(b, 6, touch.active ? 'TAP LETTERS THEN OK OR SKIP' : 'TYPE INITIALS THEN ENTER', 14);
+      if (touch.active) PHONE_BUTTONS.forEach(function (button, i) {
+        const label = button.label || touch.slots[i];
+        for (let y = 8; y <= 10; y++) text(b, button.x, y, ' '.repeat(button.width), attr(15, 1));
+        text(b, button.x + Math.floor((button.width - label.length) / 2), 9, label, attr(15, 1));
+      });
+    } else {
+      const over = flow.mode === 'gameover';
+      if (over) {
+        const result = g.score + ' L' + g.level.number;
+        const prefix = result.length <= 30 ? 'GAME OVER ' : result.length <= 36 ? 'END ' : '';
+        centreText(b, 0, prefix + result, 12);
+      } else centreText(b, 0, 'HIGH SCORES', 14);
+      for (let i = 0; i < RULES.scoreSlots; i++) phoneScore(b, i + 1, i, flow.scores[i], over && i === flow.rank);
+      centreText(b, 11, over ? (touch.active ? 'TAP TO CONTINUE' : 'ENTER TO CONTINUE') : back, 15);
+    }
+    return b;
+  }
+
+  function phonePause(cols, rows) {
+    return { x: Math.floor((cols - 18) / 2), y: 1 + Math.floor((rows - 6) / 2) };
+  }
+
+  function phoneHud(g, cols) {
+    const b = createBuffer(cols, 1);
+    const compass = skillRules(g.skill).compass ? hiveCompass(g) : '';
+    const fields = ['SCORE ' + sixDigits(g.score), 'LIVES ' + g.lives, 'L' + g.level.number,
+      'H' + g.hives.length + compass, g.gun > 0 ? '\x0f ' + String(Math.ceil(g.gun / RULES.tickHz)).padStart(2) : '', 'PAUSE'];
+    const colours = [14, 10, 11, 13, 11, 7];
+    function fits() {
+      let used = -1;
+      for (const field of fields) if (field) used += field.length + 1;
+      return used <= cols;
+    }
+    if (!fits()) fields[0] = 'S' + sixDigits(g.score);
+    if (!fits()) fields[1] = 'V' + g.lives;
+    for (const i of [5, 3, 4, 2, 1]) if (!fits()) fields[i] = '';
+    const fixed = cols >= 40 && fields[0].length <= 12 && fields[1].length <= 7 &&
+      fields[2].length <= 3 && fields[3].length <= 4;
+    const offsets = [0, 13, 21, 25, 30];
+    let x = 0;
+    fields.forEach(function (s, i) {
+      if (!s) return;
+      if (i === 5) x = cols - s.length;
+      else if (fixed) x = offsets[i];
+      text(b, x, 0, s, colours[i]);
+      x += s.length + 1;
+    });
+    return { cells: b, pause: !!fields[5] };
+  }
+
+  // Copy doubled bitmap runs directly into the device-pixel frame.
+  function overlay(frame, b, scale, x, y) {
+    const pixels = rasterize(b, 2 * scale);
+    const stride = pixels.width * 4;
+    for (let i = 0; i < pixels.height; i++) {
+      const dest = ((y * CELL_H * 2 * scale + i) * frame.width + x * CELL_W * 2 * scale) * 4;
+      frame.data.set(pixels.data.subarray(i * stride, (i + 1) * stride), dest);
+    }
+  }
+
+  function phoneOverlays(frame, flow, view) {
+    const g = flow.game;
+    const cols = Math.floor(view.cols / 2);
+    overlay(frame, phoneHud(g, cols).cells, view.scale, 0, 0);
+    if (flow.mode === 'paused') {
+      const panel = createBuffer(18, 5);
+      fill(panel, 0x20, attr(7, 1));
+      centreText(panel, 0, 'PAUSED', attr(14, 1));
+      put(panel, 2, 1 + flow.cursor, 0x10, attr(14, 1));
+      PAUSE_LABELS.forEach(function (s, i) { centreText(panel, 1 + i, s, attr(i === flow.cursor ? 15 : 7, 1)); });
+      const pos = phonePause(cols, Math.floor(view.rows / 2));
+      overlay(frame, panel, view.scale, pos.x, pos.y);
+    } else if (g.tick - g.since < RULES.bannerTicks && g.hives.length) {
+      let s = 'LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE' : ' HIVES');
+      if (s.length > cols) s = 'L ' + g.level.number + ' H ' + g.hives.length;
+      if (s.length > cols) s = s.replace(/ /g, '');
+      if (s.length > cols) s = s.slice(0, cols - 1) + '+';
+      const banner = createBuffer(s.length, 1);
+      text(banner, 0, 0, s, attr(15, 1));
+      overlay(frame, banner, view.scale, Math.floor((cols - s.length) / 2), 1);
+    }
+  }
+
   // The line piece for the wall cell (x, y) of a level: it joins the walls
   // beside it.
   function wallCode(level, x, y) {
@@ -850,7 +1027,7 @@
     }
     const hi = o.hi === undefined ? 0 : o.hi;
     checkTally(hi, 'hi', 0);
-    return { cols: cols, rows: rows, hi: hi };
+    return { cols: cols, rows: rows, hi: hi, top: o.phone ? 2 : RULES.playfieldY };
   }
 
   function checkGame(g) {
@@ -989,16 +1166,16 @@
   // The HUD and the player's face and banner are fixed over the moving maze.
   // opts supplies the view size in cells and the best score so far.
   function playingScreen(g, opts) {
-    const hud = hudLayout(g, opts);
+    const hud = opts && opts.phone ? [] : hudLayout(g, opts);
     const v = viewOf(opts);
     const b = createBuffer(v.cols, v.rows);
     fill(b, 0x20, attr(7, 0));
     for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
-    const top = RULES.playfieldY;
+    const top = v.top;
     const cam = cameraFor(g.level, g.player, v.cols, v.rows - top);
     const place = drawMaze(g, b, cam, top);
     place(g.player.x, g.player.y, FACE.player, attr(15, 0));
-    if (Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
+    if (top === RULES.playfieldY && Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
       const banner = ' LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE ' : ' HIVES ');
       centreText(b, 2, banner, attr(15, 1));
     }
@@ -1045,7 +1222,7 @@
   // cells (-1 .. cols) by (-1 .. vh) of the maze window, vh = rows - the
   // HUD row. The buffer cell for window cell (sx, sy) is (sx + 1, sy + 1).
   function worldLayer(g, v, cam) {
-    const vh = v.rows - RULES.playfieldY;
+    const vh = v.rows - v.top;
     const b = { cols: v.cols + 2, rows: vh + 2, codes: null, attrs: null };
     b.codes = new Uint8Array(b.cols * b.rows);
     b.attrs = new Uint8Array(b.cols * b.rows);
@@ -1080,7 +1257,7 @@
       throw new RangeError('offset must be whole pixels, at most one cell on each axis');
     }
     const screen = playingScreen(g, opts);
-    const top = RULES.playfieldY;
+    const top = v.top;
     const vh = v.rows - top;
     const cam = cameraFor(g.level, g.player, v.cols, vh);
     const world = worldLayer(g, v, cam);
@@ -3389,7 +3566,8 @@
     const keys = createKeys();
     const touch = { guardTicks: 0 };
     const nav = win.navigator || {};
-    let notice = (nav.maxTouchPoints > 0 || 'ontouchstart' in win) && !/Chrome\/|CriOS/.test(nav.userAgent || '');
+    const phone = nav.maxTouchPoints > 0 || 'ontouchstart' in win;
+    let notice = phone && !/Chrome\/|CriOS/.test(nav.userAgent || '');
     let dismissedKey = null;
     const loop = createLoop();
     const store = createStore(win);
@@ -3440,7 +3618,7 @@
       }
       const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
       const g = flow.game;
-      const cam = cameraFor(g.level, g.player, view.cols, view.rows - RULES.playfieldY);
+      const cam = cameraFor(g.level, g.player, view.cols, view.rows - (phone ? 2 : RULES.playfieldY));
       const ticks = playerStepTicks(DIRS[g.player.facing].dy);
       noteScroll(scroll, scrollKey(view), cam, g.tick, flow.events.indexOf('lifeLost') >= 0, ticks);
     }
@@ -3461,8 +3639,9 @@
       const left = sinceTick();
       if (!scrollActive(scroll, key, g.tick, left, view.scale)) return false;
       const top = flow.scores.length > 0 ? flow.scores[0] : null;
-      const out = glideFrame(glides, g, { cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
-      paint(ctx, out.frame, win.ImageData, out.dirty);
+      const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
+      if (phone) phoneOverlays(out.frame, flow, view);
+      paint(ctx, out.frame, win.ImageData, phone ? null : out.dirty);
       shown = out.buffer;
       glideOn = true;
       // A gliding frame with no offset on either axis already is the v0.2.0 picture of this
@@ -3472,6 +3651,33 @@
       glideRest = off.x === 0 && off.y === 0;
       if (glideRest) frame.data.set(out.frame.data);
       return true;
+    }
+
+    let lastMenu = null;
+    function drawPhone(view, scale, dpr, whole) {
+      const menu = inPlay() ? null : phoneMenu(flow, view, touch, notice);
+      if (menu && lastMenu && !whole && frameScale === scale &&
+          menu.codes.every((code, i) => code === lastMenu.codes[i] && menu.attrs[i] === lastMenu.attrs[i])) return;
+      lastMenu = menu;
+      glideOn = false;
+      shown = menu ? createBuffer() : playingScreen(flow.game, { cols: view.cols, rows: view.rows, phone: true });
+      const width = shown.cols * CELL_W * scale;
+      const height = shown.rows * CELL_H * scale;
+      if (whole || !frame || width !== frame.width || height !== frame.height || scale !== frameScale) {
+        frameScale = scale;
+        canvas.width = width;
+        canvas.height = height;
+        canvas.style.width = width / dpr + 'px';
+        canvas.style.height = height / dpr + 'px';
+        ctx.imageSmoothingEnabled = false;
+        frame = rasterize(shown, scale);
+      } else {
+        // Restore the maze behind expired banners and the pause panel.
+        paintCells(frame, shown, scale, null);
+      }
+      if (menu) overlay(frame, menu, scale, 0, 0);
+      else phoneOverlays(frame, flow, view);
+      paint(ctx, frame, win.ImageData);
     }
 
     // Draws the flow's screen. Only the cells that changed are painted,
@@ -3486,11 +3692,11 @@
       flow.autoZoom = auto;
       if (drawGlide(view)) return;
       const scale = inPlay() ? view.scale : auto;
-      const next = screenFor(flow, view);
-      if (notice) {
-        promptRow(next, 16, 'UNTESTED BROWSER - USE CHROME', 14);
-        promptRow(next, 17, 'TAP OR PRESS ANY KEY', 15);
+      if (phone) {
+        drawPhone(view, scale, dpr, whole);
+        return;
       }
+      const next = screenFor(flow, view);
       if (touch.active) touchPrompts(next, flow.mode, touch.slots);
       const width = next.cols * CELL_W * scale;
       const height = next.rows * CELL_H * scale;
@@ -3583,10 +3789,15 @@
       const cx = Math.floor(x * ratio() / (CELL_W * frameScale));
       const cy = Math.floor(y * ratio() / (CELL_H * frameScale));
       if (cx < 0 || cy < 0 || cx >= shown.cols || cy >= shown.rows) return null;
-      return { cx, cy };
+      return phone ? { cx: Math.floor(cx / 2), cy: Math.floor(cy / 2) } : { cx, cy };
     }
 
-    function linkAt(cx, cy) {
+    function linkAt(cx, cy, tap) {
+      if (phone) {
+        const pos = flow.mode === 'title' ? PHONE_PROFILE : flow.mode === 'about' ? PHONE_ACODER : null;
+        if (!pos || cx < pos.x || cx >= pos.x + pos.link.label.length) return null;
+        return cy === pos.y || (tap && cy === (pos === PHONE_PROFILE ? 10 : 8)) ? pos.link : null;
+      }
       const link = flow.mode === 'title' ? PROFILE_LINK : flow.mode === 'about' ? ACODER_LINK : null;
       return link && cy === link.y && cx >= link.x && cx < link.x + link.label.length ? link : null;
     }
@@ -3597,20 +3808,27 @@
       const { cx, cy } = cell;
       if (notice) return 'notice';
       if (flow.mode === 'playing') return cy === 0 ? 'hud' : 'field';
-      const link = linkAt(cx, cy);
+      const link = linkAt(cx, cy, true);
       if (link) return link;
-      if (flow.mode === 'title' && cx >= TITLE_MENU.x && cx <= TITLE_MENU.right) {
-        const row = cy - TITLE_MENU.y;
+      const title = phone ? PHONE_TITLE : TITLE_MENU;
+      if (flow.mode === 'title' && cx >= title.x && cx <= title.right) {
+        const row = cy - title.y;
         if (row >= 0 && row < TITLE_ITEMS) return row;
       }
       if (flow.mode === 'paused') {
+        if (phone) {
+          const pos = phonePause(Math.floor(shown.cols / 2), Math.floor(shown.rows / 2));
+          const i = cy - pos.y - 1;
+          return cx >= pos.x && cx < pos.x + 18 && i >= 0 && i < PAUSE_ITEMS ? i : 'blank';
+        }
         const box = pauseBox(shown);
         const row = cy - box.y0 - 3;
         if (cx > box.x0 && cx < box.x0 + box.w - 1 && row >= 0 && row < PAUSE_ITEMS) return row;
       }
-      if (flow.mode === 'entry' && touch.active && (cy === 21 || cy === 22)) {
-        const slot = ENTRY_BUTTONS.findIndex(b => cx >= b.x && cx < b.x + b.width);
-        if (slot >= 0) return ENTRY_BUTTONS[slot].label || slot;
+      if (flow.mode === 'entry' && touch.active && (phone ? cy >= 8 && cy <= 10 : cy === 21 || cy === 22)) {
+        const buttons = phone ? PHONE_BUTTONS : ENTRY_BUTTONS;
+        const slot = buttons.findIndex(b => cx >= b.x && cx < b.x + b.width);
+        if (slot >= 0) return buttons[slot].label || slot;
       }
       if (flow.mode === 'about' || flow.mode === 'scores' || flow.mode === 'gameover') return 'return';
       return 'blank';
@@ -3640,6 +3858,11 @@
       const link = linkAt(cx, cy);
       if (link) openLink(link);
       if (!inPlay() || cy !== 0) return;
+      if (phone) {
+        const cols = Math.floor(shown.cols / 2);
+        if (cx >= cols - 5 && cx < cols && phoneHud(flow.game, cols).pause) keys.pressed.push('Pause');
+        return;
+      }
       const hud = hudLayout(flow.game, { cols: shown.cols, rows: shown.rows });
       for (let i = 0; i < hud.length; i++) {
         if (hud[i].key === 'pause' && cx >= hud[i].x && cx < hud[i].x + hud[i].str.length) keys.pressed.push('Pause');
