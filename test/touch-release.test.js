@@ -51,7 +51,10 @@ for (const transition of ['life', 'level']) {
     p.tick();
     assert.equal(g.player.x, x + 1);
     if (transition === 'life') g.hunters.push({ x: x + 1, y });
-    else g.hives = [];
+    else {
+      g.hives = [{ x: x + 3, y, hp: 1, wait: 50 }];
+      g.shots.push({ x: x + 2, y, facing: 2 });
+    }
     p.tick();
     if (transition === 'life') assert.ok(g.events.includes('lifeLost'));
     else assert.equal(g.level.number, 2);
