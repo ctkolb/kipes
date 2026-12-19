@@ -31,29 +31,31 @@ function playing(options) {
 }
 
 if (require.main === module) {
-  test('5–6, 10: drag and second-finger shots match held keys at each tick', () => {
+  test('5–6, 10: drag steps and second-finger shots match key pulses at each tick', () => {
     const p = playing(), k = playing();
-    p.send('touchstart', 0, [8, 100, 100]);
-    function compare(dx, dy, keys) {
+    function compare(dx, dy, key) {
+      p.send('touchstart', 0, [8, 100, 100]);
       p.send('touchmove', 1, [8, 100 + dx, 100 + dy]);
-      for (const key of keys) k.events.keydown({ key });
-      for (let i = 0; i < 3; i++) {
+      if (key) k.events.keydown({ key });
+      for (let i = 0; i < 4; i++) {
         p.tick(); k.tick();
         assert.deepEqual(p.flow.game, k.flow.game);
+        if (key && i === 0) k.events.keyup({ key });
       }
-      for (const key of keys) k.events.keyup({ key });
+      p.send('touchcancel', 2, [8, 100 + dx, 100 + dy]);
     }
-    compare(11.99, 0, []);
-    compare(12, 0, ['ArrowRight']);
-    compare(100, 41, ['ArrowRight']);
-    compare(100, 42, ['PageDown']);
-    compare(0, 15, ['ArrowDown']);
-    compare(-12, 12, ['End']);
-    compare(-12, 0, ['ArrowLeft']);
-    compare(-12, -12, ['Home']);
-    compare(0, -12, ['ArrowUp']);
-    compare(12, -12, ['PageUp']);
-    compare(0, 0, []);
+    compare(11.99, 0);
+    compare(12, 0, 'ArrowRight');
+    compare(15, 6.15, 'ArrowRight');
+    compare(15, 6.3, 'PageDown');
+    compare(0, 15, 'ArrowDown');
+    compare(-12, 12, 'End');
+    compare(-12, 0, 'ArrowLeft');
+    compare(-12, -12, 'Home');
+    compare(0, -12, 'ArrowUp');
+    compare(12, -12, 'PageUp');
+    compare(0, 0);
+    p.send('touchstart', 9, [8, 100, 100]);
     p.send('touchmove', 10, [8, 115, 100]);
     p.tap(200, 120); p.tap(200, 120);
     for (const key of ['ArrowRight', ' ']) k.events.keydown({ key });
@@ -63,7 +65,7 @@ if (require.main === module) {
     k.events.keyup({ key: ' ' });
     p.send('touchstart', 15, [2, 90, 80], [3, 90, 80]);
     p.send('touchmove', 16, [2, 60, 80], [8, 115, 100]);
-    p.send('touchend', 17, [3, 90, 80], [8, 100, 100]);
+    p.send('touchend', 17, [3, 90, 80], [8, 115, 100]);
     k.events.keyup({ key: 'ArrowRight' });
     p.send('touchmove', 18, [2, 50, 80]);
     p.tick(); k.tick(); assert.deepEqual(p.flow.game, k.flow.game);
