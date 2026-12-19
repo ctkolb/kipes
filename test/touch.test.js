@@ -82,7 +82,7 @@ if (require.main === module) {
     const p = playing(), k = playing();
     const before = p.bytes();
     p.tap(80, 80, 1, 251);
-    for (const end of [[1, 92, 80], [1, NaN, 80], [1, 80, Infinity], [1, 80, 15], [1, -1, 80]]) {
+    for (const end of [[1, NaN, 80], [1, 80, Infinity], [1, 80, 15], [1, -1, 80]]) {
       p.send('touchstart', 0, [1, end[1] === -1 ? 1 : 80, end[2] === 15 ? 17 : 80]);
       p.send('touchend', 20, end);
     }
@@ -93,6 +93,13 @@ if (require.main === module) {
     p.send('touchcancel', 1, [1, 80, 80]);
     p.send('touchend', 2, [1, 80, 80]);
     p.tick(); k.tick(); assert.deepEqual(p.flow, k.flow);
+    assert.equal(p.bytes(), before);
+    p.send('touchstart', 0, [1, 80, 80]);
+    p.send('touchend', 20, [1, 92, 80]);
+    k.events.keydown({ key: 'ArrowRight' });
+    p.tick(); k.tick(); assert.deepEqual(p.flow, k.flow);
+    k.events.keyup({ key: 'ArrowRight' });
+    assert.ok(!p.flow.events.includes('fire'));
     assert.equal(p.bytes(), before);
     p.send('touchstart', 0, [1, 80, 80]);
     p.send('touchend', 250, [1, 91.9, 80]);
