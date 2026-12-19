@@ -600,6 +600,17 @@ Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
 | 10–11 | Sample touch alongside keyboard input on the existing tick. Cancel default touch gestures on the canvas. Keep mouse behavior, game rules, glyphs, palette and rendering. | touch-baseline, touch, characterization, static |
 | 12 | Display version 0.4.0 and record the addition to D-14 separately. | release, touch-records |
 
+### S3 phone legibility and aiming
+
+Revision 3 supersedes S2 continuous steering and touch layout coordinates. The other S2 rules continue to apply.
+
+| Item | S3 rule | Tests |
+|---|---|---|
+| 15 | Double the existing bitmap glyphs on touch-capable devices, including the first frame and keyboard mode. Fit menus to 40 by 12 cells. Reserve two ordinary rows for the HUD in both scrolling modes. | phone-layout, touch-device, touch-notice |
+| 16 | Measure from first contact, then from each stride crossing. One stride is the greater of 12 CSS pixels and one displayed cell width. Round to the nearest of eight directions, ties clockwise. Spend one step per eligible tick. | touch-ladder, touch |
+| 17 | Keep completed steps through release. Cancel pending steps on steering cancellation, blur, resize, mode changes, life loss and level changes. | touch-release, touch-timing |
+| 10–12 | Keep desktop controls, fixed tick, seeded game, glyphs, palette and version. Pin the new brief separately. | touch-baseline, characterization, static, phone-records |
+
 ## v0.4.0 reconciliation (D-14)
 
 At `d4a920b`, 757 tests passed under `node --test`. The desktop tests cover the original four menu actions and the pause hint. A stand-in browser checks both URLs, link boundaries and new-tab arguments. The game state digests and static ban lists are unchanged.
@@ -612,4 +623,8 @@ At `d4a920b`, 757 tests passed under `node --test`. The desktop tests cover the 
 
 **2026-12-18.** On iPhone 17 Pro Max, Chrome for iOS over local HTTP, NORMAL, the owner saw no touch response in portrait or landscape. Two tests reproduced an exception with a non-iterable TouchList and passed after switching to indexed access. View sizing (items 2–4) is deferred to issue #8 pending the owner's decision.
 
-**NOT_CHECKED.** Actual phone gestures, tab opening, browser callouts and feel await the owner playtest (item 13). Chrome on Android and iOS is the review target. Tablets are deferred.
+**S3, 2026-12-19.** The owner confirmed that touch worked after the indexed-contact fix and that landscape filled the screen. Small text and imprecise aiming prompted revision 3. Fake events and bitmap comparisons cover the new targets and both orientations. On the same seeded game a three-row drag now stops at three steps. A release between samples previously lost the movement.
+
+At 30 Hz, input normally waits 0–33.33 ms for the next tick, plus frame scheduling. Each animation frame runs up to five due ticks before drawing. Each tick samples input, applies a waiting menu action when eligible and moves before firing. Shots and actions each drain at most one per tick. A tap also waits for release (up to 250 ms). Horizontal movement takes two ticks per step (66.67 ms), vertical and diagonal three (100 ms). Smooth camera travel lasts the corresponding interval. Fake frames at 66 and 67 ms bracket the first movement after starting at 34 ms. Retaining a short drag avoids repeating a missed gesture. No earlier simulation tick is available under the fixed clock. These figures exclude device and browser latency.
+
+**NOT_CHECKED.** S3 owner playtest (item 13) remains required before release. Actual phone gestures, tab opening, browser callouts and feel await the owner playtest (item 13). Chrome on Android and iOS is the review target. Tablets are deferred.

@@ -364,8 +364,25 @@ Show the notice once per page load on a touch-capable device without either Chro
 
 **2026-12-18.** Owner playtest on iPhone 17 Pro Max, Chrome for iOS over local HTTP, NORMAL. Touch did not respond in either orientation. Read changed touches by index so taps work without a TouchList iterator. Phone retest pending. View sizing (items 2–4) is deferred to issue #8 pending the owner's decision.
 
+### D-14 addition — 2026-12-19 — brief revision 3
+
+```text
+# Kipes v0.4.0 objective brief, revision 3 (owner, 2026-12-19; an addition to revisions 1 and 2, nothing else changes)
+
+Source: owner iPhone playtest of S2 (iPhone 17 Pro Max, Chrome for iOS, served over local http, difficulty NORMAL) and the owner's answers of 2026-12-19. After the r12 fix touch works and the view fills the screen. Two problems remain and the owner will not release v0.4.0 with them. Stage S3.
+
+15. Phone legibility. On a touch-capable device all text outside the maze (title, menus, About, high scores, initials, pause, game over, HUD) is drawn at 2x glyph size (whole pixel scale, same embedded glyphs doubled). Desktop is unchanged (item 10). Every screen gets a layout that fits about 40 columns; the builder proposes the layouts on the plan sheet and the owner approves them. Tap targets grow with the text (this also settles finding F1). This lifts the issue #8 exclusion for text size only; the rest of #8 (sizing the phone view against desktop) stays excluded. Whole-pixel scale, no smoothing, no drawImage, no text drawing, no CSS effect still hold.
+16. Touch aiming. Lining the player up with an enemy by touch must be easy. Owner-chosen approach A (the drag-distance ladder): the player moves one cell for each cell-width the finger drags from its anchor, in discrete steps, then stops; three rows over means dragging three steps, with no lift timing. The builder proposes the exact mapping on the plan sheet (step size in CSS pixels, how diagonals and direction changes work, what a held finger does, how it coexists with tap-to-fire and the second finger) for owner approval. It feeds the same input state as the keyboard; game rules, speeds, the fixed tick and the game state digests do not change; keyboard and mouse stay as in v0.3.0.
+17. Control lag. The owner suspects a slight lag in the touch controls. Measure and report where touch input waits (sampling on game ticks, the tick rate, dispatch order) and reduce it where that is possible without changing the fixed tick, the seeded generator or the digests. If it cannot be reduced under those rules, say so with the figures.
+Definition of done for S3: items 15, 16, 17 above with recorded evidence; item 12 records (D-14 revision 3 as a separate pinned addition, fidelity.md, README.md touch section); owner iPhone playtest of S3 before the final hand-off (item 13); v0.4.0 is held until it passes.
+```
+
+**S3 approval, 2026-12-19.** Revision 3 replaces the S2 hold-to-move gesture and the ordinary-size touch layouts, including the touch button positions in revision 2. Keep the SKIP behavior. On touch-capable devices use 40 by 12 menu cells and a doubled HUD covering two ordinary rows. OK occupies columns 22–29 and SKIP 31–38, both on rows 8–10 in white on blue. The three letter slots use columns 1–6, 8–13 and 15–20 on those rows. No new glyphs or colours. The notice still depends on browser tokens and the touch listener still binds independently of detection.
+
+Use one displayed cell width per step, at least 12 CSS pixels in any direction. Keep the unused distance after each crossing. Reverse travel cancels pending opposite steps in the same drag. A lift preserves completed strides, including those first seen at release. A stationary finger adds no steps. Consume one attempt per eligible tick even against a wall. Keep the S2 tap rules, second finger and end-screen guards.
+
 ## Pending
 
-- D-14 S2 awaits review and the owner phone playtest (item 13).
+- D-14 S3 awaits review and the owner iPhone playtest (item 13). Hold v0.4.0 until it passes.
 - None for OG-1; see D-3.
 - None for D-9 or D-11: the owner accepted the open rules and played in Chrome and Safari (D-13).

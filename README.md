@@ -34,10 +34,13 @@ The game also pauses when the window loses focus, and a click on `P=PAUSE` in th
 
 ### Play by touch
 
+On touch-capable devices, menus and status text use the same letters at twice their usual width and height. The maze keeps its scale. The status bar takes two rows, leaving one fewer row of maze visible. On narrow screens, S means score, V means lives, L means level and H means hives.
+
 Tap **START GAME** to play or **DIFFICULTY** to cycle through the levels. Tap **HIGH SCORES** or **ABOUT** to read that screen and tap again to return. Both GitHub links also open by tap. Tapping **SETTINGS** only highlights it. Use Enter to open it and the keyboard to change settings.
 
-- Put a finger on the maze and drag at least 12 screen pixels from where you started. Hold to keep moving in one of eight directions. Steer around that starting point, slide back inside the circle to stop, or lift.
-- Tap the maze to shoot in the direction you face. While steering, tap with a second finger to shoot. A tap lasts at most a quarter second and stays within 12 pixels of its start.
+- Drag in any of eight directions. Each step takes one maze cell’s width of finger travel, with a minimum of 12 CSS pixels. To move three rows, drag straight up or down three steps (36 pixels at the minimum). Hold still or lift and the player finishes those steps, then stops. A wall uses up a step.
+- Turn during a drag to change direction. Dragging back first cancels opposite steps still waiting from that drag, then moves you back.
+- Tap the maze to shoot in the direction you face. While steering, tap with a second finger to shoot. A tap lasts at most a quarter second and stays less than 12 CSS pixels from its start.
 - Tap anywhere on the top status row to pause. Tap **RESUME** to continue or **END GAME** to finish.
 - For a high score, tap each slot to cycle through A–Z, then 0–9, then blank again. **OK** saves a name with at least one character. **SKIP** leaves the table unchanged. Tap the game-over screen to return to the title. Both screens ignore touches that start in the first half second so that repeated fire taps do not dismiss them.
 
