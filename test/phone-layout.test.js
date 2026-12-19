@@ -27,9 +27,9 @@ function title(p, notice = false) {
   centre(0, 'K I P E S', 14);
   api.text(b, 32, 0, 'V0.4.0', 8);
   centre(1, 'DESTROY THE HIVES - OUTRUN THE HUNTERS', 10);
-  api.put(b, 8, 2, 16, 14);
+  api.put(b, 8, 2 + p.flow.cursor, 16, 14);
   ['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES', 'ABOUT'].forEach((s, i) =>
-    api.text(b, 10, 2 + i, s, i ? 7 : 15));
+    api.text(b, 10, 2 + i, s, i === p.flow.cursor ? 15 : 7));
   api.text(b, 24, 3, 'NORMAL', 7);
   centre(7, notice ? 'UNTESTED BROWSER - USE CHROME' : 'DRAG TO MOVE   TAP TO FIRE', notice ? 14 : 7);
   centre(8, notice ? 'TAP OR PRESS ANY KEY' : 'TAP HUD TO PAUSE', notice ? 15 : 7);
@@ -109,6 +109,7 @@ if (require.main === module) {
   for (const skip of [true, false]) test('15: entry, table and game over, skip=' + skip, () => {
     const p = phone();
     p.cell(5, 2, 2);
+    assert.equal(p.flow.mode, 'playing');
     p.flow.game.score = 123;
     p.cell(0, 0, 2); p.cell(11, 7, 2);
     for (let n = 0; n < 15; n++) p.tick();
