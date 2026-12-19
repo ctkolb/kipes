@@ -3096,9 +3096,15 @@
   // escape or mute as a flag, a menu arrow as menuX or menuY, a zoom key as
   // zoom (each -1, 0 or 1). The typed characters are reported as a list and
   // cleared.
-  function sampleInput(keys, touch) {
-    let dx = touch && touch.direction ? touch.direction.dx : 0;
-    let dy = touch && touch.direction ? touch.direction.dy : 0;
+  function sampleInput(keys, touch, ready) {
+    let dx = 0;
+    let dy = 0;
+    if (ready && touch && touch.steps.length) {
+      const run = touch.steps[0];
+      dx = run.dir.dx;
+      dy = run.dir.dy;
+      if (--run.count === 0) touch.steps.shift();
+    }
     for (const name of Object.keys(KEY_VECTORS)) {
       if (keys.held[name] === true) {
         dx += KEY_VECTORS[name][0];
@@ -3127,21 +3133,51 @@
     return out;
   }
 
+  // Consume whole strides along the measured vector. Keep the remainder
+  // relative to the last crossing, even when the drag changes direction.
+  function dragSteps(steps, stick, x, y) {
+    const dx = x - stick.refX;
+    const dy = y - stick.refY;
+    const distance = Math.hypot(dx, dy);
+    let count = Math.floor(distance / stick.stride);
+    if (!count || !Number.isSafeInteger(count)) return;
+    const fraction = count * stick.stride / distance;
+    stick.refX += dx * fraction;
+    stick.refY += dy * fraction;
+    const sector = Math.round(Math.atan2(dy, dx) * 4 / Math.PI);
+    const dir = DIRS[(sector + 10) % 8];
+    const tail = steps[steps.length - 1];
+    if (tail && tail.stick === stick) {
+      if (tail.dir === dir) {
+        tail.count += count;
+        return;
+      }
+      if (tail.dir.dx === -dir.dx && tail.dir.dy === -dir.dy) {
+        const undo = Math.min(count, tail.count);
+        count -= undo;
+        tail.count -= undo;
+        if (!tail.count) steps.pop();
+      }
+    }
+    if (count) steps.push({ stick, dir, count });
+  }
+
   // A contact owns its role until lift. Never promote a firing finger to
   // steering, or count a drag back to the anchor as a tap.
-  function bindTouch(canvas, touch, targetAt, activate, wake) {
+  function bindTouch(canvas, touch, targetAt, activate, wake, cellWidth) {
     const contacts = new Map();
     const radius = 12;
     function drop(id) {
       if (contacts.get(id) === touch.stick) {
+        while (touch.steps.length && touch.steps[touch.steps.length - 1].stick === touch.stick) touch.steps.pop();
         touch.stick = null;
-        touch.direction = null;
       }
       contacts.delete(id);
     }
     touch.reset = function () {
       contacts.clear();
-      touch.direction = touch.stick = null;
+      touch.steps = [];
+      touch.stick = null;
       touch.shots = 0;
       touch.actions = [];
     };
@@ -3173,7 +3209,12 @@
           const start = { x, y, target, time: event.timeStamp, tap: true };
           contacts.set(id, start);
           if (target === 'field') touch.active = true;
-          if (target === 'field' && !touch.stick) touch.stick = start;
+          if (target === 'field' && !touch.stick) {
+            start.refX = x;
+            start.refY = y;
+            start.stride = Math.max(radius, cellWidth());
+            touch.stick = start;
+          }
           continue;
         }
         const start = contacts.get(id);
@@ -3187,8 +3228,7 @@
           const elapsed = event.timeStamp - start.time;
           if (start.tap && elapsed >= 0 && elapsed <= 250 && target === start.target) activate(target);
         } else if (start === touch.stick) {
-          const sector = Math.round(Math.atan2(dy, dx) * 4 / Math.PI);
-          touch.direction = held ? DIRS[(sector + 10) % 8] : null;
+          dragSteps(touch.steps, start, x, y);
         }
       }
     }
@@ -3753,13 +3793,16 @@
     function tick() {
       const mode = flow.mode;
       const keyboard = keys.pressed.length || keys.typed.length;
-      const input = sampleInput(keys, touch);
+      const level = flow.game && flow.game.level;
+      const input = sampleInput(keys, touch, mode === 'playing' && flow.game.player.moveWait === 0);
       if ((!keyboard || mode === 'playing') && touch.actions.length) applyTap(input, touch.actions.shift());
       flowStep(flow, input);
       if (mode !== flow.mode) {
         touch.reset();
         // Ignore follow-up fire taps for half a second on each end screen.
         touch.guardTicks = flow.mode === 'entry' || flow.mode === 'gameover' ? RULES.tickHz / 2 : 0;
+      } else if (mode === 'playing' && (level !== flow.game.level || flow.events.includes('lifeLost'))) {
+        touch.reset();
       } else if (touch.guardTicks > 0) {
         touch.guardTicks--;
       }
@@ -3869,7 +3912,7 @@
       }
     }
 
-    bindTouch(canvas, touch, targetAt, activate, speaker.wake);
+    bindTouch(canvas, touch, targetAt, activate, speaker.wake, () => CELL_W * frameScale / ratio());
     host.appendChild(canvas);
     draw(true);
     win.addEventListener('resize', function () { touch.reset(); draw(true); });
