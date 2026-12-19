@@ -3167,9 +3167,11 @@
   function bindTouch(canvas, touch, targetAt, activate, wake, cellWidth) {
     const contacts = new Map();
     const radius = 12;
-    function drop(id) {
+    function drop(id, cancelled) {
       if (contacts.get(id) === touch.stick) {
-        while (touch.steps.length && touch.steps[touch.steps.length - 1].stick === touch.stick) touch.steps.pop();
+        if (cancelled) {
+          while (touch.steps.length && touch.steps[touch.steps.length - 1].stick === touch.stick) touch.steps.pop();
+        }
         touch.stick = null;
       }
       contacts.delete(id);
@@ -3199,7 +3201,7 @@
         const x = point.clientX;
         const y = point.clientY;
         if (event.type === 'touchcancel' || !Number.isFinite(x) || !Number.isFinite(y)) {
-          drop(id);
+          drop(id, true);
           continue;
         }
         const target = targetAt(x - rect.left, y - rect.top);
@@ -3223,12 +3225,13 @@
         const dy = y - start.y;
         const held = Math.hypot(dx, dy) >= radius;
         if (held) start.tap = false;
+        // The release can be the only event carrying the final position.
+        // Preserve earned steps until the first eligible simulation tick.
+        if (start === touch.stick) dragSteps(touch.steps, start, x, y);
         if (event.type === 'touchend') {
-          drop(id);
+          drop(id, false);
           const elapsed = event.timeStamp - start.time;
           if (start.tap && elapsed >= 0 && elapsed <= 250 && target === start.target) activate(target);
-        } else if (start === touch.stick) {
-          dragSteps(touch.steps, start, x, y);
         }
       }
     }
