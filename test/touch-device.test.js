@@ -31,7 +31,7 @@ test('8: indexed TouchList opens the profile on release and starts play without 
     const p = device(width, height);
     p.tap(65 * 8 * scale / 3, 22.5 * 16 * scale / 3);
     assert.deepEqual(p.opens, [['https://github.com/ctkolb', '_blank', 'noopener']]);
-    p.tap(35 * 8 * scale / 3, 11.5 * 16 * scale / 3);
+    p.tap(35 * 8 * scale / 3, 4.5 * 16 * scale / 3);
     p.tick();
     assert.equal(p.flow.mode, 'playing');
   }
