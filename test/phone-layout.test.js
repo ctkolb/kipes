@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 const surface = require('./touch.test.js');
+const display = require('./phone-dirty.test.js');
 const test = require('node:test');
 
 const chrome = { maxTouchPoints: 1, userAgent: 'Chrome/140' };
@@ -137,4 +138,33 @@ if (require.main === module) {
     p.events.resize();
     label(p, 10, 2, 'START GAME', 15, 3);
   });
+
+  for (const rows of [24, 25]) {
+    test('15: two HUD rows leave the complete maze below at height ' + rows, () => {
+      const p = display(80, rows), g = p.flow.game;
+      g.since = -100;
+      p.frame(67);
+      const actual = api.playingScreen(g, { cols: 80, rows, phone: true });
+      const ordinary = api.playingScreen(g, { cols: 80, rows: rows - 1 });
+      for (const field of ['codes', 'attrs']) {
+        assert.deepEqual(actual[field].slice(160), ordinary[field].slice(80));
+        assert.ok(actual[field].slice(0, 160).every(v => v === (field === 'codes' ? 32 : 7)));
+      }
+      label(p, 0, 0, 'SCORE 000000', 14);
+      const expected = api.rasterize(ordinary, 1).data.subarray(640 * 16 * 4);
+      assert.ok(p.canvas.data.subarray(640 * 32 * 4).equals(Buffer.from(expected)));
+    });
+
+    test('15, 17: score update stays inside both HUD rows at height ' + rows, () => {
+      const p = display(80, rows);
+      const before = Buffer.from(p.canvas.data);
+      p.flow.game.score = 1;
+      p.frame(67);
+      label(p, 0, 0, 'SCORE 000001', 14);
+      assert.ok(p.canvas.data.subarray(640 * 32 * 4).equals(before.subarray(640 * 32 * 4)));
+      assert.ok(p.stats.puts.length > 0);
+      for (const r of p.stats.puts) assert.ok(r.y + r.h <= 32 && r.w <= 16);
+      assert.equal(p.stats.cells, 1);
+    });
+  }
 }

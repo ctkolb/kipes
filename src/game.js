@@ -822,20 +822,24 @@
     return { cells: b, pause: !!fields[5] };
   }
 
-  // Copy doubled bitmap runs directly into the device-pixel frame.
-  function overlay(frame, b, scale, x, y) {
-    const pixels = rasterize(b, 2 * scale);
-    const stride = pixels.width * 4;
-    for (let i = 0; i < pixels.height; i++) {
-      const dest = ((y * CELL_H * 2 * scale + i) * frame.width + x * CELL_W * 2 * scale) * 4;
-      frame.data.set(pixels.data.subarray(i * stride, (i + 1) * stride), dest);
+  // Double-sized layers have their own cell history. A glide replaces the
+  // pixels underneath them, so it needs a fresh copy even on a cache hit.
+  function copyLayer(frame, pixels, scale, x, y, dirty) {
+    const r = dirty || { x: 0, y: 0, w: pixels.width, h: pixels.height };
+    const left = x * CELL_W * 2 * scale + r.x;
+    const top = y * CELL_H * 2 * scale + r.y;
+    for (let i = 0; i < r.h; i++) {
+      const src = ((i + r.y) * pixels.width + r.x) * 4;
+      const dest = ((i + top) * frame.width + left) * 4;
+      frame.data.set(pixels.data.subarray(src, src + r.w * 4), dest);
     }
+    return { x: left, y: top, w: r.w, h: r.h };
   }
 
-  function phoneOverlays(frame, flow, view) {
+  function phoneOverlays(flow, view) {
     const g = flow.game;
     const cols = Math.floor(view.cols / 2);
-    overlay(frame, phoneHud(g, cols).cells, view.scale, 0, 0);
+    const layers = [{ cells: phoneHud(g, cols).cells, x: 0, y: 0 }];
     if (flow.mode === 'paused') {
       const panel = createBuffer(18, 5);
       fill(panel, 0x20, attr(7, 1));
@@ -843,7 +847,7 @@
       put(panel, 2, 1 + flow.cursor, 0x10, attr(14, 1));
       PAUSE_LABELS.forEach(function (s, i) { centreText(panel, 1 + i, s, attr(i === flow.cursor ? 15 : 7, 1)); });
       const pos = phonePause(cols, Math.floor(view.rows / 2));
-      overlay(frame, panel, view.scale, pos.x, pos.y);
+      layers.push({ cells: panel, x: pos.x, y: pos.y });
     } else if (g.tick - g.since < RULES.bannerTicks && g.hives.length) {
       let s = 'LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE' : ' HIVES');
       if (s.length > cols) s = 'L ' + g.level.number + ' H ' + g.hives.length;
@@ -851,8 +855,9 @@
       if (s.length > cols) s = s.slice(0, cols - 1) + '+';
       const banner = createBuffer(s.length, 1);
       text(banner, 0, 0, s, attr(15, 1));
-      overlay(frame, banner, view.scale, Math.floor((cols - s.length) / 2), 1);
+      layers.push({ cells: banner, x: Math.floor((cols - s.length) / 2), y: 1 });
     }
+    return layers;
   }
 
   // The line piece for the wall cell (x, y) of a level: it joins the walls
@@ -3674,8 +3679,15 @@
       if (!scrollActive(scroll, key, g.tick, left, view.scale)) return false;
       const top = flow.scores.length > 0 ? flow.scores[0] : null;
       const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
-      if (phone) phoneOverlays(out.frame, flow, view);
-      paint(ctx, out.frame, win.ImageData, phone ? null : out.dirty);
+      if (phone) {
+        const layers = phoneOverlays(flow, view);
+        const dirty = composePhone(out.frame, layers, view.scale, true);
+        // Only the maze moves. The doubled HUD is independent of the
+        // ordinary blank rows in the glide buffer.
+        const y = 2 * CELL_H * view.scale;
+        paint(ctx, out.frame, win.ImageData, { x: 0, y, w: out.frame.width, h: out.frame.height - y });
+        if (dirty[0]) paint(ctx, out.frame, win.ImageData, dirty[0]);
+      } else paint(ctx, out.frame, win.ImageData, out.dirty);
       shown = out.buffer;
       glideOn = true;
       // A gliding frame with no offset on either axis already is the v0.2.0 picture of this
@@ -3688,10 +3700,49 @@
     }
 
     let lastMenu = null;
+    let lastLayers = [];
+
+    function composePhone(target, layers, scale, replaced) {
+      const dirty = layers.map(function (layer, i) {
+        const old = lastLayers[i];
+        if (!old || old.x !== layer.x || old.y !== layer.y || !sameCells(old.cells, layer.cells)) {
+          layer.pixels = rasterize(layer.cells, 2 * scale);
+          return copyLayer(target, layer.pixels, scale, layer.x, layer.y);
+        }
+        layer.pixels = old.pixels;
+        const r = paintCells(layer.pixels, layer.cells, 2 * scale, old.cells);
+        if (replaced) {
+          copyLayer(target, layer.pixels, scale, layer.x, layer.y);
+          return r && { x: layer.x * CELL_W * 2 * scale + r.x,
+            y: layer.y * CELL_H * 2 * scale + r.y, w: r.w, h: r.h };
+        }
+        if (!r) return null;
+        return copyLayer(target, layer.pixels, scale, layer.x, layer.y, r);
+      });
+      lastLayers = layers;
+      return dirty;
+    }
+
+    // Force exposed cells to redraw, then skip cells hidden by the new
+    // opaque panel or banner. The previous buffer is retired after this draw.
+    function maskPanel(prev, next, layer, exposed) {
+      if (!layer) return;
+      for (let y = 0; y < layer.cells.rows * 2; y++) {
+        const start = (layer.y * 2 + y) * next.cols + layer.x * 2;
+        for (let i = start; i < start + layer.cells.cols * 2; i++) {
+          prev.codes[i] = next.codes[i] ^ (exposed ? 1 : 0);
+          prev.attrs[i] = next.attrs[i];
+        }
+      }
+    }
+
     function drawPhone(view, scale, dpr, whole) {
       const menu = inPlay() ? null : phoneMenu(flow, view, touch, notice);
       if (menu && lastMenu && !whole && frameScale === scale &&
           menu.codes.every((code, i) => code === lastMenu.codes[i] && menu.attrs[i] === lastMenu.attrs[i])) return;
+      const replace = menu || lastMenu;
+      const interrupted = glideOn && !glideRest;
+      const prev = shown;
       lastMenu = menu;
       glideOn = false;
       shown = menu ? createBuffer() : playingScreen(flow.game, { cols: view.cols, rows: view.rows, phone: true });
@@ -3705,12 +3756,28 @@
         canvas.style.height = height / dpr + 'px';
         ctx.imageSmoothingEnabled = false;
         frame = rasterize(shown, scale);
-      } else {
-        // Restore the maze behind expired banners and the pause panel.
+        lastLayers = [];
+      } else if (replace) {
         paintCells(frame, shown, scale, null);
+      } else {
+        const layers = phoneOverlays(flow, view);
+        // After an interrupted glide the reference frame still holds the
+        // pre-glide maze. Restore every visible maze cell, keeping the HUD.
+        if (interrupted) {
+          for (let i = 2 * shown.cols; i < shown.codes.length; i++) prev.codes[i] = shown.codes[i] ^ 1;
+        }
+        maskPanel(prev, shown, lastLayers[1], true);
+        maskPanel(prev, shown, layers[1], false);
+        const maze = paintCells(frame, shown, scale, prev);
+        const dirty = composePhone(frame, layers, scale, interrupted);
+        if (maze) paint(ctx, frame, win.ImageData, maze);
+        for (const r of dirty) if (r) paint(ctx, frame, win.ImageData, r);
+        return;
       }
-      if (menu) overlay(frame, menu, scale, 0, 0);
-      else phoneOverlays(frame, flow, view);
+      if (menu) {
+        lastLayers = [];
+        copyLayer(frame, rasterize(menu, 2 * scale), scale, 0, 0);
+      } else composePhone(frame, phoneOverlays(flow, view), scale, true);
       paint(ctx, frame, win.ImageData);
     }
 
