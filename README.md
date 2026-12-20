@@ -34,7 +34,7 @@ The game also pauses when the window loses focus, and a click on `P=PAUSE` in th
 
 ### Play by touch
 
-On touch-capable devices, including touchscreen laptops and desktops, menus and status text use the same letters at twice their usual width and height. The maze keeps its scale. The status bar takes two rows, leaving one fewer row of maze visible. On narrow screens, S means score, V means lives, L means level and H means hives.
+On touch-capable devices, including touchscreen laptops and desktops, all text outside the maze appears at twice its usual width and height. The maze and characters keep their usual size. A later release may enlarge them on phones. The status bar takes two rows, leaving one fewer row of maze visible. On narrow screens, S means score, V means lives, L means level and H means hives.
 
 Tap **START GAME** to play or **DIFFICULTY** to cycle through the levels. Tap **HIGH SCORES** or **ABOUT** to read that screen and tap again to return. Both GitHub links also open by tap. Tapping **SETTINGS** only highlights it. Use Enter to open it and the keyboard to change settings.
 

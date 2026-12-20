@@ -630,4 +630,8 @@ At 30 Hz, input normally waits 0–33.33 ms for the next tick, plus frame schedu
 
 **Revision 4 drawing.** In Node 26 on macOS with a stand-in canvas (440 × 956 CSS pixels, DPR 3), median idle touch tick time fell from 5.477 ms at `fa78cd5` to 0.144 ms at `07d7238`. An unchanged tick rasterized zero cells and made zero canvas puts. A comparison with the earlier renderer matched all 955 scripted frames, including glides, overlays and resizes. The timings exclude browser upload costs and do not measure phone response.
 
-**NOT_CHECKED.** S3 revision 4 owner playtest (item 13) remains required before release. Actual phone gestures, tab opening, browser callouts and feel await the owner playtest (item 13). Chrome on Android and iOS is the review target. Tablets are deferred.
+**S3 owner playtest, 2026-12-20.** At `162e111` the owner played in landscape on an iPhone 17 Pro Max using Chrome for iOS over local HTTP. Holding and flicking worked well. The owner reported that the main menu and text at the top were fine. The owner found the maze and characters small and deferred enlarging them to a later release.
+
+**S3 review fixes.** After the first movement attempt, even against a wall, moving inside the 12 CSS pixel radius clears steering without restoring a flick on lift (F1, `touch-flick-edge`). The camera already reserved both HUD rows. A new test checks the last upward glide and the stationary view on the following step (F2, `phone-camera`).
+
+**NOT_CHECKED.** The owner playtest of the revised build on iPhone (item 13) remains open. Chrome on Android and iOS is the review target. Tablets are deferred.

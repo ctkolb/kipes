@@ -405,8 +405,17 @@ A hold repeats like a held key. Lifting before the first eligible movement tick 
 
 The owner deliberately allows taps in the same columns on row 10 above the title link and row 8 below ACODER in About. Mouse clicks use the drawn row only. Keep direct menu taps. Touch capability selects doubled text even on a laptop or desktop (AL-6). Reuse unchanged playing pixels. The owner’s iPhone retest remains open.
 
+### D-14 addition — 2026-12-20 — brief revision 5
+
+```text
+# Kipes v0.4.0 objective brief, revision 5 (owner, 2026-12-20; a record of the S3 phone playtest result and one deferral; no other change)
+
+Owner iPhone playtest of S3 at 162e111: iPhone 17 Pro Max, Chrome for iOS, landscape, local http server. Results in the owner's words: movement works well (hold-to-move, flick); the main menu and the text at the top of the screen are fine (item 15, 2x text, is confirmed on this device); the maze and the characters are small. The owner defers making the maze and characters bigger on the phone to a later release (it is view sizing and zoom: issue #8 and #9 territory, excluded from v0.4.0). Menu drag-to-select stays out of this release (revision 4). Item 16 (hold-to-move with flick) and item 17 pass the owner's playtest, pending the review fixes F1 and F2 of S3 review r16.
+Definition of done for S3: items 15, 16, 17 as in revisions 3 and 4; the two LOW findings of review r16 fixed or dispositioned; records honest (README: text outside the maze is 2x on touch devices; the maze and characters keep their size, a later version may enlarge them).
+```
+
 ## Pending
 
-- D-14 S3 awaits review and the owner iPhone playtest (item 13). Hold v0.4.0 until it passes.
+- Hold v0.4.0 for review of the S3 fixes and the owner’s iPhone retest (item 13).
 - None for OG-1; see D-3.
 - None for D-9 or D-11: the owner accepted the open rules and played in Chrome and Safari (D-13).
