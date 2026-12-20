@@ -34,21 +34,21 @@ The game also pauses when the window loses focus, and a click on `P=PAUSE` in th
 
 ### Play by touch
 
-On touch-capable devices, menus and status text use the same letters at twice their usual width and height. The maze keeps its scale. The status bar takes two rows, leaving one fewer row of maze visible. On narrow screens, S means score, V means lives, L means level and H means hives.
+On touch-capable devices, including touchscreen laptops and desktops, menus and status text use the same letters at twice their usual width and height. The maze keeps its scale. The status bar takes two rows, leaving one fewer row of maze visible. On narrow screens, S means score, V means lives, L means level and H means hives.
 
 Tap **START GAME** to play or **DIFFICULTY** to cycle through the levels. Tap **HIGH SCORES** or **ABOUT** to read that screen and tap again to return. Both GitHub links also open by tap. Tapping **SETTINGS** only highlights it. Use Enter to open it and the keyboard to change settings.
 
-- Drag in any of eight directions. Each step takes one maze cell’s width of finger travel, with a minimum of 12 CSS pixels. To move three rows, drag straight up or down three steps (36 pixels at the minimum). Hold still or lift and the player finishes those steps, then stops. A wall uses up a step.
-- Turn during a drag to change direction. Dragging back first cancels opposite steps still waiting from that drag, then moves you back.
+- Drag at least 12 CSS pixels from where you touched the maze. Hold to keep moving in that direction. Steer around the starting point to turn. Straight directions have wider angles than diagonals to help you stay on course. Lift to stop, or move back inside the starting radius.
+- To line up a shot, flick in any of eight directions for one cell. Drag past the threshold and lift before the next available step. A wall blocks the attempt. A flick never fires.
 - Tap the maze to shoot in the direction you face. While steering, tap with a second finger to shoot. A tap lasts at most a quarter second and stays less than 12 CSS pixels from its start.
-- Tap anywhere on the top status row to pause. Tap **RESUME** to continue or **END GAME** to finish.
+- Tap anywhere on the status bar to pause. Tap **RESUME** to continue or **END GAME** to finish.
 - For a high score, tap each slot to cycle through A–Z, then 0–9, then blank again. **OK** saves a name with at least one character. **SKIP** leaves the table unchanged. Tap the game-over screen to return to the title. Both screens ignore touches that start in the first half second so that repeated fire taps do not dismiss them.
 
 Chrome on Android and iOS is the target for phone review and playtesting. Other touch browsers show **UNTESTED BROWSER - USE CHROME** once per page load. Tap or press a key to dismiss it and play. The check looks for `Chrome/` or `CriOS`, so some other Chromium browsers also bypass the notice. Tablet review is deferred.
 
 ### What is on screen
 
-- The top row shows the score, the best score, lives, the level, the hives left with arrows that point to the nearest hive, and the difficulty. While you have the wave gun, a cyan symbol and its remaining seconds appear after HIVES. If the top row has room for only one, the countdown hides the hive count and arrows. This happens at 40 to 43 columns at every level and at 44 columns from level 10 on.
+- On touch-capable devices the status bar omits the best score and difficulty. On other devices the top row shows the score, the best score, lives, the level, the hives left with arrows that point to the nearest hive, and the difficulty. While you have the wave gun, a cyan symbol and its remaining seconds appear after HIVES. If the top row has room for only one, the countdown hides the hive count and arrows. This happens at 40 to 43 columns at every level and at 44 columns from level 10 on.
 - The wave front spans up to three light-cyan cells across its direction of travel. A disc and a ring swap places between the centre and the sides every tick, and only cells that can hit are drawn.
 - You are the solid white face. Hives are the magenta blocks; they fade as you hit them and flash white just before a hunter comes out.
 - Hunters are the outlined faces. A green one is calm and has not noticed you. A red one is hunting you. A blue one is scared and running away: that happens to hunters near one you destroy. They all grin when they catch you.

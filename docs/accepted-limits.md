@@ -25,4 +25,4 @@ Approved by the owner on 2026-12-11 (option 1 of the F2 choice).
 
 **AL-5 (2026-12-18, D-14, S2).** Chrome-based mobile browsers that send `Chrome/` (Edge, Samsung Internet and others) get no notice. The owner accepted this limit of the user-agent check.
 
-**AL-6 (2026-12-18, D-14, S2).** A touchscreen laptop on a browser without `Chrome/` or `CriOS` gets the notice. The owner accepted using touch capability without classifying devices.
+**AL-6 (2026-12-18, D-14, S2).** A touchscreen laptop on a browser without `Chrome/` or `CriOS` gets the notice. The owner accepted using touch capability without classifying devices. **S3, 2026-12-19.** Any touch-capable device, including a touchscreen laptop or desktop used with keyboard and mouse, gets doubled text outside the maze, a two-row HUD and one fewer visible maze row at the same view size. The browser check controls only the notice.

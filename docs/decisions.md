@@ -381,6 +381,30 @@ Definition of done for S3: items 15, 16, 17 above with recorded evidence; item 1
 
 Use one displayed cell width per step, at least 12 CSS pixels in any direction. Keep the unused distance after each crossing. Reverse travel cancels pending opposite steps in the same drag. A lift preserves completed strides, including those first seen at release. A stationary finger adds no steps. Consume one attempt per eligible tick even against a wall. Keep the S2 tap rules, second finger and end-screen guards.
 
+### D-14 addition — 2026-12-19 — brief revision 4
+
+```text
+# Kipes v0.4.0 objective brief, revision 4 (owner, 2026-12-19; supersedes item 16 of revision 3 and changes item 17; nothing else changes)
+
+Source: owner iPhone playtest of S3 at fa78cd5 (iPhone 17 Pro Max, Chrome for iOS, landscape, local http), a screen recording in S3/playtest/ and the owner's words: the drag ladder "kept moving after I lifted my finger", "stop moving if I didn't keep dragging", moved "semi-randomly, even changing directions" from finger wobble as it was released, mostly diagonals, "far too sensitive", worse than the S2 build, which was "controllable... accurate" but awkward. The owner expects: drag a little, hold, and the player keeps moving that way until the finger is released.
+
+16 (replaced). Touch aiming is hold-to-move again, as in S2 (the first playfield contact sets a fixed anchor; the direction is the drag from it; movement repeats each tick while the finger holds; lifting stops it at once; no queue of steps), with these changes:
+  a. Flick. A quick drag released before the next movement tick moves exactly one cell in its direction and stops. It never queues more than that one step. This is how the player lines up a shot.
+  b. Straighter directions. Cardinal sectors are 60 degrees wide and the four diagonal sectors 30 degrees wide, so a mostly straight drag does not go diagonal. The builder proposes the angles and the dead zone on the sheet for owner approval. A direction change needs a clear move out of the current sector (hysteresis).
+  c. No lift jitter. The final touch sample at lift never changes the direction or adds a step. Release stops movement and discards the rest.
+  d. The tap-to-fire rules, the second finger, cancel, blur, resize, mode, death and level resets stay as in S2 and as revision 3.
+17 (changed). The retention of a completed drag between ticks stays only as the single flick step of 16a; nothing else survives lift.
+15 stays (2x phone text), plus: F3 of review r14 is fixed (on touch devices a playing tick must not re-raster and re-put the whole frame when nothing changed; layout and pixels stay identical).
+Owner decisions of 2026-12-19: menu drag-to-select is NOT in v0.4.0 (direct taps stay; to be filed as a later issue); review finding F2 (tap tolerance on the blank row beside the two links): keep as is, record it as deliberate; F6: record in AL-6 that any touch-capable device, including a touchscreen laptop or desktop, gets the large text, the two-row HUD and one maze row fewer.
+Definition of done for S3 as before, with 16 and 17 as above; v0.4.0 is held until the owner's iPhone playtest of the new movement passes.
+```
+
+**S3 owner approval, 2026-12-19.** Revision 4 replaces item 16 and changes item 17 of revision 3. Keep the first playfield contact as the anchor. A move at least 12 CSS pixels away starts steering. Right, down, left and up each cover 30° either side of their axis, including ties. The diagonals fill the 30° gaps. Change direction only beyond the current sector by more than 5°. Returning inside the radius stops movement and clears direction memory. That contact can no longer fire.
+
+A hold repeats like a held key. Lifting before the first eligible movement tick saves one flick in the last direction reported by a move event. An attempt against a wall spends it. After that first attempt, lifting stops the hold immediately. The latest flick replaces any pending flick. An active direction wins over a pending flick at sampling. Lift coordinates can rule out a tap but never steer. Keep the tap timing, second finger, cancellation and reset rules.
+
+The owner deliberately allows taps in the same columns on row 10 above the title link and row 8 below ACODER in About. Mouse clicks use the drawn row only. Keep direct menu taps. Touch capability selects doubled text even on a laptop or desktop (AL-6). Reuse unchanged playing pixels. The owner’s iPhone retest remains open.
+
 ## Pending
 
 - D-14 S3 awaits review and the owner iPhone playtest (item 13). Hold v0.4.0 until it passes.

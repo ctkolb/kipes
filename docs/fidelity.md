@@ -602,13 +602,14 @@ Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
 
 ### S3 phone legibility and aiming
 
-Revision 3 supersedes S2 continuous steering and touch layout coordinates. The other S2 rules continue to apply.
+Revision 4 replaces revision 3 steering and keeps its layout. Any touch-capable device, including a touchscreen laptop or desktop, gets doubled text outside the maze, a two-row HUD and one fewer visible maze row (AL-6). The owner deliberately extended the tap targets in the same columns to row 10 above the title link and row 8 below ACODER on About. Mouse clicks stay on the drawn row.
 
 | Item | S3 rule | Tests |
 |---|---|---|
 | 15 | Double the existing bitmap glyphs on touch-capable devices, including the first frame and keyboard mode. Fit menus to 40 by 12 cells. Reserve two ordinary rows for the HUD in both scrolling modes. | phone-layout, touch-device, touch-notice |
-| 16 | Measure from first contact, then from each stride crossing. One stride is the greater of 12 CSS pixels and one displayed cell width. Round to the nearest of eight directions, ties clockwise. Spend one step per eligible tick. | touch-ladder, touch |
-| 17 | Keep completed steps through release. Cancel pending steps on steering cancellation, blur, resize, mode changes, life loss and level changes. | touch-release, touch-timing |
+| 16 | Hold at least 12 CSS pixels from the fixed starting point to move like a held key. Cardinal directions cover 60° including ties and diagonals cover 30°. Stay in the current direction through 5° beyond its edge. Moving back inside the radius clears steering without restoring tap eligibility. | touch-ladder, touch |
+| 17 | Lift before the first eligible movement tick to retain one attempt in the last move direction. A wall spends it. A newer flick replaces it and a held direction takes priority. Lift coordinates never steer. Cancel drops that contact. Blur, resize, mode changes, life loss and level changes clear stale input. | touch-release, touch-timing |
+| 15, 17 | Reuse unchanged maze and overlay cells. Update the moving maze separately from the HUD during a glide. | phone-dirty, phone-layout |
 | 10–12 | Keep desktop controls, fixed tick, seeded game, glyphs, palette and version. Pin the new brief separately. | touch-baseline, characterization, static, phone-records |
 
 ## v0.4.0 reconciliation (D-14)
@@ -623,8 +624,10 @@ At `d4a920b`, 757 tests passed under `node --test`. The desktop tests cover the 
 
 **2026-12-18.** On iPhone 17 Pro Max, Chrome for iOS over local HTTP, NORMAL, the owner saw no touch response in portrait or landscape. Two tests reproduced an exception with a non-iterable TouchList and passed after switching to indexed access. View sizing (items 2–4) is deferred to issue #8 pending the owner's decision.
 
-**S3, 2026-12-19.** The owner confirmed that touch worked after the indexed-contact fix and that landscape filled the screen. Small text and imprecise aiming prompted revision 3. Fake events and bitmap comparisons cover the new targets and both orientations. On the same seeded game a three-row drag now stops at three steps. A release between samples previously lost the movement.
+**S3, 2026-12-19.** The owner confirmed that touch worked after the indexed-contact fix and that landscape filled the screen. Small text and imprecise aiming prompted revision 3. Fake events and bitmap comparisons cover the new targets and both orientations. In the owner’s landscape playtest of revision 3 on iPhone 17 Pro Max in Chrome for iOS, movement continued after lift and small changes in direction caused unwanted diagonals. Revision 4 restores held steering with a single flick for alignment.
 
 At 30 Hz, input normally waits 0–33.33 ms for the next tick, plus frame scheduling. Each animation frame runs up to five due ticks before drawing. Each tick samples input, applies a waiting menu action when eligible and moves before firing. Shots and actions each drain at most one per tick. A tap also waits for release (up to 250 ms). Horizontal movement takes two ticks per step (66.67 ms), vertical and diagonal three (100 ms). Smooth camera travel lasts the corresponding interval. Fake frames at 66 and 67 ms bracket the first movement after starting at 34 ms. Retaining a short drag avoids repeating a missed gesture. No earlier simulation tick is available under the fixed clock. These figures exclude device and browser latency.
 
-**NOT_CHECKED.** S3 owner playtest (item 13) remains required before release. Actual phone gestures, tab opening, browser callouts and feel await the owner playtest (item 13). Chrome on Android and iOS is the review target. Tablets are deferred.
+**Revision 4 drawing.** In Node 26 on macOS with a stand-in canvas (440 × 956 CSS pixels, DPR 3), median idle touch tick time fell from 5.477 ms at `fa78cd5` to 0.144 ms at `07d7238`. An unchanged tick rasterized zero cells and made zero canvas puts. A comparison with the earlier renderer matched all 955 scripted frames, including glides, overlays and resizes. The timings exclude browser upload costs and do not measure phone response.
+
+**NOT_CHECKED.** S3 revision 4 owner playtest (item 13) remains required before release. Actual phone gestures, tab opening, browser callouts and feel await the owner playtest (item 13). Chrome on Android and iOS is the review target. Tablets are deferred.
