@@ -3221,8 +3221,8 @@
         if (held) start.tap = false;
         // The lift point can disqualify a tap but never steers.
         if (start === touch.stick && event.type === 'touchmove') {
+          // Recentring clears steering, but the first attempt counts for the whole contact.
           start.dir = held ? steer(dx, dy, start.dir) : null;
-          if (!held) start.sampled = false;
         }
         if (event.type === 'touchend') {
           drop(id, false);
