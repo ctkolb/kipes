@@ -3099,11 +3099,16 @@
   function sampleInput(keys, touch, ready) {
     let dx = 0;
     let dy = 0;
-    if (ready && touch && touch.steps.length) {
-      const run = touch.steps[0];
-      dx = run.dir.dx;
-      dy = run.dir.dy;
-      if (--run.count === 0) touch.steps.shift();
+    if (ready && touch) {
+      const held = touch.stick && touch.stick.dir;
+      const dir = held || touch.flick;
+      if (dir) {
+        dx = dir.dx;
+        dy = dir.dy;
+        // Even a blocked attempt spends the flick. A hold can still repeat.
+        if (held) touch.stick.sampled = true;
+        touch.flick = null;
+      }
     }
     for (const name of Object.keys(KEY_VECTORS)) {
       if (keys.held[name] === true) {
@@ -3133,52 +3138,37 @@
     return out;
   }
 
-  // Consume whole strides along the measured vector. Keep the remainder
-  // relative to the last crossing, even when the drag changes direction.
-  function dragSteps(steps, stick, x, y) {
-    const dx = x - stick.refX;
-    const dy = y - stick.refY;
-    const distance = Math.hypot(dx, dy);
-    let count = Math.floor(distance / stick.stride);
-    if (!count || !Number.isSafeInteger(count)) return;
-    const fraction = count * stick.stride / distance;
-    stick.refX += dx * fraction;
-    stick.refY += dy * fraction;
-    const sector = Math.round(Math.atan2(dy, dx) * 4 / Math.PI);
-    const dir = DIRS[(sector + 10) % 8];
-    const tail = steps[steps.length - 1];
-    if (tail && tail.stick === stick) {
-      if (tail.dir === dir) {
-        tail.count += count;
-        return;
-      }
-      if (tail.dir.dx === -dir.dx && tail.dir.dy === -dir.dy) {
-        const undo = Math.min(count, tail.count);
-        count -= undo;
-        tail.count -= undo;
-        if (!tail.count) steps.pop();
-      }
+  // Clockwise degrees from up. Round away tiny atan2 errors at exact ties.
+  function steer(dx, dy, current) {
+    const angle = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    const epsilon = 1e-10;
+    if (current) {
+      const i = DIRS.indexOf(current);
+      const distance = Math.abs((angle - i * 45 + 540) % 360 - 180);
+      if (distance <= (i % 2 ? 20 : 35) + epsilon) return current;
     }
-    if (count) steps.push({ stick, dir, count });
+    const quadrant = Math.floor(angle / 90);
+    const within = angle % 90;
+    const offset = within <= 30 + epsilon ? 0 : within >= 60 - epsilon ? 2 : 1;
+    return DIRS[(2 * quadrant + offset) % 8];
   }
 
   // A contact owns its role until lift. Never promote a firing finger to
   // steering, or count a drag back to the anchor as a tap.
-  function bindTouch(canvas, touch, targetAt, activate, wake, cellWidth) {
+  function bindTouch(canvas, touch, targetAt, activate, wake) {
     const contacts = new Map();
     const radius = 12;
     function drop(id, cancelled) {
       if (contacts.get(id) === touch.stick) {
-        if (cancelled) {
-          while (touch.steps.length && touch.steps[touch.steps.length - 1].stick === touch.stick) touch.steps.pop();
-        }
+        const stick = touch.stick;
+        if (!cancelled && stick.dir && !stick.sampled) touch.flick = stick.dir;
         touch.stick = null;
       }
       contacts.delete(id);
     }
     touch.reset = function () {
       contacts.clear();
-      touch.steps = [];
+      touch.flick = null;
       touch.stick = null;
       touch.shots = 0;
       touch.actions = [];
@@ -3212,9 +3202,8 @@
           contacts.set(id, start);
           if (target === 'field') touch.active = true;
           if (target === 'field' && !touch.stick) {
-            start.refX = x;
-            start.refY = y;
-            start.stride = Math.max(radius, cellWidth());
+            start.dir = null;
+            start.sampled = false;
             touch.stick = start;
           }
           continue;
@@ -3225,9 +3214,11 @@
         const dy = y - start.y;
         const held = Math.hypot(dx, dy) >= radius;
         if (held) start.tap = false;
-        // The release can be the only event carrying the final position.
-        // Preserve earned steps until the first eligible simulation tick.
-        if (start === touch.stick) dragSteps(touch.steps, start, x, y);
+        // The lift point can disqualify a tap but never steers.
+        if (start === touch.stick && event.type === 'touchmove') {
+          start.dir = held ? steer(dx, dy, start.dir) : null;
+          if (!held) start.sampled = false;
+        }
         if (event.type === 'touchend') {
           drop(id, false);
           const elapsed = event.timeStamp - start.time;
@@ -3915,7 +3906,7 @@
       }
     }
 
-    bindTouch(canvas, touch, targetAt, activate, speaker.wake, () => CELL_W * frameScale / ratio());
+    bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);
     draw(true);
     win.addEventListener('resize', function () { touch.reset(); draw(true); });

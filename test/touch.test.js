@@ -31,7 +31,7 @@ function playing(options) {
 }
 
 if (require.main === module) {
-  test('5–6, 10: drag steps and second-finger shots match key pulses at each tick', () => {
+  test('5–6, 10: held directions and second-finger shots match held keys at each tick', () => {
     const p = playing(), k = playing();
     function compare(dx, dy, key) {
       p.send('touchstart', 0, [8, 100, 100]);
@@ -40,14 +40,14 @@ if (require.main === module) {
       for (let i = 0; i < 4; i++) {
         p.tick(); k.tick();
         assert.deepEqual(p.flow.game, k.flow.game);
-        if (key && i === 0) k.events.keyup({ key });
       }
+      if (key) k.events.keyup({ key });
       p.send('touchcancel', 2, [8, 100 + dx, 100 + dy]);
     }
     compare(11.99, 0);
     compare(12, 0, 'ArrowRight');
-    compare(15, 6.15, 'ArrowRight');
-    compare(15, 6.3, 'PageDown');
+    compare(15, 8.65, 'ArrowRight');
+    compare(15, 8.67, 'PageDown');
     compare(0, 15, 'ArrowDown');
     compare(-12, 12, 'End');
     compare(-12, 0, 'ArrowLeft');
@@ -88,6 +88,7 @@ if (require.main === module) {
     }
     p.send('touchstart', 0, [1, 80, 80]);
     p.send('touchmove', 1, [1, 80, 92]);
+    p.send('touchmove', 1.5, [1, 80, 80]);
     p.send('touchend', 2, [1, 80, 80]);
     p.send('touchstart', 0, [1, 80, 80]);
     p.send('touchcancel', 1, [1, 80, 80]);
@@ -96,9 +97,7 @@ if (require.main === module) {
     assert.equal(p.bytes(), before);
     p.send('touchstart', 0, [1, 80, 80]);
     p.send('touchend', 20, [1, 92, 80]);
-    k.events.keydown({ key: 'ArrowRight' });
     p.tick(); k.tick(); assert.deepEqual(p.flow, k.flow);
-    k.events.keyup({ key: 'ArrowRight' });
     assert.ok(!p.flow.events.includes('fire'));
     assert.equal(p.bytes(), before);
     p.send('touchstart', 0, [1, 80, 80]);
