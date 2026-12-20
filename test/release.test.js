@@ -13,13 +13,13 @@ const api = require('../src/game.js');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
-test('item 20: VERSION is 0.3.0, on the title screen and in the README', () => {
-  assert.equal(api.VERSION, '0.3.0');
+test('item 20: VERSION is 0.4.0, on the title screen and in the README', () => {
+  assert.equal(api.VERSION, '0.4.0');
   const b = api.titleScreen();
   let line = '';
   for (let x = 0; x < b.cols; x++) line += String.fromCharCode(b.codes[22 * b.cols + x]);
-  assert.match(line, /V0\.3\.0/);
-  assert.match(read('README.md'), /^Version 0\.3\.0\b/m);
+  assert.match(line, /V0\.4\.0/);
+  assert.match(read('README.md'), /^Version 0\.4\.0\b/m);
 });
 
 test('item 20: the README describes the changed play, both new sound switches and the gun HUD', () => {
@@ -81,4 +81,39 @@ test('item 10: docs/decisions.md D-11 records the brief and marks the first valu
   assert.ok(entry.includes('First values'));
   for (const word of ['playerMoveEvery', '100 ms', 'linear', 'SMOOTH', 'STEP', 'whole pixel', 'v1', 'Definition of done']) assert.ok(entry.includes(word), 'D-11 mentions ' + word);
   assert.ok(doc.includes('## D-10 — 2026-11-28'), 'D-10 stays');
+});
+
+test('v0.4.0 items 1–4: Kipes records link the project origin and explain the rename and title links', () => {
+  for (const file of ['README.md', 'docs/decisions.md', 'docs/fidelity.md', 'docs/accepted-limits.md']) {
+    assert.ok(read(file).includes('Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).'), file);
+  }
+  const doc = read('README.md');
+  assert.match(doc, /^# Kipes$/m);
+  for (const phrase of [
+    'rename to Kipes', 'internal identifiers', 'mazearcade_scores', 'mazearcade_settings',
+    'v0.2.0 through v0.3.0', '**ABOUT**', '**ACODER**', 'bottom-right',
+    '[GITHUB.COM/CTKOLB](https://github.com/ctkolb)', 'new tab',
+  ]) assert.ok(doc.includes(phrase), 'README includes ' + phrase);
+});
+
+test('v0.4.0 items 3, 11, 12: D-14 preserves the confirmed brief and fidelity records the S1 rules and evidence', () => {
+  const doc = read('docs/decisions.md');
+  const entry = doc.split(/^## /m).find((section) => section.startsWith('D-14 — 2026-12-17 — '));
+  assert.ok(entry, 'dated D-14');
+  const brief = entry.match(/^```text\n([\s\S]*?)^```$/m);
+  assert.ok(brief, 'verbatim brief');
+  // Owner-confirmed revision 1, including the final newline.
+  assert.equal(require('node:crypto').createHash('sha256').update(brief[1]).digest('hex'),
+    '3d89b9556a2c6c78c2e1ec2a0a90e0ab9b19294d82c007715bb057516eb9f296');
+  for (const phrase of ['scheme', 'host', 'fixed path', 'literal URLs', 'test/static.test.js', 'noopener']) {
+    assert.ok(entry.includes(phrase), 'D-14 explains ' + phrase);
+  }
+  const fidelity = read('docs/fidelity.md');
+  const rules = fidelity.indexOf('\n## v0.4.0 rules (D-14)\n');
+  const rec = fidelity.indexOf('\n## v0.4.0 reconciliation (D-14)\n');
+  assert.ok(rules >= 0 && rec > rules);
+  for (const phrase of ['mazearcade_scores', 'mazearcade_settings', 'ABOUT', 'ACODER', 'GITHUB.COM/CTKOLB']) {
+    assert.ok(fidelity.slice(rules, rec).includes(phrase), 'rules cover ' + phrase);
+  }
+  assert.match(fidelity.slice(rec), /node --test/);
 });

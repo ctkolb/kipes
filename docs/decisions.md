@@ -331,7 +331,91 @@ item cannot be done without touching an excluded area, STOP and ask.
 
 **Follow-up.** Testing the rules prompted a scoring change: a multiplier based on how much of the maze is shown. It is filed as a GitHub issue for a future version and changes no rule here.
 
+## D-14 — 2026-12-17 — Kipes v0.4.0 confirmed brief, revision 1
+
+Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
+
+```text
+# Kipes v0.4.0 objective brief, revision 1 (confirmed by owner 2026-12-17, 2026-12-17)
+Objective: release v0.4.0: rename to Kipes, GitHub link on start screen, phone touch play. Rules unchanged. Deliverable: code changes. Open-ended: no. Tier LOW (max 2 fix rounds).
+Settled at intake: title menu = start screen; ABOUT is last title-menu entry; About text (uppercase glyphs): "KIPES IS INSPIRED OUT OF NOSTALGIA FOR A 1982 GAME WITH A SIMILAR NAME. IT STARTED AS A TEST PROJECT FOR ACODER." ACODER is a tappable/clickable link to https://github.com/ctkolb/acoder/ (new tab, noopener). Start-screen link bottom-right: GITHUB.COM/CTKOLB -> https://github.com/ctkolb (new tab, noopener). README/docs link acoder at the same URL. Visible strings and <title> become Kipes; storage keys mazearcade_* and internal identifiers stay (docs say so). Mobile: Chrome Android and iOS reviewed; non-Chrome touch device (no Chrome/ or CriOS token) gets one-time notice "UNTESTED BROWSER - USE CHROME", play allowed. Touch: hold = 8-way move; tap = fire; second finger taps fire; pause by tapping HUD PAUSE area, resume by tapping RESUME; title and pause entries tappable; initials by touch (tap letter to cycle, tap OK); settings stay keyboard-only (#7). No emulation tooling/devDependency; builder unit-tests input layer; owner playtest on Chrome is the evidence.
+Stages: S1 = A+B (rename, About, link); S2 = C (touch). D holds in every stage. Definition of done items 1-14 as in project-config.md, with the OPEN points above settled.
+Exclusions: #5 #7 #8 #9, tablets, rules/values/maze generator/sound/scoring.
+Glyphs, colours, layouts: approved by owner on each plan sheet.
+```
+
+**S1 implementation (approved option a).** On a click, `openLink` assembles the destination from the HTTPS scheme, the GitHub host and a fixed path. This keeps literal URLs out of the script as required by `test/static.test.js` without shortening its ban lists. The browser opens the selected page in a new tab with `noopener`. The game makes no network request. `test/links.test.js` checks both complete URLs and the arguments to `win.open`.
+
+### D-14 addition — 2026-12-18 — brief revision 2
+
+```text
+BRIEF REVISION 2 (owner, 2026-12-18; an addition to item 8, nothing else changes): a player can SKIP initials entry. By touch only: a `SKIP` button on the initials screen, next to OK, same size and colours as OK (use columns 62-69, same two rows as OK, text SKIP in existing capitals; keep it inside the frame and report the final cells). Skipping does not save the score to the high-score table; play goes on to the game over screen and then the title, as after a non-qualifying score. The keyboard is unchanged (no skip key; desktop stays exactly as in v0.3.0, item 10). Scoring and the table's rules are unchanged.
+```
+
+**S1 owner playtest.** Desktop, Firefox, EASY, passed.
+
+**S2 decisions approved 2026-12-18.** Use the first playfield contact as a fixed anchor. Movement begins at 12 CSS pixels and rounds to the nearest of eight directions, ties clockwise. A tap stays below 12 pixels for at most 250 ms and ends on its starting target. A second finger can tap to fire. Lifting stops steering without transferring it. Cancel drops the affected contact. Blur, resize and screen transitions clear pending touch input.
+
+The entire HUD row pauses. Taps choose title and pause rows, with SETTINGS highlighted only. Keep desktop input including the existing Escape behavior. Both links open on touch release. Touch prompts replace keyboard prompts until keyboard input resumes. Initials cycle from blank through A–Z and 0–9 to blank. OK saves nonblank slots in order. SKIP uses the existing exit without saving. Both occupy rows 21–22, OK at columns 52–59 and SKIP at 62–69, in white on blue.
+
+Show the notice once per page load on a touch-capable device without either Chrome token. Consume the dismissing tap, mouse click or key including repeats. See AL-5 and AL-6 for the accepted detection limits.
+
+**2026-12-18.** Initials entry and game over each ignore touches that begin in the first half second (15 ticks), so repeated fire taps cannot dismiss either screen. The owner will assess small touch targets (F1) during the phone playtest. View sizing remains issue #8.
+
+**2026-12-18.** Owner playtest on iPhone 17 Pro Max, Chrome for iOS over local HTTP, NORMAL. Touch did not respond in either orientation. Read changed touches by index so taps work without a TouchList iterator. Phone retest pending. View sizing (items 2–4) is deferred to issue #8 pending the owner's decision.
+
+### D-14 addition — 2026-12-19 — brief revision 3
+
+```text
+# Kipes v0.4.0 objective brief, revision 3 (owner, 2026-12-19; an addition to revisions 1 and 2, nothing else changes)
+
+Source: owner iPhone playtest of S2 (iPhone 17 Pro Max, Chrome for iOS, served over local http, difficulty NORMAL) and the owner's answers of 2026-12-19. After the r12 fix touch works and the view fills the screen. Two problems remain and the owner will not release v0.4.0 with them. Stage S3.
+
+15. Phone legibility. On a touch-capable device all text outside the maze (title, menus, About, high scores, initials, pause, game over, HUD) is drawn at 2x glyph size (whole pixel scale, same embedded glyphs doubled). Desktop is unchanged (item 10). Every screen gets a layout that fits about 40 columns; the builder proposes the layouts on the plan sheet and the owner approves them. Tap targets grow with the text (this also settles finding F1). This lifts the issue #8 exclusion for text size only; the rest of #8 (sizing the phone view against desktop) stays excluded. Whole-pixel scale, no smoothing, no drawImage, no text drawing, no CSS effect still hold.
+16. Touch aiming. Lining the player up with an enemy by touch must be easy. Owner-chosen approach A (the drag-distance ladder): the player moves one cell for each cell-width the finger drags from its anchor, in discrete steps, then stops; three rows over means dragging three steps, with no lift timing. The builder proposes the exact mapping on the plan sheet (step size in CSS pixels, how diagonals and direction changes work, what a held finger does, how it coexists with tap-to-fire and the second finger) for owner approval. It feeds the same input state as the keyboard; game rules, speeds, the fixed tick and the game state digests do not change; keyboard and mouse stay as in v0.3.0.
+17. Control lag. The owner suspects a slight lag in the touch controls. Measure and report where touch input waits (sampling on game ticks, the tick rate, dispatch order) and reduce it where that is possible without changing the fixed tick, the seeded generator or the digests. If it cannot be reduced under those rules, say so with the figures.
+Definition of done for S3: items 15, 16, 17 above with recorded evidence; item 12 records (D-14 revision 3 as a separate pinned addition, fidelity.md, README.md touch section); owner iPhone playtest of S3 before the final hand-off (item 13); v0.4.0 is held until it passes.
+```
+
+**S3 approval, 2026-12-19.** Revision 3 replaces the S2 hold-to-move gesture and the ordinary-size touch layouts, including the touch button positions in revision 2. Keep the SKIP behavior. On touch-capable devices use 40 by 12 menu cells and a doubled HUD covering two ordinary rows. OK occupies columns 22–29 and SKIP 31–38, both on rows 8–10 in white on blue. The three letter slots use columns 1–6, 8–13 and 15–20 on those rows. No new glyphs or colours. The notice still depends on browser tokens and the touch listener still binds independently of detection.
+
+Use one displayed cell width per step, at least 12 CSS pixels in any direction. Keep the unused distance after each crossing. Reverse travel cancels pending opposite steps in the same drag. A lift preserves completed strides, including those first seen at release. A stationary finger adds no steps. Consume one attempt per eligible tick even against a wall. Keep the S2 tap rules, second finger and end-screen guards.
+
+### D-14 addition — 2026-12-19 — brief revision 4
+
+```text
+# Kipes v0.4.0 objective brief, revision 4 (owner, 2026-12-19; supersedes item 16 of revision 3 and changes item 17; nothing else changes)
+
+Source: owner iPhone playtest of S3 at fa78cd5 (iPhone 17 Pro Max, Chrome for iOS, landscape, local http), a screen recording in S3/playtest/ and the owner's words: the drag ladder "kept moving after I lifted my finger", "stop moving if I didn't keep dragging", moved "semi-randomly, even changing directions" from finger wobble as it was released, mostly diagonals, "far too sensitive", worse than the S2 build, which was "controllable... accurate" but awkward. The owner expects: drag a little, hold, and the player keeps moving that way until the finger is released.
+
+16 (replaced). Touch aiming is hold-to-move again, as in S2 (the first playfield contact sets a fixed anchor; the direction is the drag from it; movement repeats each tick while the finger holds; lifting stops it at once; no queue of steps), with these changes:
+  a. Flick. A quick drag released before the next movement tick moves exactly one cell in its direction and stops. It never queues more than that one step. This is how the player lines up a shot.
+  b. Straighter directions. Cardinal sectors are 60 degrees wide and the four diagonal sectors 30 degrees wide, so a mostly straight drag does not go diagonal. The builder proposes the angles and the dead zone on the sheet for owner approval. A direction change needs a clear move out of the current sector (hysteresis).
+  c. No lift jitter. The final touch sample at lift never changes the direction or adds a step. Release stops movement and discards the rest.
+  d. The tap-to-fire rules, the second finger, cancel, blur, resize, mode, death and level resets stay as in S2 and as revision 3.
+17 (changed). The retention of a completed drag between ticks stays only as the single flick step of 16a; nothing else survives lift.
+15 stays (2x phone text), plus: F3 of review r14 is fixed (on touch devices a playing tick must not re-raster and re-put the whole frame when nothing changed; layout and pixels stay identical).
+Owner decisions of 2026-12-19: menu drag-to-select is NOT in v0.4.0 (direct taps stay; to be filed as a later issue); review finding F2 (tap tolerance on the blank row beside the two links): keep as is, record it as deliberate; F6: record in AL-6 that any touch-capable device, including a touchscreen laptop or desktop, gets the large text, the two-row HUD and one maze row fewer.
+Definition of done for S3 as before, with 16 and 17 as above; v0.4.0 is held until the owner's iPhone playtest of the new movement passes.
+```
+
+**S3 owner approval, 2026-12-19.** Revision 4 replaces item 16 and changes item 17 of revision 3. Keep the first playfield contact as the anchor. A move at least 12 CSS pixels away starts steering. Right, down, left and up each cover 30° either side of their axis, including ties. The diagonals fill the 30° gaps. Change direction only beyond the current sector by more than 5°. Returning inside the radius stops movement and clears direction memory. That contact can no longer fire.
+
+A hold repeats like a held key. Lifting before the first eligible movement tick saves one flick in the last direction reported by a move event. An attempt against a wall spends it. After that first attempt, lifting stops the hold immediately. The latest flick replaces any pending flick. An active direction wins over a pending flick at sampling. Lift coordinates can rule out a tap but never steer. Keep the tap timing, second finger, cancellation and reset rules.
+
+The owner deliberately allows taps in the same columns on row 10 above the title link and row 8 below ACODER in About. Mouse clicks use the drawn row only. Keep direct menu taps. Touch capability selects doubled text even on a laptop or desktop (AL-6). Reuse unchanged playing pixels. The owner’s iPhone retest remains open.
+
+### D-14 addition — 2026-12-20 — brief revision 5
+
+```text
+# Kipes v0.4.0 objective brief, revision 5 (owner, 2026-12-20; a record of the S3 phone playtest result and one deferral; no other change)
+
+Owner iPhone playtest of S3 at 162e111: iPhone 17 Pro Max, Chrome for iOS, landscape, local http server. Results in the owner's words: movement works well (hold-to-move, flick); the main menu and the text at the top of the screen are fine (item 15, 2x text, is confirmed on this device); the maze and the characters are small. The owner defers making the maze and characters bigger on the phone to a later release (it is view sizing and zoom: issue #8 and #9 territory, excluded from v0.4.0). Menu drag-to-select stays out of this release (revision 4). Item 16 (hold-to-move with flick) and item 17 pass the owner's playtest, pending the review fixes F1 and F2 of S3 review r16.
+Definition of done for S3: items 15, 16, 17 as in revisions 3 and 4; the two LOW findings of review r16 fixed or dispositioned; records honest (README: text outside the maze is 2x on touch devices; the maze and characters keep their size, a later version may enlarge them).
+```
+
 ## Pending
 
+- Hold v0.4.0 for review of the S3 fixes and the owner’s iPhone retest (item 13).
 - None for OG-1; see D-3.
 - None for D-9 or D-11: the owner accepted the open rules and played in Chrome and Safari (D-13).

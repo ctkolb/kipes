@@ -1,12 +1,16 @@
-# Maze arcade
+# Kipes
+
+Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
 
 A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
 
-Version 0.3.0. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
+Version 0.4.0 adds phone controls to Kipes. The v0.3.0 game rules still apply. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
 
 ## Play
 
 Open `index.html` directly from disk (`file://`) in a current desktop browser. Nothing is downloaded or installed.
+
+Choose **ABOUT** at the end of the title menu to read what inspired Kipes. Click **ACODER** there to visit the project, or press Enter or Esc to return to the title menu. Click [GITHUB.COM/CTKOLB](https://github.com/ctkolb) in the bottom-right corner of the title screen to visit the author's profile. Each link opens in a new tab. The game itself makes no network requests.
 
 Destroy every hive to clear the level. Later levels add hives and increase hunter pressure. A hunter that touches you or a projectile that reaches you costs a life.
 
@@ -28,9 +32,23 @@ Destroy every hive to clear the level. Later levels add hives and increase hunte
 
 The game also pauses when the window loses focus, and a click on `P=PAUSE` in the top row pauses too.
 
+### Play by touch
+
+On touch-capable devices, including touchscreen laptops and desktops, all text outside the maze appears at twice its usual width and height. The maze and characters keep their usual size. A later release may enlarge them on phones. The status bar takes two rows, leaving one fewer row of maze visible. On narrow screens, S means score, V means lives, L means level and H means hives.
+
+Tap **START GAME** to play or **DIFFICULTY** to cycle through the levels. Tap **HIGH SCORES** or **ABOUT** to read that screen and tap again to return. Both GitHub links also open by tap. Tapping **SETTINGS** only highlights it. Use Enter to open it and the keyboard to change settings.
+
+- Drag at least 12 CSS pixels from where you touched the maze. Hold to keep moving in that direction. Steer around the starting point to turn. Straight directions have wider angles than diagonals to help you stay on course. Lift to stop, or move back inside the starting radius.
+- To line up a shot, flick in any of eight directions for one cell. Drag past the threshold and lift before the next available step. A wall blocks the attempt. A flick never fires.
+- Tap the maze to shoot in the direction you face. While steering, tap with a second finger to shoot. A tap lasts at most a quarter second and stays less than 12 CSS pixels from its start.
+- Tap anywhere on the status bar to pause. Tap **RESUME** to continue or **END GAME** to finish.
+- For a high score, tap each slot to cycle through A–Z, then 0–9, then blank again. **OK** saves a name with at least one character. **SKIP** leaves the table unchanged. Tap the game-over screen to return to the title. Both screens ignore touches that start in the first half second so that repeated fire taps do not dismiss them.
+
+Chrome on Android and iOS is the target for phone review and playtesting. Other touch browsers show **UNTESTED BROWSER - USE CHROME** once per page load. Tap or press a key to dismiss it and play. The check looks for `Chrome/` or `CriOS`, so some other Chromium browsers also bypass the notice. Tablet review is deferred.
+
 ### What is on screen
 
-- The top row shows the score, the best score, lives, the level, the hives left with arrows that point to the nearest hive, and the difficulty. While you have the wave gun, a cyan symbol and its remaining seconds appear after HIVES. If the top row has room for only one, the countdown hides the hive count and arrows. This happens at 40 to 43 columns at every level and at 44 columns from level 10 on.
+- On touch-capable devices the status bar omits the best score and difficulty. On other devices the top row shows the score, the best score, lives, the level, the hives left with arrows that point to the nearest hive, and the difficulty. While you have the wave gun, a cyan symbol and its remaining seconds appear after HIVES. If the top row has room for only one, the countdown hides the hive count and arrows. This happens at 40 to 43 columns at every level and at 44 columns from level 10 on.
 - The wave front spans up to three light-cyan cells across its direction of travel. A disc and a ring swap places between the centre and the sides every tick, and only cells that can hit are drawn.
 - You are the solid white face. Hives are the magenta blocks; they fade as you hit them and flash white just before a hunter comes out.
 - Hunters are the outlined faces. A green one is calm and has not noticed you. A red one is hunting you. A blue one is scared and running away: that happens to hunters near one you destroy. They all grin when they catch you.
@@ -48,6 +66,8 @@ SETTINGS on the title screen, or in the pause menu:
 ### Scores and saved data
 
 On NORMAL, destroying an ordinary hunter scores 10, a shooter 25 and a hive 100. Clearing a level scores 250 times the level number. EASY scores half, rounded down for a shooter, and HARD double. The leaderboard keeps the ten best games and asks for three initials when your score makes the list.
+
+The rename to Kipes keeps the internal identifiers (including `MazeArcade`) and both storage keys so saves from v0.2.0 through v0.3.0 still load.
 
 The leaderboard and the settings are saved in the browser as cookies (`mazearcade_scores`, `mazearcade_settings`) and, under the same names, in local storage. The second copy is there because some browsers, Chrome among them, keep no cookies for a page opened from disk. Nothing is sent anywhere. Clearing the site data of the page resets both.
 

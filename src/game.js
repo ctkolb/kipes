@@ -1,5 +1,5 @@
 /*
- * Maze arcade: a text-mode maze shooter with a scrolling playfield. From
+ * Kipes: a text-mode maze shooter with a scrolling playfield. From
  * v0.2.1 the view glides between its whole-cell positions in whole device
  * pixels (SCROLL SMOOTH, the default); SCROLL STEP is v0.2.0's jump.
  *
@@ -8,7 +8,7 @@
  * Sections: PALETTE, FONT, BUFFER, RASTER, SCREENS, SIMULATION, INPUT, SOUND,
  * STORE, LOOP, BROWSER. The simulation is headless: a seeded RNG, a generated
  * maze of wide rooms, player movement, shots, hives that spawn hunters with
- * moods, lives, score, levels, and the flow of title, settings, playing,
+ * moods, lives, score, levels, and the flow of title, settings, scores, about, playing,
  * paused, initials entry and game over. INPUT turns key events into the
  * flow's input, SOUND holds the square-wave effect tables, STORE the text
  * formats of the saved settings and score table, LOOP is a fixed-tick
@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.4.0';
 
   // ---- PALETTE -----------------------------------------------------------
   // The 16 standard DOS/VGA colours. An attribute byte is bg << 4 | fg;
@@ -447,7 +447,14 @@
     return s;
   }
 
-  const TITLE_LABELS = Object.freeze(['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES']);
+  const TITLE_MENU = { x: 29, y: 11, right: 53 };
+  const TITLE_LABELS = Object.freeze(['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES', 'ABOUT']);
+  const PROFILE_LINK = Object.freeze({ x: 60, y: 22, label: 'GITHUB.COM/CTKOLB', path: 'ctkolb' });
+  const ACODER_LINK = Object.freeze({ x: 53, y: 13, label: 'ACODER', path: 'ctkolb/acoder/' });
+
+  function drawLink(b, link) {
+    text(b, link.x, link.y, link.label, attr(11, 0));
+  }
 
   // The title screen. view is { cursor, skill, top }: the highlighted menu
   // row (0), the skill index shown beside DIFFICULTY (NORMAL) and the best
@@ -460,7 +467,7 @@
     const skill = SKILLS[skillIndex(v.skill)];
     const b = framed();
 
-    centreText(b, 3, 'M A Z E   A R C A D E', attr(14, 0));
+    centreText(b, 3, 'K I P E S', attr(14, 0));
 
     let bar = '';
     for (let i = 0; i < 5; i++) bar += String.fromCharCode(0xb0, 0xb1, 0xb2, 0xdb, 0xb2, 0xb1, 0xb0);
@@ -481,12 +488,12 @@
 
     for (let i = 0; i < TITLE_LABELS.length; i++) {
       const on = i === cursor;
-      if (on) put(b, 29, 11 + i, 0x10, attr(14, 0));
-      text(b, 31, 11 + i, TITLE_LABELS[i], attr(on ? 15 : 7, 0));
+      if (on) put(b, TITLE_MENU.x, TITLE_MENU.y + i, 0x10, attr(14, 0));
+      text(b, 31, TITLE_MENU.y + i, TITLE_LABELS[i], attr(on ? 15 : 7, 0));
       if (i === 1) {
-        if (on) put(b, 44, 11 + i, 0x11, attr(14, 0));
-        text(b, 46, 11 + i, skill.name, attr(on ? 15 : 7, 0));
-        if (on) put(b, 47 + skill.name.length, 11 + i, 0x10, attr(14, 0));
+        if (on) put(b, 44, TITLE_MENU.y + i, 0x11, attr(14, 0));
+        text(b, 46, TITLE_MENU.y + i, skill.name, attr(on ? 15 : 7, 0));
+        if (on) put(b, 47 + skill.name.length, TITLE_MENU.y + i, 0x10, attr(14, 0));
       }
     }
 
@@ -504,7 +511,19 @@
       text(b, 3, 22, 'TOP ' + sixDigits(v.top.score) + ' ' + v.top.name, attr(11, 0));
     }
     const version = 'V' + VERSION;
-    text(b, 77 - version.length, 22, version, attr(8, 0));
+    text(b, PROFILE_LINK.x - 2 - version.length, 22, version, attr(8, 0));
+    drawLink(b, PROFILE_LINK);
+    return b;
+  }
+
+  function aboutScreen() {
+    const b = framed();
+    centreText(b, 3, 'A B O U T', attr(14, 0));
+    centreText(b, 9, 'KIPES IS INSPIRED OUT OF NOSTALGIA', attr(7, 0));
+    centreText(b, 10, 'FOR A 1982 GAME WITH A SIMILAR NAME.', attr(7, 0));
+    centreText(b, 13, 'IT STARTED AS A TEST PROJECT FOR ' + ACODER_LINK.label + '.', attr(7, 0));
+    drawLink(b, ACODER_LINK);
+    centreText(b, 20, 'PRESS ENTER TO RETURN', attr(15, 0));
     return b;
   }
 
@@ -581,6 +600,30 @@
     return b;
   }
 
+  const ENTRY_BUTTONS = [
+    { x: 18, width: 9 }, { x: 28, width: 9 }, { x: 38, width: 9 },
+    { x: 52, width: 8, label: 'OK' }, { x: 62, width: 8, label: 'SKIP' },
+  ];
+
+  function promptRow(b, row, label, colour) {
+    text(b, 2, row, ' '.repeat(b.cols - 4), attr(7, 0));
+    centreText(b, row, label, attr(colour, 0));
+  }
+
+  function touchPrompts(b, mode, slots) {
+    if (mode === 'scores' || mode === 'about') promptRow(b, 20, 'TAP TO RETURN', 15);
+    if (mode === 'gameover') promptRow(b, 21, 'TAP TO CONTINUE', 15);
+    if (mode !== 'entry') return;
+    promptRow(b, 20, 'TAP LETTERS THEN OK OR SKIP', 14);
+    promptRow(b, 21, '', 7);
+    ENTRY_BUTTONS.forEach(function (button, i) {
+      const label = button.label || slots[i];
+      const left = button.x + Math.floor((button.width - label.length) / 2);
+      for (let row = 21; row <= 22; row++) text(b, button.x, row, ' '.repeat(button.width), attr(15, 1));
+      text(b, left, 22, label, attr(15, 1));
+    });
+  }
+
   // The score table on its own, reached from the title.
   function scoresScreen(scores) {
     const list = scores === undefined ? [] : scores;
@@ -633,6 +676,188 @@
     row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
     centreText(b, 24, 'UP AND DOWN SELECT   LEFT AND RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
     return b;
+  }
+
+  // Phone menus occupy the same frame as the desktop menus. A doubled
+  // cell covers two ordinary columns and rows, leaving one unused row.
+  const PHONE_TITLE = { x: 5, right: 34, y: 2 };
+  const PHONE_BUTTONS = [
+    { x: 1, width: 6 }, { x: 8, width: 6 }, { x: 15, width: 6 },
+    { x: 22, width: 8, label: 'OK' }, { x: 31, width: 8, label: 'SKIP' },
+  ];
+  const PHONE_PROFILE = { x: 22, y: 11, link: PROFILE_LINK };
+  const PHONE_ACODER = { x: 16, y: 7, link: ACODER_LINK };
+
+  function phoneTitle(b, flow, notice) {
+    centreText(b, 0, 'K I P E S', 14);
+    text(b, 32, 0, 'V' + VERSION, 8);
+    centreText(b, 1, 'DESTROY THE HIVES - OUTRUN THE HUNTERS', 10);
+    put(b, 8, PHONE_TITLE.y + flow.cursor, 0x10, 14);
+    TITLE_LABELS.forEach(function (label, i) {
+      text(b, 10, PHONE_TITLE.y + i, label, flow.cursor === i ? 15 : 7);
+    });
+    text(b, 24, 3, SKILLS[flow.settings.skill].name, flow.cursor === 1 ? 15 : 7);
+    if (flow.cursor === 1) {
+      put(b, 22, 3, 0x11, 14);
+      put(b, 31, 3, 0x10, 14);
+    }
+    centreText(b, 7, notice ? 'UNTESTED BROWSER - USE CHROME' : 'DRAG TO MOVE   TAP TO FIRE', notice ? 14 : 7);
+    centreText(b, 8, notice ? 'TAP OR PRESS ANY KEY' : 'TAP HUD TO PAUSE', notice ? 15 : 7);
+    const top = flow.scores[0];
+    if (top) centreText(b, 9, 'TOP ' + sixDigits(top.score) + ' ' + top.name, 11);
+    text(b, PHONE_PROFILE.x, PHONE_PROFILE.y, PROFILE_LINK.label, 11);
+  }
+
+  function phoneSettings(b, flow, view) {
+    const st = flow.settings;
+    const labels = ['DIFFICULTY', 'FONT SIZE', 'SOUND', 'VOLUME', 'SCROLL'];
+    const values = [SKILLS[st.skill].name, st.zoom ? st.zoom + 'X' : 'AUTO',
+      st.sound ? 'ON' : 'OFF', String(st.volume), SCROLLS[st.scroll]];
+    for (const key of SFX) {
+      labels.push(SFX_LABELS[key]);
+      values.push(st.sfx[key] ? 'ON' : 'OFF');
+    }
+    labels.push('BACK');
+    centreText(b, 0, 'SETTINGS', 14);
+    const start = Math.max(0, Math.min(labels.length - 10, flow.cursor - 4));
+    for (let y = 1; y <= 10; y++) {
+      const i = start + y - 1;
+      const on = i === flow.cursor;
+      if (on) put(b, 0, y, 0x10, 14);
+      text(b, 2, y, labels[i], on ? 15 : 7);
+      const value = values[i];
+      if (!value) continue;
+      if (on) {
+        put(b, 22, y, 0x11, 14);
+        put(b, 25 + value.length, y, 0x10, 14);
+      }
+      text(b, 24, y, value, on ? 15 : value === 'OFF' ? 8 : 10);
+    }
+    let hint = 'UP DOWN SELECT  LEFT RIGHT CHANGE  ESC';
+    if (flow.cursor === 0 && flow.back === 'paused') hint = 'NEXT GAME';
+    if (flow.cursor === 1) hint = 'VIEW ' + view.cols + ' BY ' + view.rows;
+    centreText(b, 11, hint, 8);
+  }
+
+  function phoneScore(b, y, i, e, selected) {
+    const at = selected ? attr(15, 1) : e ? 7 : 8;
+    text(b, 0, y, ' '.repeat(40), at);
+    text(b, 0, y, String(i + 1).padStart(2), at);
+    text(b, 3, y, e ? e.name : '---', at);
+    text(b, 7, y, (e ? sixDigits(e.score) : '------').padStart(16), at);
+    if (!e) return;
+    const level = 'L' + e.level;
+    text(b, 24, y, level.length > 9 ? level.slice(0, 8) + '+' : level, at);
+    text(b, 34, y, SKILLS[e.skill].name, at);
+  }
+
+  function phoneMenu(flow, view, touch, notice) {
+    const b = createBuffer(40, 12);
+    const g = flow.game;
+    const back = touch.active ? 'TAP TO RETURN' : 'ENTER TO RETURN';
+    if (flow.mode === 'title') phoneTitle(b, flow, notice);
+    else if (flow.mode === 'settings') phoneSettings(b, flow, view);
+    else if (flow.mode === 'about') {
+      centreText(b, 1, 'A B O U T', 14);
+      centreText(b, 3, 'KIPES IS INSPIRED OUT OF NOSTALGIA', 7);
+      centreText(b, 4, 'FOR A 1982 GAME WITH A SIMILAR NAME.', 7);
+      centreText(b, 6, 'IT STARTED AS A TEST PROJECT FOR', 7);
+      centreText(b, 7, ACODER_LINK.label + '.', 7);
+      text(b, PHONE_ACODER.x, PHONE_ACODER.y, ACODER_LINK.label, 11);
+      centreText(b, 10, back, 15);
+    } else if (flow.mode === 'entry') {
+      centreText(b, 0, 'NEW HIGH SCORE', 14);
+      centreText(b, 1, 'SCORE ' + g.score, 14);
+      centreText(b, 2, 'LEVEL ' + g.level.number, 10);
+      const name = flow.entry.length < RULES.nameLength ? flow.entry + '_' : flow.entry;
+      phoneScore(b, 4, scoreRank(flow.scores, g.score), { name, score: g.score, level: g.level.number, skill: g.skill }, true);
+      centreText(b, 6, touch.active ? 'TAP LETTERS THEN OK OR SKIP' : 'TYPE INITIALS THEN ENTER', 14);
+      if (touch.active) PHONE_BUTTONS.forEach(function (button, i) {
+        const label = button.label || touch.slots[i];
+        for (let y = 8; y <= 10; y++) text(b, button.x, y, ' '.repeat(button.width), attr(15, 1));
+        text(b, button.x + Math.floor((button.width - label.length) / 2), 9, label, attr(15, 1));
+      });
+    } else {
+      const over = flow.mode === 'gameover';
+      if (over) {
+        const result = g.score + ' L' + g.level.number;
+        const prefix = result.length <= 30 ? 'GAME OVER ' : result.length <= 36 ? 'END ' : '';
+        centreText(b, 0, prefix + result, 12);
+      } else centreText(b, 0, 'HIGH SCORES', 14);
+      for (let i = 0; i < RULES.scoreSlots; i++) phoneScore(b, i + 1, i, flow.scores[i], over && i === flow.rank);
+      centreText(b, 11, over ? (touch.active ? 'TAP TO CONTINUE' : 'ENTER TO CONTINUE') : back, 15);
+    }
+    return b;
+  }
+
+  function phonePause(cols, rows) {
+    return { x: Math.floor((cols - 18) / 2), y: 1 + Math.floor((rows - 6) / 2) };
+  }
+
+  function phoneHud(g, cols) {
+    const b = createBuffer(cols, 1);
+    const compass = skillRules(g.skill).compass ? hiveCompass(g) : '';
+    const fields = ['SCORE ' + sixDigits(g.score), 'LIVES ' + g.lives, 'L' + g.level.number,
+      'H' + g.hives.length + compass, g.gun > 0 ? '\x0f ' + String(Math.ceil(g.gun / RULES.tickHz)).padStart(2) : '', 'PAUSE'];
+    const colours = [14, 10, 11, 13, 11, 7];
+    function fits() {
+      let used = -1;
+      for (const field of fields) if (field) used += field.length + 1;
+      return used <= cols;
+    }
+    if (!fits()) fields[0] = 'S' + sixDigits(g.score);
+    if (!fits()) fields[1] = 'V' + g.lives;
+    for (const i of [5, 3, 4, 2, 1]) if (!fits()) fields[i] = '';
+    const fixed = cols >= 40 && fields[0].length <= 12 && fields[1].length <= 7 &&
+      fields[2].length <= 3 && fields[3].length <= 4;
+    const offsets = [0, 13, 21, 25, 30];
+    let x = 0;
+    fields.forEach(function (s, i) {
+      if (!s) return;
+      if (i === 5) x = cols - s.length;
+      else if (fixed) x = offsets[i];
+      text(b, x, 0, s, colours[i]);
+      x += s.length + 1;
+    });
+    return { cells: b, pause: !!fields[5] };
+  }
+
+  // Double-sized layers have their own cell history. A glide replaces the
+  // pixels underneath them, so it needs a fresh copy even on a cache hit.
+  function copyLayer(frame, pixels, scale, x, y, dirty) {
+    const r = dirty || { x: 0, y: 0, w: pixels.width, h: pixels.height };
+    const left = x * CELL_W * 2 * scale + r.x;
+    const top = y * CELL_H * 2 * scale + r.y;
+    for (let i = 0; i < r.h; i++) {
+      const src = ((i + r.y) * pixels.width + r.x) * 4;
+      const dest = ((i + top) * frame.width + left) * 4;
+      frame.data.set(pixels.data.subarray(src, src + r.w * 4), dest);
+    }
+    return { x: left, y: top, w: r.w, h: r.h };
+  }
+
+  function phoneOverlays(flow, view) {
+    const g = flow.game;
+    const cols = Math.floor(view.cols / 2);
+    const layers = [{ cells: phoneHud(g, cols).cells, x: 0, y: 0 }];
+    if (flow.mode === 'paused') {
+      const panel = createBuffer(18, 5);
+      fill(panel, 0x20, attr(7, 1));
+      centreText(panel, 0, 'PAUSED', attr(14, 1));
+      put(panel, 2, 1 + flow.cursor, 0x10, attr(14, 1));
+      PAUSE_LABELS.forEach(function (s, i) { centreText(panel, 1 + i, s, attr(i === flow.cursor ? 15 : 7, 1)); });
+      const pos = phonePause(cols, Math.floor(view.rows / 2));
+      layers.push({ cells: panel, x: pos.x, y: pos.y });
+    } else if (g.tick - g.since < RULES.bannerTicks && g.hives.length) {
+      let s = 'LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE' : ' HIVES');
+      if (s.length > cols) s = 'L ' + g.level.number + ' H ' + g.hives.length;
+      if (s.length > cols) s = s.replace(/ /g, '');
+      if (s.length > cols) s = s.slice(0, cols - 1) + '+';
+      const banner = createBuffer(s.length, 1);
+      text(banner, 0, 0, s, attr(15, 1));
+      layers.push({ cells: banner, x: Math.floor((cols - s.length) / 2), y: 1 });
+    }
+    return layers;
   }
 
   // The line piece for the wall cell (x, y) of a level: it joins the walls
@@ -807,7 +1032,7 @@
     }
     const hi = o.hi === undefined ? 0 : o.hi;
     checkTally(hi, 'hi', 0);
-    return { cols: cols, rows: rows, hi: hi };
+    return { cols: cols, rows: rows, hi: hi, top: o.phone ? 2 : RULES.playfieldY };
   }
 
   function checkGame(g) {
@@ -946,16 +1171,16 @@
   // The HUD and the player's face and banner are fixed over the moving maze.
   // opts supplies the view size in cells and the best score so far.
   function playingScreen(g, opts) {
-    const hud = hudLayout(g, opts);
+    const hud = opts && opts.phone ? [] : hudLayout(g, opts);
     const v = viewOf(opts);
     const b = createBuffer(v.cols, v.rows);
     fill(b, 0x20, attr(7, 0));
     for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
-    const top = RULES.playfieldY;
+    const top = v.top;
     const cam = cameraFor(g.level, g.player, v.cols, v.rows - top);
     const place = drawMaze(g, b, cam, top);
     place(g.player.x, g.player.y, FACE.player, attr(15, 0));
-    if (Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
+    if (top === RULES.playfieldY && Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
       const banner = ' LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE ' : ' HIVES ');
       centreText(b, 2, banner, attr(15, 1));
     }
@@ -964,16 +1189,19 @@
 
   const PAUSE_LABELS = Object.freeze(['RESUME', 'SETTINGS', 'END GAME']);
 
+  function pauseBox(b) {
+    const w = 24;
+    const h = 7;
+    return { w, h, x0: Math.floor((b.cols - w) / 2), y0: Math.floor((b.rows - h) / 2) };
+  }
+
   // The playing screen with the pause menu boxed over its middle; row
   // `cursor` of the menu is highlighted.
   function pausedScreen(g, opts, cursor) {
     const at = cursor === undefined ? 0 : cursor;
     if (!Number.isInteger(at) || at < 0 || at >= PAUSE_LABELS.length) throw new RangeError('cursor must be a pause menu row');
     const b = playingScreen(g, opts);
-    const w = 24;
-    const h = 7;
-    const x0 = Math.floor((b.cols - w) / 2);
-    const y0 = Math.floor((b.rows - h) / 2);
+    const { w, h, x0, y0 } = pauseBox(b);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) put(b, x0 + x, y0 + y, 0x20, attr(7, 1));
     }
@@ -999,7 +1227,7 @@
   // cells (-1 .. cols) by (-1 .. vh) of the maze window, vh = rows - the
   // HUD row. The buffer cell for window cell (sx, sy) is (sx + 1, sy + 1).
   function worldLayer(g, v, cam) {
-    const vh = v.rows - RULES.playfieldY;
+    const vh = v.rows - v.top;
     const b = { cols: v.cols + 2, rows: vh + 2, codes: null, attrs: null };
     b.codes = new Uint8Array(b.cols * b.rows);
     b.attrs = new Uint8Array(b.cols * b.rows);
@@ -1034,7 +1262,7 @@
       throw new RangeError('offset must be whole pixels, at most one cell on each axis');
     }
     const screen = playingScreen(g, opts);
-    const top = RULES.playfieldY;
+    const top = v.top;
     const vh = v.rows - top;
     const cam = cameraFor(g.level, g.player, v.cols, vh);
     const world = worldLayer(g, v, cam);
@@ -1092,11 +1320,12 @@
     if (flow.mode === 'title') return titleScreen({ cursor: flow.cursor, skill: st.skill, top: top });
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
     if (flow.mode === 'scores') return scoresScreen(scores);
+    if (flow.mode === 'about') return aboutScreen();
     if (flow.mode === 'playing') return playingScreen(flow.game, play);
     if (flow.mode === 'paused') return pausedScreen(flow.game, play, flow.cursor);
     if (flow.mode === 'entry') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill, scores: scores, entry: flow.entry });
     if (flow.mode === 'gameover') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill, scores: scores, rank: flow.rank });
-    throw new RangeError('flow mode must be one of title, settings, scores, playing, paused, entry, gameover');
+    throw new RangeError('flow mode must be one of title, settings, scores, about, playing, paused, entry, gameover');
   }
 
   // ---- SIMULATION --------------------------------------------------------
@@ -2483,10 +2712,10 @@
     return at;
   }
 
-  // -- flow: title, settings, scores, playing, paused, entry, game over --
+  // -- flow: title, settings, scores, about, playing, paused, entry, game over --
 
-  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'playing', 'paused', 'entry', 'gameover']);
-  const TITLE_ITEMS = 4;
+  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover']);
+  const TITLE_ITEMS = TITLE_LABELS.length;
   const PAUSE_ITEMS = 3;
   const SETTINGS_FIXED = 5;
   const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
@@ -2640,10 +2869,10 @@
   // fields of readFlowInput; a press means pressed in this step (finding the
   // key edge is the caller's job). A bad input or a corrupt mode throws a
   // RangeError before anything changes. flow.events is replaced each step.
-  // title: a four-row menu (start, difficulty, settings, high scores); enter
+  // title: a five-row menu (start, difficulty, settings, high scores, about); enter
   // on the first row starts a new game (no tick runs). settings: one row per
   // setting; left, right and enter change the row, escape goes back.
-  // scores: enter or escape returns to the title. playing: pause or escape
+  // scores and about: enter or escape returns to the title. playing: pause or escape
   // pauses (no tick runs); otherwise exactly one step of the game, enter
   // ignored; then game over ends the game and a cleared level starts the
   // next one. paused: a three-row menu (resume, settings, end game); pause or
@@ -2670,7 +2899,7 @@
           flow.cursor = 0;
           flow.events.push('menu');
         } else {
-          flow.mode = 'scores';
+          flow.mode = flow.cursor === 3 ? 'scores' : 'about';
           flow.events.push('menu');
         }
       }
@@ -2686,10 +2915,9 @@
       } else if (inp.enter) {
         changeSetting(flow, flow.cursor, 1);
       }
-    } else if (flow.mode === 'scores') {
+    } else if (flow.mode === 'scores' || flow.mode === 'about') {
       if (inp.enter || inp.escape) {
         flow.mode = 'title';
-        flow.cursor = 3;
         flow.events.push('menu');
       }
     } else if (flow.mode === 'playing') {
@@ -2743,7 +2971,8 @@
   // END SIMULATION
 
   // ---- INPUT -------------------------------------------------------------
-  // Pure key handling: events in, plain data out. No page access. Held keys
+  // Keyboard sampling and touch input. bindTouch takes the canvas as a
+  // parameter and registers listeners on it. Held keys
   // are kept as a set and sampled once per tick (CTL-5). Every other use of a
   // key is a press: Enter, pause, escape and mute once per key-down (CTL-6),
   // the menu arrows and the zoom keys also on the keyboard's own repeat.
@@ -2872,9 +3101,20 @@
   // escape or mute as a flag, a menu arrow as menuX or menuY, a zoom key as
   // zoom (each -1, 0 or 1). The typed characters are reported as a list and
   // cleared.
-  function sampleInput(keys) {
+  function sampleInput(keys, touch, ready) {
     let dx = 0;
     let dy = 0;
+    if (ready && touch) {
+      const held = touch.stick && touch.stick.dir;
+      const dir = held || touch.flick;
+      if (dir) {
+        dx = dir.dx;
+        dy = dir.dy;
+        // Even a blocked attempt spends the flick. A hold can still repeat.
+        if (held) touch.stick.sampled = true;
+        touch.flick = null;
+      }
+    }
     for (const name of Object.keys(KEY_VECTORS)) {
       if (keys.held[name] === true) {
         dx += KEY_VECTORS[name][0];
@@ -2889,6 +3129,10 @@
       pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0,
       typed: keys.typed,
     };
+    if (touch && touch.shots > 0) {
+      touch.shots--;
+      out.fire = true;
+    }
     if (keys.pressed.length > 0) {
       const field = PRESS_FIELDS[keys.pressed[0]];
       if (field !== undefined) out[field[0]] = field[1];
@@ -2897,6 +3141,106 @@
     keys.edge = keys.pressed.indexOf('Enter') >= 0;
     keys.typed = [];
     return out;
+  }
+
+  // Clockwise degrees from up. Round away tiny atan2 errors at exact ties.
+  function steer(dx, dy, current) {
+    const angle = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    const epsilon = 1e-10;
+    if (current) {
+      const i = DIRS.indexOf(current);
+      const distance = Math.abs((angle - i * 45 + 540) % 360 - 180);
+      if (distance <= (i % 2 ? 20 : 35) + epsilon) return current;
+    }
+    const quadrant = Math.floor(angle / 90);
+    const within = angle % 90;
+    const offset = within <= 30 + epsilon ? 0 : within >= 60 - epsilon ? 2 : 1;
+    return DIRS[(2 * quadrant + offset) % 8];
+  }
+
+  // A contact owns its role until lift. Never promote a firing finger to
+  // steering, or count a drag back to the anchor as a tap.
+  function bindTouch(canvas, touch, targetAt, activate, wake) {
+    const contacts = new Map();
+    const radius = 12;
+    function drop(id, cancelled) {
+      if (contacts.get(id) === touch.stick) {
+        const stick = touch.stick;
+        if (!cancelled && stick.dir && !stick.sampled) touch.flick = stick.dir;
+        touch.stick = null;
+      }
+      contacts.delete(id);
+    }
+    touch.reset = function () {
+      contacts.clear();
+      touch.flick = null;
+      touch.stick = null;
+      touch.shots = 0;
+      touch.actions = [];
+    };
+    touch.reset();
+    if (typeof canvas.addEventListener !== 'function') return;
+
+    function handle(event) {
+      if (event.cancelable) event.preventDefault();
+      if (event.type === 'touchstart') {
+        if (touch.guardTicks > 0) return;
+        wake();
+      }
+      const rect = canvas.getBoundingClientRect();
+      // TouchList can expose indexed contacts without an iterator.
+      const changed = event.changedTouches;
+      for (let i = 0; i < changed.length; i++) {
+        const point = changed[i];
+        const id = point.identifier;
+        const x = point.clientX;
+        const y = point.clientY;
+        if (event.type === 'touchcancel' || !Number.isFinite(x) || !Number.isFinite(y)) {
+          drop(id, true);
+          continue;
+        }
+        const target = targetAt(x - rect.left, y - rect.top);
+        if (event.type === 'touchstart') {
+          const limit = target === 'field' || target === 'hud' ? 2 : 1;
+          if (target === null || contacts.has(id) || contacts.size >= limit) continue;
+          const start = { x, y, target, time: event.timeStamp, tap: true };
+          contacts.set(id, start);
+          if (target === 'field') touch.active = true;
+          if (target === 'field' && !touch.stick) {
+            start.dir = null;
+            start.sampled = false;
+            touch.stick = start;
+          }
+          continue;
+        }
+        const start = contacts.get(id);
+        if (!start) continue;
+        const dx = x - start.x;
+        const dy = y - start.y;
+        const held = Math.hypot(dx, dy) >= radius;
+        if (held) start.tap = false;
+        // The lift point can disqualify a tap but never steers.
+        if (start === touch.stick && event.type === 'touchmove') {
+          // Recentring clears steering, but the first attempt counts for the whole contact.
+          start.dir = held ? steer(dx, dy, start.dir) : null;
+        }
+        if (event.type === 'touchend') {
+          drop(id, false);
+          const elapsed = event.timeStamp - start.time;
+          if (start.tap && elapsed >= 0 && elapsed <= 250 && target === start.target) activate(target);
+        }
+      }
+    }
+    for (const name of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+      canvas.addEventListener(name, handle, { passive: false });
+    }
+    canvas.addEventListener('contextmenu', function (event) {
+      if (fromTouch(event) || (!event.pointerType && contacts.size)) event.preventDefault();
+    });
+  }
+
+  function fromTouch(event) {
+    return event && (event.pointerType === 'touch' || (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents));
   }
 
   // ---- SOUND -------------------------------------------------------------
@@ -3259,6 +3603,11 @@
     const options = opts || {};
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
+    const touch = { guardTicks: 0 };
+    const nav = win.navigator || {};
+    const phone = nav.maxTouchPoints > 0 || 'ontouchstart' in win;
+    let notice = phone && !/Chrome\/|CriOS/.test(nav.userAgent || '');
+    let dismissedKey = null;
     const loop = createLoop();
     const store = createStore(win);
     const speaker = createSpeaker(win);
@@ -3308,7 +3657,7 @@
       }
       const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
       const g = flow.game;
-      const cam = cameraFor(g.level, g.player, view.cols, view.rows - RULES.playfieldY);
+      const cam = cameraFor(g.level, g.player, view.cols, view.rows - (phone ? 2 : RULES.playfieldY));
       const ticks = playerStepTicks(DIRS[g.player.facing].dy);
       noteScroll(scroll, scrollKey(view), cam, g.tick, flow.events.indexOf('lifeLost') >= 0, ticks);
     }
@@ -3329,8 +3678,16 @@
       const left = sinceTick();
       if (!scrollActive(scroll, key, g.tick, left, view.scale)) return false;
       const top = flow.scores.length > 0 ? flow.scores[0] : null;
-      const out = glideFrame(glides, g, { cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
-      paint(ctx, out.frame, win.ImageData, out.dirty);
+      const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
+      if (phone) {
+        const layers = phoneOverlays(flow, view);
+        const dirty = composePhone(out.frame, layers, view.scale, true);
+        // Only the maze moves. The doubled HUD is independent of the
+        // ordinary blank rows in the glide buffer.
+        const y = 2 * CELL_H * view.scale;
+        paint(ctx, out.frame, win.ImageData, { x: 0, y, w: out.frame.width, h: out.frame.height - y });
+        if (dirty[0]) paint(ctx, out.frame, win.ImageData, dirty[0]);
+      } else paint(ctx, out.frame, win.ImageData, out.dirty);
       shown = out.buffer;
       glideOn = true;
       // A gliding frame with no offset on either axis already is the v0.2.0 picture of this
@@ -3340,6 +3697,88 @@
       glideRest = off.x === 0 && off.y === 0;
       if (glideRest) frame.data.set(out.frame.data);
       return true;
+    }
+
+    let lastMenu = null;
+    let lastLayers = [];
+
+    function composePhone(target, layers, scale, replaced) {
+      const dirty = layers.map(function (layer, i) {
+        const old = lastLayers[i];
+        if (!old || old.x !== layer.x || old.y !== layer.y || !sameCells(old.cells, layer.cells)) {
+          layer.pixels = rasterize(layer.cells, 2 * scale);
+          return copyLayer(target, layer.pixels, scale, layer.x, layer.y);
+        }
+        layer.pixels = old.pixels;
+        const r = paintCells(layer.pixels, layer.cells, 2 * scale, old.cells);
+        if (replaced) {
+          copyLayer(target, layer.pixels, scale, layer.x, layer.y);
+          return r && { x: layer.x * CELL_W * 2 * scale + r.x,
+            y: layer.y * CELL_H * 2 * scale + r.y, w: r.w, h: r.h };
+        }
+        if (!r) return null;
+        return copyLayer(target, layer.pixels, scale, layer.x, layer.y, r);
+      });
+      lastLayers = layers;
+      return dirty;
+    }
+
+    // Force exposed cells to redraw, then skip cells hidden by the new
+    // opaque panel or banner. The previous buffer is retired after this draw.
+    function maskPanel(prev, next, layer, exposed) {
+      if (!layer) return;
+      for (let y = 0; y < layer.cells.rows * 2; y++) {
+        const start = (layer.y * 2 + y) * next.cols + layer.x * 2;
+        for (let i = start; i < start + layer.cells.cols * 2; i++) {
+          prev.codes[i] = next.codes[i] ^ (exposed ? 1 : 0);
+          prev.attrs[i] = next.attrs[i];
+        }
+      }
+    }
+
+    function drawPhone(view, scale, dpr, whole) {
+      const menu = inPlay() ? null : phoneMenu(flow, view, touch, notice);
+      if (menu && lastMenu && !whole && frameScale === scale &&
+          menu.codes.every((code, i) => code === lastMenu.codes[i] && menu.attrs[i] === lastMenu.attrs[i])) return;
+      const replace = menu || lastMenu;
+      const interrupted = glideOn && !glideRest;
+      const prev = shown;
+      lastMenu = menu;
+      glideOn = false;
+      shown = menu ? createBuffer() : playingScreen(flow.game, { cols: view.cols, rows: view.rows, phone: true });
+      const width = shown.cols * CELL_W * scale;
+      const height = shown.rows * CELL_H * scale;
+      if (whole || !frame || width !== frame.width || height !== frame.height || scale !== frameScale) {
+        frameScale = scale;
+        canvas.width = width;
+        canvas.height = height;
+        canvas.style.width = width / dpr + 'px';
+        canvas.style.height = height / dpr + 'px';
+        ctx.imageSmoothingEnabled = false;
+        frame = rasterize(shown, scale);
+        lastLayers = [];
+      } else if (replace) {
+        paintCells(frame, shown, scale, null);
+      } else {
+        const layers = phoneOverlays(flow, view);
+        // After an interrupted glide the reference frame still holds the
+        // pre-glide maze. Restore every visible maze cell, keeping the HUD.
+        if (interrupted) {
+          for (let i = 2 * shown.cols; i < shown.codes.length; i++) prev.codes[i] = shown.codes[i] ^ 1;
+        }
+        maskPanel(prev, shown, lastLayers[1], true);
+        maskPanel(prev, shown, layers[1], false);
+        const maze = paintCells(frame, shown, scale, prev);
+        const dirty = composePhone(frame, layers, scale, interrupted);
+        if (maze) paint(ctx, frame, win.ImageData, maze);
+        for (const r of dirty) if (r) paint(ctx, frame, win.ImageData, r);
+        return;
+      }
+      if (menu) {
+        lastLayers = [];
+        copyLayer(frame, rasterize(menu, 2 * scale), scale, 0, 0);
+      } else composePhone(frame, phoneOverlays(flow, view), scale, true);
+      paint(ctx, frame, win.ImageData);
     }
 
     // Draws the flow's screen. Only the cells that changed are painted,
@@ -3354,7 +3793,12 @@
       flow.autoZoom = auto;
       if (drawGlide(view)) return;
       const scale = inPlay() ? view.scale : auto;
+      if (phone) {
+        drawPhone(view, scale, dpr, whole);
+        return;
+      }
       const next = screenFor(flow, view);
+      if (touch.active) touchPrompts(next, flow.mode, touch.slots);
       const width = next.cols * CELL_W * scale;
       const height = next.rows * CELL_H * scale;
       if (glideOn) {
@@ -3390,9 +3834,42 @@
       }
     }
 
+    // Keep blanks independent on the buttons. The existing editor and
+    // score preview only see the compact name, including on a keyboard save.
+    function applyTap(input, action) {
+      if (action === 'hud') input.pause = true;
+      else if (action === 'return' || action === 'OK') input.enter = true;
+      else if (action === 'SKIP') input.escape = true;
+      else if (flow.mode === 'entry') {
+        const alphabet = '_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        const slots = touch.slots;
+        slots[action] = alphabet[(alphabet.indexOf(slots[action]) + 1) % alphabet.length];
+        input.typed = Array(flow.entry.length).fill('Backspace').concat(slots.join('').replace(/_/g, '').split(''));
+      } else {
+        flow.cursor = action;
+        input.enter = action !== (flow.mode === 'title' ? 2 : 1);
+      }
+    }
+
     function tick() {
       const mode = flow.mode;
-      flowStep(flow, sampleInput(keys));
+      const keyboard = keys.pressed.length || keys.typed.length;
+      const level = flow.game && flow.game.level;
+      const input = sampleInput(keys, touch, mode === 'playing' && flow.game.player.moveWait === 0);
+      if ((!keyboard || mode === 'playing') && touch.actions.length) applyTap(input, touch.actions.shift());
+      flowStep(flow, input);
+      if (mode !== flow.mode) {
+        touch.reset();
+        // Ignore follow-up fire taps for half a second on each end screen.
+        touch.guardTicks = flow.mode === 'entry' || flow.mode === 'gameover' ? RULES.tickHz / 2 : 0;
+      } else if (mode === 'playing' && (level !== flow.game.level || flow.events.includes('lifeLost'))) {
+        touch.reset();
+      } else if (touch.guardTicks > 0) {
+        touch.guardTicks--;
+      }
+      if (flow.mode === 'entry' && (mode !== 'entry' || keyboard)) {
+        touch.slots = flow.entry.padEnd(RULES.nameLength, '_').split('');
+      }
       if (mode === 'playing' && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
       noteView();
       const name = soundFor(flow.events, flow.settings);
@@ -3405,32 +3882,122 @@
       win.requestAnimationFrame(onFrame);
     }
 
-    // A click on the HUD's pause hint works as the pause key.
+    function openLink(link) {
+      const scheme = 'https';
+      const url = [scheme + ':', '', 'github.com', link.path].join('/');
+      win.open(url, '_blank', 'noopener');
+    }
+
+    function cellAt(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !shown) return null;
+      const cx = Math.floor(x * ratio() / (CELL_W * frameScale));
+      const cy = Math.floor(y * ratio() / (CELL_H * frameScale));
+      if (cx < 0 || cy < 0 || cx >= shown.cols || cy >= shown.rows) return null;
+      return phone ? { cx: Math.floor(cx / 2), cy: Math.floor(cy / 2) } : { cx, cy };
+    }
+
+    function linkAt(cx, cy, tap) {
+      if (phone) {
+        const pos = flow.mode === 'title' ? PHONE_PROFILE : flow.mode === 'about' ? PHONE_ACODER : null;
+        if (!pos || cx < pos.x || cx >= pos.x + pos.link.label.length) return null;
+        return cy === pos.y || (tap && cy === (pos === PHONE_PROFILE ? 10 : 8)) ? pos.link : null;
+      }
+      const link = flow.mode === 'title' ? PROFILE_LINK : flow.mode === 'about' ? ACODER_LINK : null;
+      return link && cy === link.y && cx >= link.x && cx < link.x + link.label.length ? link : null;
+    }
+
+    function targetAt(x, y) {
+      const cell = cellAt(x, y);
+      if (!cell) return null;
+      const { cx, cy } = cell;
+      if (notice) return 'notice';
+      if (flow.mode === 'playing') return cy === 0 ? 'hud' : 'field';
+      const link = linkAt(cx, cy, true);
+      if (link) return link;
+      const title = phone ? PHONE_TITLE : TITLE_MENU;
+      if (flow.mode === 'title' && cx >= title.x && cx <= title.right) {
+        const row = cy - title.y;
+        if (row >= 0 && row < TITLE_ITEMS) return row;
+      }
+      if (flow.mode === 'paused') {
+        if (phone) {
+          const pos = phonePause(Math.floor(shown.cols / 2), Math.floor(shown.rows / 2));
+          const i = cy - pos.y - 1;
+          return cx >= pos.x && cx < pos.x + 18 && i >= 0 && i < PAUSE_ITEMS ? i : 'blank';
+        }
+        const box = pauseBox(shown);
+        const row = cy - box.y0 - 3;
+        if (cx > box.x0 && cx < box.x0 + box.w - 1 && row >= 0 && row < PAUSE_ITEMS) return row;
+      }
+      if (flow.mode === 'entry' && touch.active && (phone ? cy >= 8 && cy <= 10 : cy === 21 || cy === 22)) {
+        const buttons = phone ? PHONE_BUTTONS : ENTRY_BUTTONS;
+        const slot = buttons.findIndex(b => cx >= b.x && cx < b.x + b.width);
+        if (slot >= 0) return buttons[slot].label || slot;
+      }
+      if (flow.mode === 'about' || flow.mode === 'scores' || flow.mode === 'gameover') return 'return';
+      return 'blank';
+    }
+
+    function dismissNotice() {
+      notice = false;
+      touch.reset();
+      draw(false);
+    }
+
+    function activate(target) {
+      touch.active = true;
+      if (target === 'notice') dismissNotice();
+      else if (target === PROFILE_LINK || target === ACODER_LINK) openLink(target);
+      else if (target === 'field') touch.shots++;
+      else if (target !== 'blank') touch.actions.push(target);
+    }
+
     function onClick(event) {
+      if (!event || fromTouch(event)) return;
       speaker.wake();
-      if (!inPlay() || shown === null || frameScale < 1) return;
-      if (typeof event !== 'object' || event === null || typeof event.offsetX !== 'number' || typeof event.offsetY !== 'number') return;
-      const dpr = ratio();
-      const cx = Math.floor((event.offsetX * dpr) / (CELL_W * frameScale));
-      const cy = Math.floor((event.offsetY * dpr) / (CELL_H * frameScale));
-      if (cy !== 0) return;
+      const cell = cellAt(event.offsetX, event.offsetY);
+      if (!cell) return;
+      if (notice) return dismissNotice();
+      const { cx, cy } = cell;
+      const link = linkAt(cx, cy);
+      if (link) openLink(link);
+      if (!inPlay() || cy !== 0) return;
+      if (phone) {
+        const cols = Math.floor(shown.cols / 2);
+        if (cx >= cols - 5 && cx < cols && phoneHud(flow.game, cols).pause) keys.pressed.push('Pause');
+        return;
+      }
       const hud = hudLayout(flow.game, { cols: shown.cols, rows: shown.rows });
       for (let i = 0; i < hud.length; i++) {
         if (hud[i].key === 'pause' && cx >= hud[i].x && cx < hud[i].x + hud[i].str.length) keys.pressed.push('Pause');
       }
     }
 
+    bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);
     draw(true);
-    win.addEventListener('resize', function () { draw(true); });
+    win.addEventListener('resize', function () { touch.reset(); draw(true); });
     win.addEventListener('keydown', function (event) {
       speaker.wake();
+      touch.active = false;
+      const key = event.code || event.key;
+      if (notice || (dismissedKey !== null && dismissedKey === key)) {
+        if (notice) {
+          dismissedKey = key;
+          dismissNotice();
+        }
+        if (event.preventDefault) event.preventDefault();
+        return;
+      }
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
     });
     win.addEventListener('keyup', function (event) {
+      if ((event.code || event.key) === dismissedKey) dismissedKey = null;
       releaseKey(keys, event);
     });
     win.addEventListener('blur', function () {
+      touch.reset();
+      dismissedKey = null;
       releaseAll(keys);
       if (pauseFlow(flow)) {
         finishScroll(scroll);
@@ -3461,7 +4028,7 @@
     GLYPHS: GLYPHS, hasGlyph: hasGlyph, FACE: FACE, WALL_CODES: WALL_CODES,
     createBuffer: createBuffer, put: put, get: get, fill: fill, text: text, box: box,
     rasterize: rasterize, paintCells: paintCells,
-    titleScreen: titleScreen, gameOverScreen: gameOverScreen, scoresScreen: scoresScreen,
+    titleScreen: titleScreen, aboutScreen: aboutScreen, gameOverScreen: gameOverScreen, scoresScreen: scoresScreen,
     settingsScreen: settingsScreen, playingScreen: playingScreen, pausedScreen: pausedScreen,
     screenFor: screenFor, wallCode: wallCode, cameraFor: cameraFor, hudLayout: hudLayout,
     glideMs: glideMs, glideOffset: glideOffset, createGlideCache: createGlideCache, glideFrame: glideFrame, createScroll: createScroll, noteScroll: noteScroll,

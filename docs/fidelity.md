@@ -576,3 +576,62 @@ The v0.3.0 brief and first values are in `docs/decisions.md` D-12. Rows below us
 **Recorded state.** S3 re-derived the archived S1 and S2 checkpoints and reproduced their marks with each required zero-share override. The two earlier literals and both earlier input pins are byte-identical. S3 records 25 real-share runs, each with 2,000 playing ticks and eight checkpoints. AL-4 in `docs/accepted-limits.md` records the limits of the legacy shooter reach counters.
 
 **NOT_CHECKED.** Sound heard by a person, the scroll modes in S3, the narrow-view top row with the gun running, other browsers, and frame pacing. The S3 owner playtest from disk (item 21) is recorded in D-12 and covers one browser and three difficulty levels. Two independent reviews covered the S3 code, one by Claude Fable 5.2 and one by GPT-6.2 Sol. Their LOW and MEDIUM findings were closed or decided by the owner. The S2 playtest is recorded separately in D-12.
+
+## v0.4.0 rules (D-14)
+
+Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/). S1 changes the title and adds two links. The v0.3.0 game rules still apply.
+
+| Item | S1 rule | Tests |
+|---|---|---|
+| 1 | The page and title screen say Kipes. Internal identifiers and the keys `mazearcade_scores` and `mazearcade_settings` stay unchanged so saves from v0.2.0 through v0.3.0 still load. | links, store, release |
+| 2–3 | ABOUT comes last on the title menu. It explains the 1982 inspiration without naming the game and links ACODER to the project above. Enter or Escape returns to the title with ABOUT selected. | menus, view, links, release |
+| 4 | [GITHUB.COM/CTKOLB](https://github.com/ctkolb) sits at the bottom right of the title screen. Only a click on a visible link opens its destination in a new tab with `noopener`. | links |
+| 10–11 | Keep desktop controls, fixed ticks, seeded simulation and whole-pixel bitmap rendering. The single classic script runs from disk without dependencies, a build step or network requests. | about, characterization, arch, static |
+| 12 | Keep the displayed version at 0.3.0 during S1. Record the brief in D-14. | release, fidelity |
+
+### S2 phone controls
+
+| Item | S2 rule | Tests |
+|---|---|---|
+| 5–6 | Drag from a fixed anchor by at least 12 CSS pixels for eight-way movement. A tap stays inside that radius for at most 250 ms and fires once. A second finger can fire while the first steers. | touch |
+| 7–8 | Tap the HUD to pause, then RESUME to continue. Title and pause rows accept taps. SETTINGS only highlights. Tap to leave About, scores and game over. Both links open on a tap. | touch, touch-menus |
+| 8 revision 2 | Tap initials to cycle through letters, digits and blank. OK saves a nonempty name. SKIP goes to game over without writing a score or changing saved initials. The next tap returns to the title. | touch-menus |
+| 9 | Touch capability without `Chrome/` or `CriOS` triggers a one-time title notice. Dismiss by tap, click or key to play. AL-5 and AL-6 describe the limits. | touch-notice |
+| 10–11 | Sample touch alongside keyboard input on the existing tick. Cancel default touch gestures on the canvas. Keep mouse behavior, game rules, glyphs, palette and rendering. | touch-baseline, touch, characterization, static |
+| 12 | Display version 0.4.0 and record the addition to D-14 separately. | release, touch-records |
+
+### S3 phone legibility and aiming
+
+Revision 4 replaces revision 3 steering and keeps its layout. Any touch-capable device, including a touchscreen laptop or desktop, gets doubled text outside the maze, a two-row HUD and one fewer visible maze row (AL-6). The owner deliberately extended the tap targets in the same columns to row 10 above the title link and row 8 below ACODER on About. Mouse clicks stay on the drawn row.
+
+| Item | S3 rule | Tests |
+|---|---|---|
+| 15 | Double the existing bitmap glyphs on touch-capable devices, including the first frame and keyboard mode. Fit menus to 40 by 12 cells. Reserve two ordinary rows for the HUD in both scrolling modes. | phone-layout, touch-device, touch-notice |
+| 16 | Hold at least 12 CSS pixels from the fixed starting point to move like a held key. Cardinal directions cover 60° including ties and diagonals cover 30°. Stay in the current direction through 5° beyond its edge. Moving back inside the radius clears steering without restoring tap eligibility. | touch-ladder, touch |
+| 17 | Lift before the first eligible movement tick to retain one attempt in the last move direction. A wall spends it. A newer flick replaces it and a held direction takes priority. Lift coordinates never steer. Cancel drops that contact. Blur, resize, mode changes, life loss and level changes clear stale input. | touch-release, touch-timing |
+| 15, 17 | Reuse unchanged maze and overlay cells. Update the moving maze separately from the HUD during a glide. | phone-dirty, phone-layout |
+| 10–12 | Keep desktop controls, fixed tick, seeded game, glyphs, palette and version. Pin the new brief separately. | touch-baseline, characterization, static, phone-records |
+
+## v0.4.0 reconciliation (D-14)
+
+At `d4a920b`, 757 tests passed under `node --test`. The desktop tests cover the original four menu actions and the pause hint. A stand-in browser checks both URLs, link boundaries and new-tab arguments. The game state digests and static ban lists are unchanged.
+
+**S1 owner playtest.** Passed on desktop Firefox at EASY.
+
+**S2.** At `b1c0bd7`, `node --test` passed all 775 tests. Fake touch events drive the same seeded games as key input. Tests compare game state at fixed ticks, rendered pixels for prompts and buttons, both link calls and saved data before and after SKIP. The version and records follow this run.
+
+**2026-12-18.** Initials entry and game over each ignore touches that begin in the first half second (15 ticks), so repeated fire taps cannot dismiss either screen. The owner will assess small touch targets (F1) during the phone playtest. View sizing remains issue #8.
+
+**2026-12-18.** On iPhone 17 Pro Max, Chrome for iOS over local HTTP, NORMAL, the owner saw no touch response in portrait or landscape. Two tests reproduced an exception with a non-iterable TouchList and passed after switching to indexed access. View sizing (items 2–4) is deferred to issue #8 pending the owner's decision.
+
+**S3, 2026-12-19.** The owner confirmed that touch worked after the indexed-contact fix and that landscape filled the screen. Small text and imprecise aiming prompted revision 3. Fake events and bitmap comparisons cover the new targets and both orientations. In the owner’s landscape playtest of revision 3 on iPhone 17 Pro Max in Chrome for iOS, movement continued after lift and small changes in direction caused unwanted diagonals. Revision 4 restores held steering with a single flick for alignment.
+
+At 30 Hz, input normally waits 0–33.33 ms for the next tick, plus frame scheduling. Each animation frame runs up to five due ticks before drawing. Each tick samples input, applies a waiting menu action when eligible and moves before firing. Shots and actions each drain at most one per tick. A tap also waits for release (up to 250 ms). Horizontal movement takes two ticks per step (66.67 ms), vertical and diagonal three (100 ms). Smooth camera travel lasts the corresponding interval. Fake frames at 66 and 67 ms bracket the first movement after starting at 34 ms. Retaining a short drag avoids repeating a missed gesture. No earlier simulation tick is available under the fixed clock. These figures exclude device and browser latency.
+
+**Revision 4 drawing.** In Node 26 on macOS with a stand-in canvas (440 × 956 CSS pixels, DPR 3), median idle touch tick time fell from 5.477 ms at `fa78cd5` to 0.144 ms at `07d7238`. An unchanged tick rasterized zero cells and made zero canvas puts. A comparison with the earlier renderer matched all 955 scripted frames, including glides, overlays and resizes. The timings exclude browser upload costs and do not measure phone response.
+
+**S3 owner playtest, 2026-12-20.** At `162e111` the owner played in landscape on an iPhone 17 Pro Max using Chrome for iOS over local HTTP. Holding and flicking worked well. The owner reported that the main menu and text at the top were fine. The owner found the maze and characters small and deferred enlarging them to a later release.
+
+**S3 review fixes.** After the first movement attempt, even against a wall, moving inside the 12 CSS pixel radius clears steering without restoring a flick on lift (F1, `touch-flick-edge`). The camera already reserved both HUD rows. A new test checks the last upward glide and the stationary view on the following step (F2, `phone-camera`).
+
+**NOT_CHECKED.** The owner playtest of the revised build on iPhone (item 13) remains open. Chrome on Android and iOS is the review target. Tablets are deferred.

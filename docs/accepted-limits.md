@@ -1,5 +1,7 @@
 # Accepted limits
 
+Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/). Each limit below refers to the stage and version in which the owner accepted it.
+
 Record of known limits, deviations, or deferrals that the owner has explicitly accepted. Nothing is added here without an owner decision; the builder never accepts a limit on the owner's behalf.
 
 Each entry: ID (`AL-n`), date, what is limited, why, evidence or source of the owner decision (decision ID in `docs/decisions.md`), and the stage it applies to.
@@ -20,3 +22,7 @@ Approved by the owner on 2026-12-11 (option 1 of the F2 choice).
 
 (The same-vendor reviewer limit does not arise for S2: the final S2 code was reviewed by a model of another family, r14 and r16.)
 
+
+**AL-5 (2026-12-18, D-14, S2).** Chrome-based mobile browsers that send `Chrome/` (Edge, Samsung Internet and others) get no notice. The owner accepted this limit of the user-agent check.
+
+**AL-6 (2026-12-18, D-14, S2).** A touchscreen laptop on a browser without `Chrome/` or `CriOS` gets the notice. The owner accepted using touch capability without classifying devices. **S3, 2026-12-19.** Any touch-capable device, including a touchscreen laptop or desktop used with keyboard and mouse, gets doubled text outside the maze, a two-row HUD and one fewer visible maze row at the same view size. The browser check controls only the notice.
