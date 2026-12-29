@@ -1257,6 +1257,19 @@
     return a !== null && b !== null && a.cols === b.cols && a.rows === b.rows;
   }
 
+  // Whether the maze layer, displaced by `offset`, has anything in the pixels
+  // of screen cell (cx, cy).
+  function mazeUnder(world, cx, cy, top, cw, ch, offset) {
+    const x = (cx + 1) * cw - offset.x;
+    const y = (cy - top + 1) * ch - offset.y;
+    for (let j = Math.floor(y / ch); j <= Math.floor((y + ch - 1) / ch); j++) {
+      for (let i = Math.floor(x / cw); i <= Math.floor((x + cw - 1) / cw); i++) {
+        if (world.codes[j * world.cols + i] !== 0x20) return true;
+      }
+    }
+    return false;
+  }
+
   // The frame for game g in view opts at font scale `scale` with the maze
   // displaced by offset { x, y } (whole pixels, at most one cell). prev is the
   // screen buffer the canvas shows now, or null. Returns { frame, dirty,
@@ -1299,6 +1312,8 @@
         if (!fixed) {
           const j = (cy - top + 1) * world.cols + cx + 1;
           fixed = screen.codes[i] !== world.codes[j] || screen.attrs[i] !== world.attrs[j];
+          // The aim marker is for empty floor only, also while the maze moves.
+          if (screen.codes[i] === 0xfa && mazeUnder(world, cx, cy, top, cw, ch, offset)) fixed = false;
         }
         if (fixed) masked.codes[i] = (screen.codes[i] + 1) & 255;
       }
@@ -3196,21 +3211,40 @@
   }
 
   // What is known of the mouse: the pointer's place on the canvas, a held
-  // button, a click not yet sampled, whether the last press fired, whether the
-  // marker shows, and the last direction aimed at in this game.
+  // button, a press not yet sampled and the direction it was made in, the
+  // clicks released before a tick could take them, whether the last press
+  // fired, whether the marker shows, and the last direction aimed at in this
+  // game.
   function createMouse() {
-    return { at: null, held: false, click: false, fired: false, shown: false, aim: null };
+    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null };
   }
 
-  // Adds the mouse's fire to one tick's input. A click shorter than a tick
-  // still fires once. Space keeps its own direction, the facing one.
-  function sampleMouse(mouse, input, keys) {
-    const wants = mouse.held || mouse.click;
+  // A press released before any tick took it becomes a waiting click, with
+  // the direction it was made in.
+  function completeClick(mouse) {
+    if (mouse.click) mouse.clicks.push(mouse.pressAim);
     mouse.click = false;
-    if (wants && keys.held.Space !== true) {
-      input.fire = true;
-      if (mouse.aim !== null) input.aim = mouse.aim;
+  }
+
+  function dropClicks(mouse) {
+    mouse.click = false;
+    mouse.clicks.length = 0;
+  }
+
+  // Adds the mouse's fire to one tick's input. Waiting clicks fire one a tick,
+  // oldest first; then a press or held button follows the pointer. Space
+  // keeps its own direction, the facing one, and takes the clicks with it.
+  function sampleMouse(mouse, input, keys) {
+    if (keys.held.Space === true) {
+      dropClicks(mouse);
+      return input;
     }
+    const waiting = mouse.clicks.length > 0;
+    if (!waiting && !mouse.held && !mouse.click) return input;
+    const aim = waiting ? mouse.clicks.shift() : mouse.aim;
+    if (!waiting) mouse.click = false;
+    input.fire = true;
+    if (aim !== null) input.aim = aim;
     return input;
   }
 
@@ -3684,6 +3718,8 @@
     const glides = createGlideCache();
     let glideOn = false;
     let glideRest = false;
+    // Set while a window resize redraws: the canvas is not yet the new view's.
+    let resizing = false;
 
     function ratio() {
       return win.devicePixelRatio > 0 ? win.devicePixelRatio : 1;
@@ -3925,6 +3961,8 @@
       sampleMouse(mouse, input, keys);
       flowStep(flow, input);
       if (flow.game !== game) mouse.aim = null;
+      // A click waits only for the board it was made on.
+      if (flow.mode !== 'playing' || flow.game !== game || flow.game.level !== level || flow.events.includes('lifeLost')) mouse.clicks.length = 0;
       if (mode !== flow.mode) {
         touch.reset();
         // Ignore follow-up fire taps for half a second on each end screen.
@@ -4005,13 +4043,22 @@
       return 'blank';
     }
 
+    // The pointer of a mouse event: its offset on the canvas, and where the
+    // canvas was then.
+    function pointerAt(event) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: event.offsetX, y: event.offsetY, left: rect.left, top: rect.top };
+    }
+
     // The direction the pointer picks now, kept as the last aimed one. On the
     // player's own cell, and outside play, the last one stays.
     function takeAim() {
-      if (flow.mode !== 'playing' || mouse.at === null) return;
+      if (flow.mode !== 'playing' || mouse.at === null || resizing) return;
       const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
       const unit = ratio() / view.scale;
-      const dir = aimAt(flow.game, view.cols, view.rows, mouse.at.x * unit, mouse.at.y * unit);
+      // The pointer keeps its place in the window when the canvas moves under it.
+      const rect = canvas.getBoundingClientRect();
+      const dir = aimAt(flow.game, view.cols, view.rows, (mouse.at.x + mouse.at.left - rect.left) * unit, (mouse.at.y + mouse.at.top - rect.top) * unit);
       if (dir !== null) mouse.aim = dir;
     }
 
@@ -4042,9 +4089,12 @@
     function onPointerMove(event) {
       if (!fromMouse(event)) return;
       // A release the page never saw (a browser menu, another window).
-      if (Number.isInteger(event.buttons) && (event.buttons & 1) === 0) mouse.held = false;
+      if (Number.isInteger(event.buttons) && (event.buttons & 1) === 0) {
+        completeClick(mouse);
+        mouse.held = false;
+      }
       if (mouse.at === null || mouse.at.x !== event.offsetX || mouse.at.y !== event.offsetY) {
-        mouse.at = { x: event.offsetX, y: event.offsetY };
+        mouse.at = pointerAt(event);
         mouse.shown = true;
         takeAim();
       }
@@ -4057,25 +4107,29 @@
     function onPointerDown(event) {
       if (!fromMouse(event) || event.button !== 0) return;
       speaker.wake();
-      mouse.at = { x: event.offsetX, y: event.offsetY };
+      mouse.at = pointerAt(event);
       const cell = cellAt(event.offsetX, event.offsetY);
       mouse.fired = flow.mode === 'playing' && cell !== null && !onPauseHint(cell.cx, cell.cy);
       if (!mouse.fired) return;
+      completeClick(mouse);
       mouse.held = true;
       mouse.click = true;
       takeAim();
+      mouse.pressAim = mouse.aim;
       // Keep the moves and the release coming while the pointer is off the canvas.
       if (typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId);
     }
 
     function onPointerUp(event) {
-      if (fromMouse(event) && event.button === 0) mouse.held = false;
+      if (!fromMouse(event) || event.button !== 0) return;
+      completeClick(mouse);
+      mouse.held = false;
     }
 
     function onPointerCancel(event) {
       if (!event || event.pointerType !== 'mouse') return;
       mouse.held = false;
-      mouse.click = false;
+      dropClicks(mouse);
     }
 
     function dismissNotice() {
@@ -4116,7 +4170,12 @@
     bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);
     draw(true);
-    win.addEventListener('resize', function () { touch.reset(); draw(true); });
+    win.addEventListener('resize', function () {
+      touch.reset();
+      resizing = true;
+      draw(true);
+      resizing = false;
+    });
     win.addEventListener('keydown', function (event) {
       speaker.wake();
       touch.active = false;
@@ -4141,7 +4200,7 @@
       dismissedKey = null;
       releaseAll(keys);
       mouse.held = false;
-      mouse.click = false;
+      dropClicks(mouse);
       if (pauseFlow(flow)) {
         finishScroll(scroll);
         scroll.key = null;
