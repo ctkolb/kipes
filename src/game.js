@@ -2062,6 +2062,17 @@
     return true;
   }
 
+  // The step the player takes for the direction held (v0.5.0, D-16): that
+  // direction when it is open. A refused diagonal slides along the part that
+  // is open, sideways first. null when there is no step. Hunters do not slide.
+  function playerStepFor(level, solid, x, y, dx, dy) {
+    if (hiveStepOpen(level, solid, x, y, dx, dy)) return { dx: dx, dy: dy };
+    if (dx === 0 || dy === 0) return null;
+    if (hiveStepOpen(level, solid, x, y, dx, 0)) return { dx: dx, dy: 0 };
+    if (hiveStepOpen(level, solid, x, y, 0, dy)) return { dx: 0, dy: dy };
+    return null;
+  }
+
   // Steps from every cell to the player's cell, as a table over the level
   // (row-major): -1 where there is no path, or where the path is longer than
   // `limit` steps when a limit is given. Cells are linked by the player's
@@ -2494,7 +2505,9 @@
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
-  // wall, and a diagonal step past one cuts its corner. Order: move, a
+  // wall, and a diagonal step past one cuts its corner. A refused diagonal
+  // slides along a free side (playerStepFor); the facing and the step time are
+  // those of the step taken. Order: move, a
   // pickup, a projectile on the player's cell is a hit, fire, then two sub-steps of
   // flight (shots move, a shot and a projectile on one cell cancel, hits
   // resolve, projectiles move, they cancel again, a projectile on the
@@ -2530,17 +2543,20 @@
     const p = state.player;
     if (p.moveWait > 0) {
       p.moveWait -= 1;
-    } else if ((move.dx !== 0 || move.dy !== 0) && hiveStepOpen(state.level, hiveMask(state), p.x, p.y, move.dx, move.dy)) {
-      p.x += move.dx;
-      p.y += move.dy;
-      p.facing = facingOf(move.dx, move.dy);
-      p.moveWait = playerStepTicks(move.dy) - 1;
-      if (Array.isArray(state.powerUps)) {
-        const at = indexAt(state.powerUps, p.x, p.y);
-        if (at >= 0) {
-          state.powerUps.splice(at, 1);
-          state.gun = RULES.gunTicks;
-          events.push('powerUpTaken');
+    } else if (move.dx !== 0 || move.dy !== 0) {
+      const to = playerStepFor(state.level, hiveMask(state), p.x, p.y, move.dx, move.dy);
+      if (to !== null) {
+        p.x += to.dx;
+        p.y += to.dy;
+        p.facing = facingOf(to.dx, to.dy);
+        p.moveWait = playerStepTicks(to.dy) - 1;
+        if (Array.isArray(state.powerUps)) {
+          const at = indexAt(state.powerUps, p.x, p.y);
+          if (at >= 0) {
+            state.powerUps.splice(at, 1);
+            state.gun = RULES.gunTicks;
+            events.push('powerUpTaken');
+          }
         }
       }
     }

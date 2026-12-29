@@ -264,16 +264,22 @@ test('S4-H4: shots pass through each other, meeting or swapping cells', () => {
   assert.deepEqual(s.shots, [shot(6, 1, 2), shot(4, 1, 6), shot(5, 2, 2), shot(2, 2, 6)]);
 });
 
+// Changed by v0.5.0 item 19 (D-16): a diagonal onto a hive with its sides free now slides sideways, so the refused
+// diagonal here has a hive on both sides.
 test('S4-C3, COL-4, MOV-2: a hive is solid to the player; a refused step changes nothing but the tick', () => {
-  const dirs = [[1, 0, 2], [1, 1, 3], [0, 1, 4]];
-  for (const [dx, dy] of dirs) {
+  const cases = [[1, 0, [[1, 0]]], [1, 1, [[1, 0], [0, 1]]], [0, 1, [[0, 1]]]];
+  for (const [dx, dy, hives] of cases) {
     const s = build(room(9, 9), 3, 3, 6);
-    s.hives.push(hive(3 + dx, 3 + dy, 2));
+    for (const [x, y] of hives) s.hives.push(hive(3 + x, 3 + y, 2));
     const before = withoutTick(s);
     api.step(s, { dx: dx, dy: dy });
     assert.equal(withoutTick(s), before, 'step ' + dx + ',' + dy);
     assert.equal(s.player.moveWait, 0, 'no move timer started');
   }
+  const slid = build(room(9, 9), 3, 3, 6);
+  slid.hives.push(hive(4, 4, 2));
+  api.step(slid, { dx: 1, dy: 1 });
+  assert.deepEqual([slid.player.x, slid.player.y], [4, 3], 'never onto the hive');
 });
 
 test('S4-C3: a free neighbouring cell still works, and a destroyed hive stops blocking', () => {
