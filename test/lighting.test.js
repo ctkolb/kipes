@@ -319,8 +319,10 @@ test('8, 12: pause shows the same light; without a memory the picture is the ear
 test('8, 13: a gliding frame is lit the same: at offset 0 it is the lit screen, and the margin hides hunters', () => {
   const g = scene();
   const cam = camOf(g);
-  g.hunters = [{ x: 60, y: 30, mood: 'chase' }, { x: cam.x - 1, y: 45, mood: 'chase' }];
+  // The second hunter is behind the post, one column past the view: only a glide would show it.
+  g.hunters = [{ x: 60, y: 30, mood: 'chase' }, { x: cam.x + view.cols, y: 30, mood: 'chase' }];
   const memory = look(api.createSight(), g);
+  assert.equal(memory.now[30 * g.level.w + cam.x + view.cols], 0);
   const opts = { ...view, light: memory };
   const bytes = (f) => Buffer.from(f.data.buffer, f.data.byteOffset, f.data.length);
   const at = (offset, game) => Buffer.from(bytes(api.glideFrame(api.createGlideCache(), game, opts, 1, offset, null).frame));

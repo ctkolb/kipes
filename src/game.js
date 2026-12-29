@@ -1121,9 +1121,29 @@
     return { code: code, attr: attr(colour, 0) };
   }
 
-  function drawPowerUps(g, place) {
+  // What the lighting memory shows of the level cell (x, y): IN_SIGHT, SEEN
+  // before or UNSEEN. Without a memory everything is in sight.
+  const UNSEEN = 0;
+  const SEEN = 1;
+  const IN_SIGHT = 2;
+
+  function lightAt(light, level, x, y) {
+    if (light === undefined) return IN_SIGHT;
+    if (x < 0 || y < 0 || x >= level.w || y >= level.h) return UNSEEN;
+    const i = y * level.w + x;
+    return light.now[i] === 1 ? IN_SIGHT : (light.seen[i] === 1 ? SEEN : UNSEEN);
+  }
+
+  const DIM_ATTR = attr(8, 0);
+
+  // Out of sight a drop shows only when it was itself seen, and never flashes.
+  function drawPowerUps(g, place, light) {
     if (!Array.isArray(g.powerUps)) return;
     g.powerUps.forEach(function (p) {
+      if (lightAt(light, g.level, p.x, p.y) !== IN_SIGHT) {
+        if (light.drops.has(p)) place(p.x, p.y, 0x0f, DIM_ATTR);
+        return;
+      }
       const elapsed = RULES.powerUpFlashTicks - p.left;
       const colour = elapsed < 0 ? 11 : (Math.floor(elapsed / 3) % 2 === 0 ? 15 : 8);
       place(p.x, p.y, 0x0f, attr(colour, 0));
@@ -1131,8 +1151,11 @@
   }
 
   // The moving part of the picture, shared by the playing screen and the
-  // layer that glides. The caller supplies the top-left level cell to draw.
-  function drawMaze(g, b, cam, top) {
+  // layer that glides. The caller supplies the top-left level cell to draw
+  // and, when lighting is on, the lighting memory: hunters and their
+  // projectiles then show in sight only, walls and hives seen before in dark
+  // grey, and what was never seen not at all. The player's shots always show.
+  function drawMaze(g, b, cam, top, light) {
     const vh = b.rows - top;
     for (let sy = 0; sy < vh; sy++) {
       const y = cam.y + sy;
@@ -1140,7 +1163,9 @@
       const row = g.level.rows[y];
       for (let sx = 0; sx < b.cols; sx++) {
         const x = cam.x + sx;
-        if (x >= 0 && x < row.length && row.charAt(x) === '#') put(b, sx, top + sy, wallCode(g.level, x, y), attr(3, 0));
+        if (x < 0 || x >= row.length || row.charAt(x) !== '#') continue;
+        const shown = lightAt(light, g.level, x, y);
+        if (shown !== UNSEEN) put(b, sx, top + sy, wallCode(g.level, x, y), shown === IN_SIGHT ? attr(3, 0) : DIM_ATTR);
       }
     }
     function place(x, y, code, at) {
@@ -1148,8 +1173,11 @@
       const sy = y - cam.y;
       if (sx >= 0 && sy >= 0 && sx < b.cols && sy < vh) put(b, sx, top + sy, code, at);
     }
-    drawPowerUps(g, place);
-    if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
+    function inSight(x, y) {
+      return lightAt(light, g.level, x, y) === IN_SIGHT;
+    }
+    drawPowerUps(g, place, light);
+    if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { if (inSight(b.x, b.y)) place(b.x, b.y, 0x04, attr(12, 0)); });
     g.shots.forEach(function (s) {
       if (s.wave === undefined) place(s.x, s.y, 0xf9, attr(14, 0));
     });
@@ -1162,9 +1190,11 @@
     g.hives.forEach(function (h) {
       const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
       const about = typeof h.wait === 'number' && h.wait < 8;
-      place(h.x, h.y, code, attr(about ? 15 : 13, 0));
+      const shown = lightAt(light, g.level, h.x, h.y);
+      if (shown !== UNSEEN) place(h.x, h.y, code, shown === IN_SIGHT ? attr(about ? 15 : 13, 0) : DIM_ATTR);
     });
     g.hunters.forEach(function (h, i) {
+      if (!inSight(h.x, h.y)) return;
       const look = hunterLook(g, i);
       place(h.x, h.y, look.code, look.attr);
     });
@@ -1184,8 +1214,9 @@
   }
 
   // The HUD and the player's face, aim marker and banner are fixed over the
-  // moving maze. opts supplies the view size in cells, the best score so far
-  // and, while the mouse aims, the direction of the marker.
+  // moving maze. opts supplies the view size in cells, the best score so far,
+  // while the mouse aims the direction of the marker, and with lighting on the
+  // lighting memory (light), brought up to date for g.
   function playingScreen(g, opts) {
     const hud = opts && opts.phone ? [] : hudLayout(g, opts);
     const v = viewOf(opts);
@@ -1194,7 +1225,7 @@
     for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
     const top = v.top;
     const cam = cameraFor(g.level, g.player, v.cols, v.rows - top);
-    const place = drawMaze(g, b, cam, top);
+    const place = drawMaze(g, b, cam, top, opts ? opts.light : undefined);
     place(g.player.x, g.player.y, FACE.player, attr(15, 0));
     if (opts && opts.aim !== undefined) {
       const m = markerCell(g, opts.aim, cam, v);
@@ -1247,13 +1278,13 @@
   // The maze layer around camera `cam` for view v (as viewOf gives it): the
   // cells (-1 .. cols) by (-1 .. vh) of the maze window, vh = rows - the
   // HUD row. The buffer cell for window cell (sx, sy) is (sx + 1, sy + 1).
-  function worldLayer(g, v, cam) {
+  function worldLayer(g, v, cam, light) {
     const vh = v.rows - v.top;
     const b = { cols: v.cols + 2, rows: vh + 2, codes: null, attrs: null };
     b.codes = new Uint8Array(b.cols * b.rows);
     b.attrs = new Uint8Array(b.cols * b.rows);
     fill(b, 0x20, attr(7, 0));
-    drawMaze(g, b, { x: cam.x - 1, y: cam.y - 1 }, 0);
+    drawMaze(g, b, { x: cam.x - 1, y: cam.y - 1 }, 0, light);
     return b;
   }
 
@@ -1299,7 +1330,7 @@
     const top = v.top;
     const vh = v.rows - top;
     const cam = cameraFor(g.level, g.player, v.cols, vh);
-    const world = worldLayer(g, v, cam);
+    const world = worldLayer(g, v, cam, opts ? opts.light : undefined);
     const width = v.cols * cw;
     const height = v.rows * ch;
     const wide = world.cols * cw;
@@ -1355,7 +1386,7 @@
     const scores = Array.isArray(flow.scores) ? flow.scores : [];
     const st = typeof flow.settings === 'object' && flow.settings !== null ? flow.settings : defaultSettings();
     const top = scores.length > 0 ? scores[0] : null;
-    const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score, aim: view === undefined ? undefined : view.aim };
+    const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score, aim: view === undefined ? undefined : view.aim, light: view === undefined ? undefined : view.light };
     if (flow.mode === 'title') return titleScreen({ cursor: flow.cursor, skill: st.skill, top: top });
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
     if (flow.mode === 'scores') return scoresScreen(scores);
@@ -3856,6 +3887,8 @@
     let shown = null;
     const scroll = createScroll();
     const glides = createGlideCache();
+    // What has been in sight on this level, for the lighting of the desktop layout.
+    const sight = createSight();
     let glideOn = false;
     let glideRest = false;
     // Set while a window resize redraws: the canvas is not yet the new view's.
@@ -3867,6 +3900,12 @@
 
     function inPlay() {
       return flow.mode === 'playing' || flow.mode === 'paused';
+    }
+
+    // The lighting memory to draw with, or undefined: the touch layout and
+    // LIGHTING OFF draw everything.
+    function light() {
+      return !phone && inPlay() && flow.settings.lighting === true ? updateSight(sight, flow.game) : undefined;
     }
 
     // The glide of the view (v0.2.1): on unless SCROLL is STEP, and only
@@ -3916,7 +3955,7 @@
       const left = sinceTick();
       if (!scrollActive(scroll, key, g.tick, left, view.scale)) return false;
       const top = flow.scores.length > 0 ? flow.scores[0] : null;
-      const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score, aim: view.aim }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
+      const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score, aim: view.aim, light: view.light }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
       if (phone) {
         const layers = phoneOverlays(flow, view);
         const dirty = composePhone(out.frame, layers, view.scale, true);
@@ -4030,6 +4069,7 @@
       const view = playView(win.innerWidth, win.innerHeight, dpr, flow.settings.zoom);
       flow.autoZoom = auto;
       view.aim = markerAim();
+      view.light = light();
       if (drawGlide(view)) return;
       const scale = inPlay() ? view.scale : auto;
       if (phone) {
@@ -4100,6 +4140,8 @@
       if (mouse.shown || mouse.held || mouse.click) takeAim();
       sampleMouse(mouse, input, keys);
       flowStep(flow, input);
+      // Every tick adds to what has been seen, also while lighting is off.
+      if (!phone && inPlay()) updateSight(sight, flow.game);
       if (flow.game !== game) mouse.aim = null;
       // A click waits only for the board it was made on.
       if (flow.mode !== 'playing' || flow.game !== game || flow.game.level !== level || flow.events.includes('lifeLost')) mouse.clicks.length = 0;
