@@ -1,14 +1,22 @@
 'use strict';
 
-// v0.5.0 item 4 (D-15): the aim marker, a dark grey middle dot beside the player on empty floor.
+// v0.5.0 item 4 (D-16, which replaces the dot of D-15): the aim marker, a light grey character beside the player on
+// empty floor that points the aimed way.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 const page = require('./touch-baseline.test.js');
 
-const DOT = 0xfa;
-const GREY = api.attr(8, 0);
+// By direction, clockwise from north.
+const MARKS = ['|', '/', '-', '\\', '|', '/', '-', '\\'].map((ch) => ch.charCodeAt(0));
+const GREY = api.attr(7, 0);
+
+function glyphPixels(code) {
+  const b = api.createBuffer(1, 1);
+  api.put(b, 0, 0, code, GREY);
+  return Buffer.from(api.rasterize(b, 1).data);
+}
 
 function playing(options) {
   const p = page(options);
@@ -31,27 +39,31 @@ function playing(options) {
   const at = (dx, dy) => { const { sx, sy } = where(); return [sx * 8 + 4 + dx, sy * 16 + 8 + dy]; };
   const send = (type, x, y, extra) => p.events[type] && p.events[type]({ type, offsetX: x, offsetY: y, pointerType: 'mouse', pointerId: 1, button: 0, buttons: 0, ...extra });
   const move = (dx, dy, extra) => send('pointermove', ...at(dx, dy), extra);
-  // The page's picture must be the plain playing screen, plus the dot in direction d when d is given.
+  // The page's picture must be the plain playing screen, plus the marker for direction d when d is given.
   const shows = (d, note) => {
     const b = api.screenFor(p.flow, { cols: 80, rows: 25 });
     if (d !== undefined) {
       // A missing glyph rasterizes blank, which would let a missing marker pass.
-      assert.ok(api.hasGlyph(DOT), 'the dot glyph exists');
+      assert.ok(api.hasGlyph(MARKS[d]), 'the marker glyph exists');
       const { sx, sy } = where();
-      api.put(b, sx + api.DIRS[d].dx, sy + api.DIRS[d].dy, DOT, GREY);
+      api.put(b, sx + api.DIRS[d].dx, sy + api.DIRS[d].dy, MARKS[d], GREY);
     }
     try { p.picture(b); } catch (e) { assert.fail('picture: ' + note); }
   };
   return { ...p, at, send, move, shows, where };
 }
 
-test('4: the marker glyph is a small dot in the cell centre, apart from the shot dot', () => {
-  assert.ok(api.hasGlyph(DOT));
-  const lit = api.GLYPHS[DOT].map((row, y) => [y, row]).filter(([, row]) => row !== 0);
-  assert.deepEqual(lit, [[7, 0x18]]);
+test('4: the marker characters are embedded glyphs that point their way', () => {
+  const rows = (ch) => api.GLYPHS[ch.charCodeAt(0)];
+  for (const ch of ['|', '/', '-', '\\']) assert.ok(api.hasGlyph(ch.charCodeAt(0)), ch);
+  assert.deepEqual(rows('|').map((r, y) => (r === 0x18 ? y : null)).filter((y) => y !== null), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.equal(rows('|').filter((r) => r !== 0).length, 10);
+  // The backslash is the slash mirrored in its seven columns.
+  const mirror = (r) => Number.parseInt(r.toString(2).padStart(8, '0').slice(0, 7).split('').reverse().join(''), 2) << 1;
+  assert.deepEqual(rows('\\'), rows('/').map(mirror));
 });
 
-test('4: no marker until the mouse moves; then one dot next to the player in the chosen direction', () => {
+test('4: no marker until the mouse moves; then one character next to the player in the chosen direction', () => {
   const p = playing();
   p.shows(undefined, 'before any move');
   for (let i = 0; i < 8; i++) {
@@ -133,7 +145,7 @@ test('4: drawn only on empty floor', () => {
     const view = { cols: 80, rows: 25 };
     const open = api.playingScreen(g, { ...view, aim: 2 });
     const cell = 80 * 13 + 41;
-    assert.deepEqual([open.codes[cell], open.attrs[cell]], [DOT, GREY], 'open floor');
+    assert.deepEqual([open.codes[cell], open.attrs[cell]], [MARKS[2], GREY], 'open floor');
     put(g, 51, 30);
     assert.deepEqual(api.playingScreen(g, { ...view, aim: 2 }), api.playingScreen(g, view), name);
   }
@@ -151,7 +163,8 @@ test('4: no marker while paused or in the touch layout', () => {
   phone.move(0, -90);
   phone.tick();
   const b = api.playingScreen(phone.flow.game, { cols: 80, rows: 25, phone: true });
-  assert.ok(!b.codes.includes(DOT));
+  // No HUD text or banner here, so no other source of these characters.
+  for (const mark of MARKS) assert.ok(!b.codes.includes(mark), 'no marker ' + String.fromCharCode(mark));
 });
 
 test('4: the marker stays beside the player while the maze glides', () => {
@@ -163,10 +176,8 @@ test('4: the marker stays beside the player while the maze glides', () => {
   p.events.keydown({ key: 'ArrowRight' });
   p.tick();
   p.move(1, -90);
-  assert.ok(api.hasGlyph(DOT), 'the dot glyph exists');
-  const dot = api.createBuffer(1, 1);
-  api.put(dot, 0, 0, DOT, GREY);
-  const want = Buffer.from(api.rasterize(dot, 1).data);
+  assert.ok(api.hasGlyph(MARKS[0]), 'the marker glyph exists');
+  const want = glyphPixels(MARKS[0]);
   const { sx, sy } = p.where();
   let now = Math.ceil(4 * 1000 / 30);
   let gliding = 0;
@@ -177,7 +188,7 @@ test('4: the marker stays beside the player while the maze glides', () => {
       const from = (((sy - 1) * 16 + y) * 640 + sx * 8) * 4;
       Buffer.from(p.canvas.data).copy(got, y * 32, from, from + 32);
     }
-    assert.ok(got.equals(want), 'the dot in frame ' + i);
+    assert.ok(got.equals(want), 'the marker in frame ' + i);
     const settled = api.screenFor(p.flow, { cols: 80, rows: 25, aim: 0 });
     if (!Buffer.from(p.canvas.data).equals(Buffer.from(api.rasterize(settled, 1).data))) gliding++;
   }
@@ -214,7 +225,49 @@ test('4: during a glide the marker gives way to a wall in its spot and returns o
   assert.notDeepEqual(markerCell(control), blank, 'the wall crosses the marker cell');
   assert.deepEqual(markerCell(p), markerCell(control), 'preserve every wall pixel in the marker cell');
   for (let i = 0; i < 3; i++) p.tick();
-  const dot = api.createBuffer(1, 1);
-  api.put(dot, 0, 0, DOT, GREY);
-  assert.deepEqual(markerCell(p), Buffer.from(api.rasterize(dot, 1).data), 'the dot is back on empty floor');
+  assert.deepEqual(markerCell(p), glyphPixels(MARKS[6]), 'the marker is back on empty floor');
+});
+
+// A game on an open floor for the glide painter, with something for the maze to move.
+function open(y = 30) {
+  const g = api.newGame(1);
+  const rows = [];
+  for (let r = 0; r < 61; r++) rows.push(r === 0 || r === 60 ? '#'.repeat(101) : '#' + '.'.repeat(99) + '#');
+  Object.assign(g, { level: { number: 1, w: 101, h: 61, rows, start: { x: 50, y: 30 } }, since: -1000 });
+  g.player = { x: 50, y, facing: 2, moveWait: 0 };
+  g.hunters = [];
+  g.hives = [{ x: 60, y: y + 4, hp: 3, wait: 100000 }];
+  return g;
+}
+
+function cellOf(frame, sx, sy) {
+  const out = Buffer.alloc(8 * 16 * 4);
+  for (let y = 0; y < 16; y++) {
+    const from = ((sy * 16 + y) * frame.width + sx * 8) * 4;
+    Buffer.from(frame.data.buffer).copy(out, y * 32, from, from + 32);
+  }
+  return out;
+}
+
+test('4: a gliding frame keeps each of the eight characters in its cell', () => {
+  const g = open();
+  const view = { cols: 80, rows: 25 };
+  for (let d = 0; d < 8; d++) {
+    const out = api.glideFrame(api.createGlideCache(), g, { ...view, aim: d }, 1, { x: 3, y: 5 }, null);
+    assert.deepEqual(cellOf(out.frame, 40 + api.DIRS[d].dx, 13 + api.DIRS[d].dy), glyphPixels(MARKS[d]), 'direction ' + d);
+  }
+});
+
+test('4: the banner over the marker cell stays whole in a gliding frame', () => {
+  // Two rows from the top edge the view clamps, so the cell north of the player is on the banner's row.
+  const g = open(2);
+  g.since = g.tick;
+  const view = { cols: 80, rows: 25 };
+  const still = api.playingScreen(g, view);
+  const cx = 50 - api.cameraFor(g.level, g.player, 80, 24).x;
+  assert.equal(still.attrs[2 * 80 + cx], api.attr(15, 1), 'the banner covers the cell');
+  const out = api.glideFrame(api.createGlideCache(), g, { ...view, aim: 0 }, 1, { x: 3, y: 5 }, null);
+  const banner = api.createBuffer(1, 1);
+  api.put(banner, 0, 0, still.codes[2 * 80 + cx], still.attrs[2 * 80 + cx]);
+  assert.deepEqual(cellOf(out.frame, cx, 2), Buffer.from(api.rasterize(banner, 1).data));
 });
