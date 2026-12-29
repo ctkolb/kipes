@@ -150,3 +150,220 @@ test('2, 3: Space carries no aim, with or without the button; a mouse shot with 
   assert.equal(input.fire, true);
   assert.equal('aim' in input, false);
 });
+
+// ---- the page (items 1, 3, 5, 12) ----
+
+const page = require('./touch-baseline.test.js');
+
+// The shared page at font scale 1. A listener the page did not add is skipped, so a missing one shows as
+// missing play, not as a crash.
+function surface(options, storage) {
+  const p = page(options, storage);
+  function send(type, x, y, extra) {
+    let prevented = 0;
+    if (p.events[type]) p.events[type]({ type, offsetX: x, offsetY: y, pointerType: 'mouse', pointerId: 1, button: 0, buttons: 1, preventDefault() { prevented++; }, ...extra });
+    return prevented;
+  }
+  const move = (x, y, extra) => send('pointermove', x, y, { button: -1, buttons: 0, ...extra });
+  const down = (x, y, extra) => send('pointerdown', x, y, extra);
+  const up = (x, y, extra) => send('pointerup', x, y, { buttons: 0, ...extra });
+  // Press, release and the click the browser then reports.
+  const press = (x, y, extra) => { down(x, y, extra); up(x, y, extra); p.click(0, 0, { offsetX: x, offsetY: y, pointerType: 'mouse', ...extra }); };
+  return { ...p, send, move, down, up, press };
+}
+
+// A playing page with the arena as its game; `at(dx, dy)` is the canvas point that many pixels from the player.
+function playing(options) {
+  const p = surface(options);
+  p.key('Enter');
+  Object.assign(p.flow.game, arena());
+  p.flow.game.hives = [{ x: 90, y: 50, hp: 3, wait: 100000 }];
+  p.flow.game.hunters = [];
+  p.tick();
+  const at = (dx, dy) => { const c = centre(p.flow.game); return [c.x + dx, c.y + dy]; };
+  const fired = () => { const out = p.flow.game.shots.map((s) => s.facing); p.flow.game.shots = []; return out; };
+  return { ...p, at, fired };
+}
+
+test('1: a click fires once toward the pointer, even when pressed and released between two ticks', () => {
+  const p = playing();
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    p.press(...p.at(Math.round(90 * Math.sin(a)), Math.round(-90 * Math.cos(a))));
+    p.tick();
+    assert.deepEqual(p.fired(), [i], NAMES[i]);
+    p.tick();
+    assert.deepEqual(p.fired(), [], NAMES[i] + ' once');
+  }
+  assert.equal(p.flow.game.player.facing, 2);
+});
+
+test('1: a held button fires every tick, follows the pointer, and stops on release, cancel, blur or a lost release', () => {
+  const stops = {
+    release: (p) => p.up(...p.at(0, -90)),
+    cancel: (p) => p.send('pointercancel', ...p.at(0, -90)),
+    blur: (p) => { p.events.blur(); p.key('Enter'); },
+    'release the page never saw': (p) => p.move(...p.at(2, -90)),
+  };
+  for (const [name, stop] of Object.entries(stops)) {
+    const p = playing();
+    p.down(...p.at(90, 0));
+    for (let i = 0; i < 3; i++) { p.tick(); assert.deepEqual(p.fired(), [2], name); }
+    p.move(...p.at(0, -90), { buttons: 1 });
+    p.tick();
+    assert.deepEqual(p.fired(), [0], name + ' follows');
+    stop(p);
+    p.fired();
+    p.tick();
+    p.tick();
+    assert.deepEqual(p.fired(), [], name);
+  }
+});
+
+test('1: the held button follows the angle from the player after the player walks past the pointer', () => {
+  const p = playing();
+  p.flow.game.player.x = 5;
+  p.tick();
+  // The view is clamped at the west edge, so the player walks across a still pointer.
+  const [x, y] = p.at(40, 0);
+  p.down(x, y);
+  p.tick();
+  assert.deepEqual(p.fired(), [2]);
+  p.events.keydown({ key: 'ArrowRight' });
+  for (let i = 0; i < 24; i++) p.tick();
+  p.events.keyup({ key: 'ArrowRight' });
+  p.fired();
+  p.tick();
+  assert.deepEqual(p.fired(), [6]);
+});
+
+test('2: Space fires the way last moved while the mouse aims elsewhere', () => {
+  const p = playing();
+  p.press(...p.at(0, -90));
+  p.tick();
+  p.fired();
+  p.events.keydown({ key: ' ' });
+  p.tick();
+  assert.deepEqual(p.fired(), [2]);
+  p.down(...p.at(0, -90));
+  p.tick();
+  assert.deepEqual(p.fired(), [2], 'with the button too');
+  p.events.keyup({ key: ' ' });
+  p.tick();
+  assert.deepEqual(p.fired(), [0]);
+});
+
+test('3: on the own cell the last aimed direction is used, else the facing one; a new game starts with none', () => {
+  const p = playing();
+  p.press(...p.at(0, 0));
+  p.tick();
+  assert.deepEqual(p.fired(), [2], 'facing');
+  p.move(...p.at(-90, 90));
+  p.press(...p.at(1, 1));
+  p.tick();
+  assert.deepEqual(p.fired(), [5], 'last aimed, without a shot');
+  // It lasts across a lost life.
+  p.flow.game.hunters = [{ x: p.flow.game.player.x, y: p.flow.game.player.y }];
+  p.tick();
+  assert.ok(p.flow.events.includes('lifeLost'));
+  p.flow.game.gloat = 0;
+  p.press(...p.at(0, 0));
+  p.tick();
+  assert.deepEqual(p.fired(), [5], 'after a lost life');
+  p.key('p'); p.key('ArrowUp'); p.key('Enter');
+  assert.notEqual(p.flow.mode, 'playing');
+  p.key('Escape'); p.key('Enter'); p.key('Enter');
+  assert.equal(p.flow.mode, 'playing');
+  Object.assign(p.flow.game, arena());
+  p.tick();
+  p.press(...p.at(0, 0));
+  p.tick();
+  assert.deepEqual(p.fired(), [2], 'new game');
+});
+
+test('5: a press anywhere on the playing screen fires, the HUD and banner included; only the primary button', () => {
+  const p = playing();
+  for (const [x, y] of [[0, 0], [300, 4], [639, 399], [320, 40], [0, 399]]) {
+    p.press(x, y);
+    p.tick();
+    assert.equal(p.fired().length, 1, x + ',' + y);
+    assert.equal(p.flow.mode, 'playing');
+  }
+  for (const button of [1, 2]) {
+    p.down(...p.at(90, 0), { button, buttons: button === 1 ? 4 : 2 });
+    p.tick();
+    assert.deepEqual(p.fired(), [], 'button ' + button);
+    p.up(...p.at(90, 0), { button });
+  }
+});
+
+test('5: P=PAUSE only pauses, and a press that fired does not pause where it is released', () => {
+  const p = playing();
+  const hint = api.hudLayout(p.flow.game, { cols: COLS, rows: ROWS }).find((s) => s.key === 'pause');
+  for (const x of [hint.x * 8, (hint.x + hint.str.length) * 8 - 1]) {
+    p.press(x, 8);
+    p.tick();
+    assert.equal(p.flow.mode, 'paused');
+    assert.deepEqual(p.fired(), []);
+    p.press(x, 8);
+    p.tick();
+    assert.equal(p.flow.mode, 'playing', 'a click on it still resumes');
+    assert.deepEqual(p.fired(), []);
+  }
+  p.down(hint.x * 8 - 1, 8);
+  p.move(hint.x * 8 + 8, 8, { buttons: 1 });
+  p.up(hint.x * 8 + 8, 8);
+  p.click(0, 0, { offsetX: hint.x * 8 + 8, offsetY: 8 });
+  p.tick();
+  assert.equal(p.flow.mode, 'playing');
+  assert.equal(p.fired().length, 1);
+  p.press(hint.x * 8, 8);
+  p.tick();
+  assert.equal(p.flow.mode, 'paused', 'the next press on it pauses again');
+});
+
+test('5: menus and links behave as before, and a press made outside play fires nothing later', () => {
+  const p = surface();
+  const before = p.bytes();
+  p.press(31 * 8, 11 * 16);
+  p.tick();
+  assert.equal(p.flow.mode, 'title');
+  p.press(60 * 8, 22 * 16);
+  assert.deepEqual(p.opens, [['https://github.com/ctkolb', '_blank', 'noopener']]);
+  p.down(300, 200);
+  assert.equal(p.bytes(), before);
+  p.key('Enter');
+  p.tick();
+  assert.deepEqual(p.flow.game.shots, []);
+  // A click that was waiting when the game paused is gone when it resumes.
+  p.down(300, 200);
+  p.up(300, 200);
+  p.key('p');
+  p.press(400, 250);
+  p.key('p');
+  p.tick();
+  assert.equal(p.flow.mode, 'playing');
+  assert.deepEqual(p.flow.game.shots, []);
+});
+
+test('12: a finger or a pen never aims, and the touch layout ignores the mouse', () => {
+  for (const pointerType of ['touch', 'pen']) {
+    const p = playing();
+    p.move(...p.at(0, -90), { pointerType });
+    p.down(...p.at(0, -90), { pointerType });
+    p.tick();
+    assert.deepEqual(p.fired(), [], pointerType);
+    p.up(...p.at(0, -90), { pointerType });
+    p.down(...p.at(90, 0));
+    p.move(...p.at(0, -90), { pointerType, buttons: 0 });
+    p.tick();
+    assert.deepEqual(p.fired(), [2], 'a ' + pointerType + ' neither moves the aim nor releases the button');
+  }
+  const phone = surface({ navigator: { maxTouchPoints: 5, userAgent: 'Chrome/1' } });
+  phone.key('Enter');
+  phone.move(300, 40);
+  phone.down(300, 40);
+  phone.tick();
+  assert.deepEqual(phone.flow.game.shots, []);
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) assert.equal(phone.events[type], undefined, type);
+});
