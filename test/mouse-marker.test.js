@@ -156,25 +156,30 @@ test('4: no marker while paused or in the touch layout', () => {
 
 test('4: the marker stays beside the player while the maze glides', () => {
   const p = playing();
+  // Something in view that the glide visibly moves.
+  p.flow.game.hives = [{ x: 60, y: 34, hp: 3, wait: 100000 }];
   p.move(0, -90);
   p.tick();
   p.events.keydown({ key: 'ArrowRight' });
   p.tick();
   p.move(1, -90);
-  const glides = [];
   assert.ok(api.hasGlyph(DOT), 'the dot glyph exists');
+  const dot = api.createBuffer(1, 1);
+  api.put(dot, 0, 0, DOT, GREY);
+  const want = Buffer.from(api.rasterize(dot, 1).data);
   const { sx, sy } = p.where();
-  const dot = api.rasterize((() => { const b = api.createBuffer(1, 1); api.put(b, 0, 0, DOT, GREY); return b; })(), 1);
-  // Frames between ticks show the glide; the cell north of the player is the dot in each.
-  let now = 1000 / 30 * 3;
+  let now = Math.ceil(4 * 1000 / 30);
+  let gliding = 0;
   for (let i = 0; i < 6; i++) {
     p.events.frame(now += 8);
-    const cell = Buffer.alloc(8 * 16 * 4);
+    const got = Buffer.alloc(want.length);
     for (let y = 0; y < 16; y++) {
       const from = (((sy - 1) * 16 + y) * 640 + sx * 8) * 4;
-      Buffer.from(p.canvas.data).copy(cell, y * 32, from, from + 32);
+      Buffer.from(p.canvas.data).copy(got, y * 32, from, from + 32);
     }
-    glides.push(cell.equals(Buffer.from(dot.data)));
+    assert.ok(got.equals(want), 'the dot in frame ' + i);
+    const settled = api.screenFor(p.flow, { cols: 80, rows: 25, aim: 0 });
+    if (!Buffer.from(p.canvas.data).equals(Buffer.from(api.rasterize(settled, 1).data))) gliding++;
   }
-  assert.deepEqual(glides, [true, true, true, true, true, true]);
+  assert.ok(gliding > 0, 'at least one sampled frame was mid-glide');
 });
