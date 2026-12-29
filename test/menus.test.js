@@ -493,6 +493,7 @@ test('D-9, ARC-4: a run through every mode stays plain data, and a clone taken m
 
 // ---- item 16: the HUNTER FIRES row ----
 
+// v0.5.0 item 18 (D-16): the hint row's wording leads with WASD.
 test('item 16: the settings screen fits 80 by 25 with the new row; every row is drawn inside the frame and none overlaps', () => {
   const st = api.defaultSettings();
   const text = (b) => Array.from({ length: b.rows }, (_, y) => Array.from({ length: b.cols }, (_, x) => String.fromCharCode(api.get(b, x, y).code)).join(''));
@@ -507,7 +508,7 @@ test('item 16: the settings screen fits 80 by 25 with the new row; every row is 
     const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
     assert.deepEqual(labels.map(at), labels.map((_, i) => 9 + i), 'rows 9 to 21 in the order of SFX');
     assert.equal(at('BACK'), 22);
-    assert.equal(at('UP AND DOWN SELECT'), 24);
+    assert.equal(at('W/S OR UP/DOWN SELECT'), 24);
     const pointers = [];
     for (let y = 0; y < 25; y++) if (api.get(b, 20, y).code === 0x10) pointers.push(y);
     assert.equal(pointers.length, 1);

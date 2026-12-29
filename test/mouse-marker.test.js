@@ -70,7 +70,7 @@ test('4: a movement key or Space hides it until the mouse moves again; other key
   const p = playing();
   const up = () => { p.move(0, -90); p.tick(); };
   let step = 0;
-  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'q', 'e', 'z', 'c', 'Home', 'PageUp', 'End', 'PageDown', ' ']) {
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'q', 'e', 'z', 'c', 'Home', 'PageUp', 'End', 'PageDown', 'w', 'a', 's', 'd', ' ']) {
     p.move(step++ % 2, -90);
     p.tick();
     p.shows(0, 'shown before ' + key);

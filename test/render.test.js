@@ -490,10 +490,11 @@ test('S7-IN6: mapped keys are prevented so the page does not scroll; other keys 
   const f = liveWindow();
   game.boot(f.win, { seed: 1 });
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', 'q', 'e', 'z', 'c',
-    'Escape', 'p', 'm', '+', '-']) {
+    'Escape', 'p', 'm', '+', '-', 'w', 'a', 's', 'd']) {
     assert.equal(f.down(key).prevented, true, key + ' keydown is prevented');
   }
-  for (const key of ['a', 'Tab', 'F5', 'F11', 'Backspace']) assert.equal(f.down(key).prevented, false, key + ' is left to the browser');
+  // b, not a: a is a movement key since v0.5.0 item 18.
+  for (const key of ['b', 'Tab', 'F5', 'F11', 'Backspace']) assert.equal(f.down(key).prevented, false, key + ' is left to the browser');
   assert.equal(f.down('ArrowLeft', { ctrlKey: true }).prevented, false);
   assert.equal(f.down('c', { metaKey: true }).prevented, false);
 });
