@@ -367,3 +367,16 @@ test('12: a finger or a pen never aims, and the touch layout ignores the mouse',
   assert.deepEqual(phone.flow.game.shots, []);
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) assert.equal(phone.events[type], undefined, type);
 });
+
+test('5: the primary button pressed while another is held still fires, and releasing it stops', () => {
+  const p = playing();
+  p.down(...p.at(90, 0), { button: 2, buttons: 2 });
+  p.move(...p.at(90, 0), { button: 0, buttons: 3 });
+  p.tick();
+  assert.deepEqual(p.fired(), [2]);
+  p.tick();
+  assert.deepEqual(p.fired(), [2], 'held');
+  p.move(...p.at(90, 0), { button: 0, buttons: 2 });
+  p.tick();
+  assert.deepEqual(p.fired(), []);
+});
