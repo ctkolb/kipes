@@ -642,10 +642,10 @@ Stage S1 adds mouse aim. The v0.4.0 game rules and values still apply. Lines mar
 
 | Item | S1 rule | Tests |
 |---|---|---|
-| 1 | While playing with the desktop layout, the angle on screen from the centre of the player's cell to the pointer picks one of the eight directions, 45 degrees each. A click fires that way, even one shorter than a tick. A held button fires every tick, as a held Space does. Aiming neither moves nor turns the player. Builder reading: the angle is measured in screen pixels, so a pointer anywhere on a line of fire picks that line. | mouse-aim |
+| 1 | While playing with the desktop layout, the angle on screen from the centre of the player's cell to the pointer picks one of the eight directions, 45 degrees each. A click fires that way, even one shorter than a tick. A held button fires every tick, as a held Space does. Clicks released before a tick fire one a tick, in order, each in the direction it was made; a pause, a lost life or a new level drops those still waiting. Aiming neither moves nor turns the player. Builder reading: the angle is measured in screen pixels, so a pointer anywhere on a line of fire picks that line. Builder reading: a click's direction is taken where the button went down. A resized window moves the canvas, not the pointer. | mouse-aim |
 | 2 | Space fires in the direction last moved. Keyboard input carries no aim, and the game state digests are unchanged. Builder reading: with Space and the button both held, the shot goes the Space way. | mouse-aim, characterization |
 | 3 | With the pointer on the player's own cell, the last aimed direction is used, or the facing direction if there is none. Builder reading: the last aimed direction lasts for one game, across levels and lost lives. | mouse-aim |
-| 4 | A dark grey middle dot (glyph 0xFA) marks the cell beside the player in the chosen direction, on empty floor only. It shows after the pointer moves. Pressing a movement key or Space hides it until the pointer moves again; the repeat of a held key does not. It does not show while paused. | mouse-marker |
+| 4 | A dark grey middle dot (glyph 0xFA) marks the cell beside the player in the chosen direction, on empty floor only. It shows after the pointer moves. Pressing a movement key or Space hides it until the pointer moves again; the repeat of a held key does not. It does not show while paused. While the view glides, it is hidden as long as the moving maze has anything in its cell. | mouse-marker |
 | 5 | A press of the primary button anywhere on the playing screen fires, except on P=PAUSE, which only pauses. A press that fired does not also pause where it is released. Menu clicks and links are as in v0.4.0. | mouse-aim, links, touch-baseline |
 | 6 | Aimed shots keep eight directions, speeds and the three shot slots. The wave gun aims the same way. | mouse-aim |
 | 12 | The touch layout has no mouse aim. On the desktop layout only a mouse aims or fires: a finger or a pen never does. | mouse-aim, touch |
@@ -653,5 +653,7 @@ Stage S1 adds mouse aim. The v0.4.0 game rules and values still apply. Lines mar
 ## v0.5.0 reconciliation (D-15)
 
 **S1, 2026-12-29.** At `311a983`, the last code commit of the stage, 848 tests passed under `node --test`. Stand-in canvases drive pointer, key and click events through the page and compare game state and pixels. The game state digests and static ban lists are unchanged. The version stays 0.4.0 until stage S2.
+
+**S1 review fixes.** Short clicks now keep their own direction, a held pointer aims from where it is after a resize, and the dot no longer covers a gliding wall (review findings F1 to F3). At `8d09390` plus one test change at `f9808ae`, 857 tests passed under `node --test`.
 
 **NOT_CHECKED.** No real browser or real mouse was used, so pointer capture, the reporting of held buttons and the look of the dot on a screen are unobserved. The owner playtest (item 16) remains open. Line-of-sight lighting (items 7 to 10) is stage S2.
