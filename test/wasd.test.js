@@ -155,3 +155,75 @@ test('18: the in-game help leads with WASD and names the arrows', () => {
   assert.ok(line(settings, 24).includes(' W/S OR UP/DOWN SELECT   A/D OR LEFT/RIGHT CHANGE   ESC GOES BACK '), line(settings, 24));
   for (const b of [title, settings]) for (const c of b.codes) assert.ok(api.hasGlyph(c), 'glyph ' + c);
 });
+
+test('18: a letter held with its own arrow adds nothing against the opposite arrow', () => {
+  const opposite = { w: 'ArrowDown', a: 'ArrowRight', s: 'ArrowUp', d: 'ArrowLeft' };
+  for (const [letter, arrow] of PAIRS) {
+    for (const key of [letter, letter.toUpperCase()]) {
+      assert.deepEqual(vector(arrow, opposite[letter], key), [0, 0], key + ' with both arrows');
+    }
+  }
+});
+
+// A game one tick from losing its last life, with `key` held since play.
+function lastLife(key, score = 50) {
+  const p = page();
+  p.key('Enter');
+  p.events.keydown({ key, repeat: false });
+  p.tick();
+  const g = p.flow.game;
+  Object.assign(g, { score, lives: 1, bolts: [{ x: g.player.x, y: g.player.y, facing: 2, wait: 0 }] });
+  g.player.moveWait = 1;
+  p.tick();
+  assert.equal(p.flow.mode, score > 0 ? 'entry' : 'gameover');
+  return p;
+}
+
+function send(p, type, key, repeat) {
+  p.events[type]({ key, repeat });
+  p.tick();
+}
+
+test('18: a letter held on the final hit types nothing until released and pressed again', () => {
+  for (const key of ['w', 'a', 's', 'd', 'W']) {
+    const p = lastLife(key);
+    for (let i = 0; i < 3; i++) send(p, 'keydown', key, true);
+    assert.equal(p.flow.entry, '', key + ' still held');
+    send(p, 'keyup', key);
+    send(p, 'keydown', key, false);
+    send(p, 'keydown', key, true);
+    assert.equal(p.flow.entry, key.toUpperCase().repeat(2), key + ' pressed again, then repeating');
+  }
+});
+
+test('18: losing focus does not let the held letter type, and a release missed meanwhile is no bar', () => {
+  const p = lastLife('w');
+  p.events.blur();
+  send(p, 'keydown', 'w', true);
+  send(p, 'keydown', 'W', true);
+  assert.equal(p.flow.entry, '', 'still held after focus returns');
+  p.events.blur();
+  send(p, 'keydown', 'w', false);
+  assert.equal(p.flow.entry, 'W', 'released unseen, then pressed again');
+});
+
+test('18: only the letter held is silent, and it stays silent into a later game', () => {
+  const p = lastLife('a');
+  send(p, 'keydown', 'd', false);
+  assert.equal(p.flow.entry, 'D', 'another letter types');
+  send(p, 'keydown', 'a', true);
+  assert.equal(p.flow.entry, 'D');
+
+  const q = lastLife('s', 0);
+  for (let i = 0; i < 20; i++) q.tick();
+  q.key('Enter');
+  q.key('Enter');
+  q.flow.game.score = 50;
+  q.key('p');
+  q.key('ArrowUp');
+  q.key('Enter');
+  assert.equal(q.flow.mode, 'entry');
+  const name = q.flow.entry;
+  send(q, 'keydown', 's', true);
+  assert.equal(q.flow.entry, name, 'held since the first game');
+});
