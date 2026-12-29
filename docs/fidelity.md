@@ -652,7 +652,7 @@ Stage S1 adds mouse aim. The v0.4.0 game rules and values still apply. Lines mar
 
 ## v0.5.0 reconciliation (D-15)
 
-**S1, 2026-12-29.** At `c6258fa`, the last code commit of the stage, 844 tests passed under `node --test`. Stand-in canvases drive pointer, key and click events through the page and compare game state and pixels. The game state digests and static ban lists are unchanged. The version stays 0.4.0 until stage S2.
+**S1, 2026-12-29.** At `311a983`, the last code commit of the stage, 848 tests passed under `node --test`. Stand-in canvases drive pointer, key and click events through the page and compare game state and pixels. The game state digests and static ban lists are unchanged. The version stays 0.4.0 until stage S2.
 
 **NOT_CHECKED.** No real browser or real mouse was used, so pointer capture, the reporting of held buttons and the look of the dot on a screen are unobserved. The owner playtest (item 16) remains open. Line-of-sight lighting (items 7 to 10) is stage S2.
 
