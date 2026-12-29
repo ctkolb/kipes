@@ -190,8 +190,9 @@
 
   // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
   drawn(0xf9, 7, '...##.../...##...');
-  // 0xfa is the middle dot of the mouse aim marker, half as tall as a shot's.
-  drawn(0xfa, 7, '...##...');
+  // The mouse aim marker points the aimed way with |, -, / and \ (D-16).
+  drawn('|'.charCodeAt(0), 3, '...##.../...##.../...##.../...##.../...##.../...##.../...##.../...##.../...##.../...##...');
+  drawn('\\'.charCodeAt(0), 3, '#....../##...../.#...../.##..../..#..../..##.../...#.../...##../....#../....##.');
   drawn(0xfe, 6, '..####../..####../..####../..####..');
 
   // Single-line box pieces: strokes are two pixels wide, centred on columns
@@ -1170,6 +1171,18 @@
     return place;
   }
 
+  // The aim marker's character for each of DIRS, and its colour, light grey.
+  const AIM_MARKS = Object.freeze(['|', '/', '-', '\\', '|', '/', '-', '\\'].map(function (ch) { return ch.charCodeAt(0); }));
+  const AIM_ATTR = attr(7, 0);
+
+  // The cell beside the player that the marker for direction `aim` takes, in
+  // view v under camera cam: { x, y } in the level, { sx, sy } on the screen.
+  function markerCell(g, aim, cam, v) {
+    const x = g.player.x + DIRS[aim].dx;
+    const y = g.player.y + DIRS[aim].dy;
+    return { x: x, y: y, sx: x - cam.x, sy: v.top + y - cam.y };
+  }
+
   // The HUD and the player's face, aim marker and banner are fixed over the
   // moving maze. opts supplies the view size in cells, the best score so far
   // and, while the mouse aims, the direction of the marker.
@@ -1184,12 +1197,9 @@
     const place = drawMaze(g, b, cam, top);
     place(g.player.x, g.player.y, FACE.player, attr(15, 0));
     if (opts && opts.aim !== undefined) {
-      const x = g.player.x + DIRS[opts.aim].dx;
-      const y = g.player.y + DIRS[opts.aim].dy;
-      const sx = x - cam.x;
-      const sy = top + y - cam.y;
+      const m = markerCell(g, opts.aim, cam, v);
       // On empty floor only: nothing else is drawn there.
-      if (isFree(g.level, x, y) && inside(b, sx, sy) && b.codes[sy * b.cols + sx] === 0x20) put(b, sx, sy, 0xfa, attr(8, 0));
+      if (isFree(g.level, m.x, m.y) && inside(b, m.sx, m.sy) && b.codes[m.sy * b.cols + m.sx] === 0x20) put(b, m.sx, m.sy, AIM_MARKS[opts.aim], AIM_ATTR);
     }
     if (top === RULES.playfieldY && Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
       const banner = ' LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE ' : ' HIVES ');
@@ -1304,6 +1314,9 @@
 
     // The cells the maze does not move under: the HUD rows and every cell
     // where the screen differs from the bare maze layer (the player, the banner).
+    // The marker is told by its place: the HUD and the banner also use its characters.
+    const mark = opts && opts.aim !== undefined ? markerCell(g, opts.aim, cam, v) : null;
+    const marked = mark !== null && inside(screen, mark.sx, mark.sy) ? mark.sy * screen.cols + mark.sx : -1;
     const masked = { cols: screen.cols, rows: screen.rows, codes: screen.codes.slice(), attrs: screen.attrs.slice() };
     for (let cy = 0; cy < screen.rows; cy++) {
       for (let cx = 0; cx < screen.cols; cx++) {
@@ -1313,7 +1326,7 @@
           const j = (cy - top + 1) * world.cols + cx + 1;
           fixed = screen.codes[i] !== world.codes[j] || screen.attrs[i] !== world.attrs[j];
           // The aim marker is for empty floor only, also while the maze moves.
-          if (screen.codes[i] === 0xfa && mazeUnder(world, cx, cy, top, cw, ch, offset)) fixed = false;
+          if (i === marked && screen.attrs[i] === AIM_ATTR && mazeUnder(world, cx, cy, top, cw, ch, offset)) fixed = false;
         }
         if (fixed) masked.codes[i] = (screen.codes[i] + 1) & 255;
       }
