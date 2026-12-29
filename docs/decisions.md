@@ -414,8 +414,96 @@ Owner iPhone playtest of S3 at 162e111: iPhone 17 Pro Max, Chrome for iOS, lands
 Definition of done for S3: items 15, 16, 17 as in revisions 3 and 4; the two LOW findings of review r16 fixed or dispositioned; records honest (README: text outside the maze is 2x on touch devices; the maze and characters keep their size, a later version may enlarge them).
 ```
 
+## D-15 — 2026-12-29 — Kipes v0.5.0 confirmed brief, revision 1
+
+The owner confirmed the brief below on 2026-12-29 and confirmed all the recommended intake answers. It covers both stages: S1, mouse aim (issue #13), and S2, line-of-sight lighting (issue #14).
+
+```text
+# Kipes v0.5.0 objective brief, revision 1 (confirmed by the owner 2026-12-29, "Confirm")
+
+2026-12-29. Source: project-config.md (Objective and draft definition of done) and the owner's chat answers of the
+same day (intake rounds 1 and 2: every recommendation accepted).
+
+## Objective and deliverable
+Release v0.5.0 of Kipes with two desktop additions, mouse aim (issue #13) and line-of-sight lighting (issue #14).
+Play on touch devices does not change. Deliverable: code changes. Open-ended: no. Measurement: none.
+
+## Definition of done
+
+### A. Mouse aim (stage S1)
+1. While playing with the desktop layout, the angle on screen from the player to the pointer picks one of the eight
+   directions. A click fires that way. A held button fires as a held `Space` does. Movement stays on the arrow keys
+   and `Q` `E` `Z` `C`. Aiming does not turn the player. Evidence: Node tests of all eight directions, held fire.
+2. `Space` fires in the direction last moved. Keyboard-only play is as in v0.4.0. Evidence: the unchanged game state
+   digests and tests.
+3. With the pointer on the player's own cell, the last aimed direction is used, or the facing direction if there is
+   none. Evidence: Node test.
+4. Marker: a middle dot in dark grey on the cell next to the player in the chosen direction, drawn only on empty
+   floor. It shows after the mouse moves; a movement key or `Space` hides it until the mouse moves again. Evidence:
+   Node tests, owner inspection.
+5. Any click on the game screen while playing fires, except on `P=PAUSE` or a link, which only do their own job.
+   Menu clicks work as in v0.4.0. Evidence: Node tests.
+6. Shots keep eight directions, speeds and shot slots. The wave gun aims the same way. Evidence: Node tests.
+
+### B. Line-of-sight lighting (stage S2)
+7. In sight: the room the player is in plus straight lines through open doorways, not a radius. Evidence: Node tests,
+   reviewer attack.
+8. Out of sight, hunters and their projectiles are not drawn. Walls, hives and drops already seen are drawn in dark
+   grey. Parts of the maze not yet seen are blank until first seen. A hidden hunter's projectile appears when it
+   reaches a visible cell and otherwise behaves as in v0.4.0. Evidence: Node tests, reviewer attack.
+9. Sound is unchanged; it may give away a hidden hunter.
+10. SETTINGS has a `LIGHTING ON/OFF` row just after `SCROLL`, later rows moved down one, on by default. The choice is
+    saved with the other settings; saved settings from v0.2.0 to v0.4.0 still load. Evidence: Node tests.
+
+### C. Balance, touch and records (every stage)
+11. Hunter pace, spawn rates and every other v0.3.0 value stay as they are. A value changes only after an owner
+    playtest, as a new brief revision.
+12. Touch devices: neither feature is active; phone play is as in v0.4.0. A touchscreen laptop follows the layout the
+    game picks today: with the desktop layout both features are on and only a mouse aims; a finger never aims.
+    Evidence: existing touch tests, new test for finger versus mouse, owner phone check.
+13. The v0.3.0 item 19 rules stay: one classic script `src/game.js` that runs from `file://`; no dependency, build
+    step or network request; `putImageData` only, whole pixel scale, no smoothing, no `drawImage`, no text drawing,
+    no CSS effect; logic separate from drawing and input, on a fixed tick with the seeded generator; new glyphs are
+    embedded bitmap data made in this repository. `test/static.test.js` passes with its ban lists not shortened.
+    Digests in `test/characterization.test.js` do not change for keyboard-only input.
+14. `node --test` passes (819 tests at the base). No test is deleted or weakened; each changed test is named in the
+    builder report with the item that changed it.
+15. Records: `docs/fidelity.md` gets "v0.5.0 rules" and "v0.5.0 reconciliation"; `docs/decisions.md` records this
+    brief as D-15 and clears the stale v0.4.0 line under Pending; `README.md` describes both features; `VERSION` is
+    '0.5.0'.
+16. Owner playtest: desktop with a mouse in one browser, at least two difficulty levels, lighting on and off, and one
+    check on the owner's phone that touch play is unchanged. The record names device, browser and levels.
+17. A final hand-off lists the commit to tag, files changed and owner steps: push, pull request to main, merge,
+    annotated tag `v0.5.0` ("Kipes v0.5.0"), GitHub release, closing #13 and #14.
+
+## Scope and exclusions
+In: `src/game.js`, `index.html`, tests, `README.md`, the three files in `docs/`.
+Excluded: #5 shared high scores, #7 touch access to settings and sound off, #8 phone view sizing, #9 zoom score
+multiplier, #11 attract mode; any change to touch input, the maze generator, sound, scoring or game values. If an item
+cannot be done without touching an excluded area, stop and ask.
+
+## Constraints and autonomy
+The reference game's trademarked title appears in no file, UI, test, comment or commit message (D-1). Never push,
+publish, tag or install. Fix defects found in review without asking. Ask before changing scope or any number in the
+PROJECT block, adding a dependency, or settling a player-visible rule this brief leaves open, including a glyph,
+colour or layout not named here. If the SETTINGS screen has no free row for item 10, the builder stops.
+
+## Risk, limits, process
+Tier LOW for both stages. Priorities: (1) keyboard-only and touch play unchanged; (2) runs from a local file without
+dependencies; (3) lighting hides and shows exactly what items 7 and 8 say; (4) aim direction and click handling;
+(5) records.
+Stages: S1 is A, then S2 is B; C holds in both. Each is built, reviewed and playtested by the owner before the next
+starts. At most two fix rounds per stage. Plan-first yes, bundled review no, mechanical confirmation yes, low
+findings fix.
+
+## Branch
+`feat/v0.5.0-desktop-aim-light`, from `ae97aa73f30389b06178c95449a1de4f0928b47f` (tag v0.4.0).
+
+## Assumption
+Whether sight is worked out on the game tick or when drawing is the builder's choice, within item 13.
+```
+
 ## Pending
 
-- Hold v0.4.0 for review of the S3 fixes and the owner’s iPhone retest (item 13).
 - None for OG-1; see D-3.
 - None for D-9 or D-11: the owner accepted the open rules and played in Chrome and Safari (D-13).

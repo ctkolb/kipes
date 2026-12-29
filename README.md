@@ -25,12 +25,21 @@ Destroy every hive to clear the level. Later levels add hives and increase hunte
 | Arrow keys | Move in four directions; two arrows held give a diagonal. In menus: select and change. |
 | `Home` `PgUp` `End` `PgDn` or `Q` `E` `Z` `C` | Move diagonally |
 | `Space` | Fire in the direction you last moved |
+| Mouse | Click or hold to fire toward the pointer |
 | `P` or `Esc` | Pause and resume. The pause menu has RESUME, SETTINGS and END GAME. |
 | `+` and `-` | Larger or smaller font while playing |
 | `M` | Sound on or off |
 | `Enter` | Choose the highlighted menu row |
 
 The game also pauses when the window loses focus, and a click on `P=PAUSE` in the top row pauses too.
+
+### Aim with the mouse
+
+On a computer without a touch screen, the mouse aims while you move with the keys. The angle on screen from you to the pointer picks one of the eight directions. Click to fire that way. Hold the button to keep firing, as with a held `Space`. Aiming does not turn you, and `Space` still fires in the direction you last moved. With the pointer on your own cell, a click uses the direction you last aimed, or the way you face if you have not aimed yet.
+
+A dark grey dot on the empty floor beside you shows the direction. It appears when you move the mouse and hides when you press a movement key or `Space`. A click on the game screen fires, except on `P=PAUSE`, which only pauses. Only the left (primary) button fires. The wave gun aims the same way.
+
+A touch-capable device, including a touchscreen laptop or desktop, gets the touch layout described below and has no mouse aim.
 
 ### Play by touch
 

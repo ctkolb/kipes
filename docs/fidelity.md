@@ -25,7 +25,7 @@ Version 0.2.1 (decision D-11, 2026-11-28) makes the view glide between its posit
 | CTL-1 | Movement uses the numeric-keypad-style eight directions; arrow keys give the four orthogonal directions. | RECALLED (unverified) | ACCEPT | input |
 | CTL-2 | Recommended mapping (letters for laptops): arrow keys = 4-way move; `Home`/`PgUp`/`End`/`PgDn` or `Q`/`E`/`Z`/`C` = diagonals. Holding two arrows also gives a diagonal. | ASSUMED | ACCEPT | input |
 | CTL-3 | The reference fired with separate fire-direction keys, not with the movement keys. | RECALLED (unverified) | ACCEPT | input |
-| CTL-4 | This project follows brief DoD 3 instead: one fire key (`Space`) fires in the player's facing direction, where facing = the last movement direction. See OQ-2. | ASSUMED | ACCEPT | shooting |
+| CTL-4 | This project follows brief DoD 3 instead: one fire key (`Space`) fires in the player's facing direction, where facing = the last movement direction. See OQ-2. Annotation (D-15): from v0.5.0 the mouse also fires on the desktop layout, toward the pointer; see the v0.5.0 rules. | ASSUMED | ACCEPT | shooting |
 | CTL-5 | A key is "held" while down; input is sampled once per tick, not per OS key-repeat event. | ASSUMED | ACCEPT | input |
 | CTL-6 | `Enter` starts a game from the title screen and restarts from the game-over screen. Annotation (D-9): on the title `Enter` acts on the highlighted menu row, and START GAME is the first row; on game over it returns to the title as before. | ASSUMED | ACCEPT | flow |
 | CTL-7 | No pause key and no escape-to-title key in scope unless the owner adds them. See OQ-5. Annotation (D-9): replaced from v0.2.0. The owner asked for a pause; see PAU-1 and PAU-2. | ASSUMED | ACCEPT | flow |
@@ -635,3 +635,24 @@ At 30 Hz, input normally waits 0–33.33 ms for the next tick, plus frame schedu
 **S3 review fixes.** After the first movement attempt, even against a wall, moving inside the 12 CSS pixel radius clears steering without restoring a flick on lift (F1, `touch-flick-edge`). The camera already reserved both HUD rows. A new test checks the last upward glide and the stationary view on the following step (F2, `phone-camera`).
 
 **NOT_CHECKED.** The owner playtest of the revised build on iPhone (item 13) remains open. Chrome on Android and iOS is the review target. Tablets are deferred.
+
+## v0.5.0 rules (D-15)
+
+Stage S1 adds mouse aim. The v0.4.0 game rules and values still apply. Lines marked "builder reading" say how the builder read the brief; the owner checks them at the playtest.
+
+| Item | S1 rule | Tests |
+|---|---|---|
+| 1 | While playing with the desktop layout, the angle on screen from the centre of the player's cell to the pointer picks one of the eight directions, 45 degrees each. A click fires that way, even one shorter than a tick. A held button fires every tick, as a held Space does. Aiming neither moves nor turns the player. Builder reading: the angle is measured in screen pixels, so a pointer anywhere on a line of fire picks that line. | mouse-aim |
+| 2 | Space fires in the direction last moved. Keyboard input carries no aim, and the game state digests are unchanged. Builder reading: with Space and the button both held, the shot goes the Space way. | mouse-aim, characterization |
+| 3 | With the pointer on the player's own cell, the last aimed direction is used, or the facing direction if there is none. Builder reading: the last aimed direction lasts for one game, across levels and lost lives. | mouse-aim |
+| 4 | A dark grey middle dot (glyph 0xFA) marks the cell beside the player in the chosen direction, on empty floor only. It shows after the pointer moves. Pressing a movement key or Space hides it until the pointer moves again; the repeat of a held key does not. It does not show while paused. | mouse-marker |
+| 5 | A press of the primary button anywhere on the playing screen fires, except on P=PAUSE, which only pauses. A press that fired does not also pause where it is released. Menu clicks and links are as in v0.4.0. | mouse-aim, links, touch-baseline |
+| 6 | Aimed shots keep eight directions, speeds and the three shot slots. The wave gun aims the same way. | mouse-aim |
+| 12 | The touch layout has no mouse aim. On the desktop layout only a mouse aims or fires: a finger or a pen never does. | mouse-aim, touch |
+
+## v0.5.0 reconciliation (D-15)
+
+**S1, 2026-12-29.** At `c6258fa`, the last code commit of the stage, 844 tests passed under `node --test`. Stand-in canvases drive pointer, key and click events through the page and compare game state and pixels. The game state digests and static ban lists are unchanged. The version stays 0.4.0 until stage S2.
+
+**NOT_CHECKED.** No real browser or real mouse was used, so pointer capture, the reporting of held buttons and the look of the dot on a screen are unobserved. The owner playtest (item 16) remains open. Line-of-sight lighting (items 7 to 10) is stage S2.
+
