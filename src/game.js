@@ -1677,11 +1677,19 @@
   }
 
   // An input is { dx, dy, fire }; a missing input or a missing field means 0
-  // or false. fire must be a boolean.
+  // or false. fire must be a boolean. A mouse shot also carries aim, the
+  // direction (an index into DIRS) to fire in instead of the facing one.
   function readInput(input) {
     if (input === undefined) return { dx: 0, dy: 0, fire: false };
     if (typeof input !== 'object' || input === null) throw new RangeError('input must be an object');
-    return { dx: axisOf(input.dx, 'dx'), dy: axisOf(input.dy, 'dy'), fire: flagOf(input.fire, 'fire') };
+    const out = { dx: axisOf(input.dx, 'dx'), dy: axisOf(input.dy, 'dy'), fire: flagOf(input.fire, 'fire') };
+    if (input.aim !== undefined) out.aim = directionOf(input.aim, 'aim');
+    return out;
+  }
+
+  function directionOf(v, name) {
+    if (Number.isInteger(v) && v >= 0 && v < 8) return v;
+    throw new RangeError(name + ' must be an integer from 0 to 7');
   }
 
   // A new game from a seed on a skill (NORMAL when left out): level 1, the
@@ -1750,14 +1758,14 @@
     else state.powerUps[at] = drop;
   }
 
-  // The shot a fire would make: it starts on the cell next to the player in
-  // the facing direction, or null when that cell cannot be entered (a wall,
+  // The shot a fire toward `facing` would make: it starts on the cell next to
+  // the player that way, or null when that cell cannot be entered (a wall,
   // the border or a cut corner).
-  function shotStart(state) {
+  function shotStart(state, facing) {
     const p = state.player;
-    const d = DIRS[p.facing];
+    const d = DIRS[facing];
     if (!canStep(state.level, p.x, p.y, d.dx, d.dy)) return null;
-    return { x: p.x + d.dx, y: p.y + d.dy, facing: p.facing };
+    return { x: p.x + d.dx, y: p.y + d.dy, facing: facing };
   }
 
   // A wave follows the wall rule and also needs clear diagonal support cells.
@@ -1768,16 +1776,16 @@
       (indexAt(state.hives, x + d.dx, y) < 0 && indexAt(state.hives, x, y + d.dy) < 0);
   }
 
-  function waveStart(state) {
+  function waveStart(state, facing) {
     const p = state.player;
-    const d = DIRS[p.facing];
+    const d = DIRS[facing];
     const fresh = [];
     for (let part = -1; part <= 1; part++) {
       const x = p.x - part * d.dy;
       const y = p.y + part * d.dx;
       if (part !== 0 && (!isFree(state.level, x, y) || indexAt(state.hives, x, y) >= 0)) continue;
       if (!canWaveStep(state, x, y, d)) continue;
-      fresh.push({ x: x + d.dx, y: y + d.dy, facing: p.facing, wave: state.tick, part: part });
+      fresh.push({ x: x + d.dx, y: y + d.dy, facing: facing, wave: state.tick, part: part });
     }
     return fresh;
   }
@@ -2514,9 +2522,11 @@
     let bolted = boltHits(state);
     let fresh = [];
     if (move.fire && shotSlots(state.shots) < RULES.shotCap) {
-      if (state.gun > 0) fresh = waveStart(state);
+      // Aiming never turns the player: the facing is read after the move.
+      const facing = move.aim === undefined ? p.facing : move.aim;
+      if (state.gun > 0) fresh = waveStart(state, facing);
       else {
-        const ordinary = shotStart(state);
+        const ordinary = shotStart(state, facing);
         if (ordinary !== null) fresh.push(ordinary);
       }
     }
@@ -2755,6 +2765,7 @@
   function readFlowInput(input) {
     const move = readInput(input);
     const out = { dx: move.dx, dy: move.dy, fire: move.fire, enter: false, pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0, typed: [] };
+    if (move.aim !== undefined) out.aim = move.aim;
     if (input === undefined) return out;
     out.enter = flagOf(input.enter, 'enter');
     out.pause = flagOf(input.pause, 'pause');
@@ -2926,7 +2937,7 @@
         pauseFlow(flow);
         flow.events.push('pause');
       } else {
-        step(flow.game, { dx: inp.dx, dy: inp.dy, fire: inp.fire });
+        step(flow.game, { dx: inp.dx, dy: inp.dy, fire: inp.fire, aim: inp.aim });
         for (let i = 0; i < flow.game.events.length; i++) flow.events.push(flow.game.events[i]);
         if (flow.game.status === 'over') finishGame(flow);
         else if (flow.game.status === 'clear') nextLevel(flow.game);
@@ -3156,6 +3167,40 @@
     const within = angle % 90;
     const offset = within <= 30 + epsilon ? 0 : within >= 60 - epsilon ? 2 : 1;
     return DIRS[(2 * quadrant + offset) % 8];
+  }
+
+  // ---- mouse aim (v0.5.0, D-15) ----
+
+  // The direction the pointer at (x, y) picks: the angle on screen from the
+  // centre of the player's cell, 45 degrees to each of the eight directions.
+  // (x, y) are frame pixels at font scale 1 of a playing view of cols by rows
+  // cells. null when the pointer is on the player's own cell.
+  function aimAt(g, cols, rows, x, y) {
+    const cam = cameraFor(g.level, g.player, cols, rows - RULES.playfieldY);
+    const sx = g.player.x - cam.x;
+    const sy = RULES.playfieldY + g.player.y - cam.y;
+    if (Math.floor(x / CELL_W) === sx && Math.floor(y / CELL_H) === sy) return null;
+    const angle = Math.atan2(x - (sx + 0.5) * CELL_W, (sy + 0.5) * CELL_H - y) * 180 / Math.PI;
+    return (Math.round(angle / 45) + 8) % 8;
+  }
+
+  // What is known of the mouse: the pointer's place on the canvas, a held
+  // button, a click not yet sampled, whether the last press fired, whether the
+  // marker shows, and the last direction aimed at in this game.
+  function createMouse() {
+    return { at: null, held: false, click: false, fired: false, shown: false, aim: null };
+  }
+
+  // Adds the mouse's fire to one tick's input. A click shorter than a tick
+  // still fires once. Space keeps its own direction, the facing one.
+  function sampleMouse(mouse, input, keys) {
+    const wants = mouse.held || mouse.click;
+    mouse.click = false;
+    if (wants && keys.held.Space !== true) {
+      input.fire = true;
+      if (mouse.aim !== null) input.aim = mouse.aim;
+    }
+    return input;
   }
 
   // A contact owns its role until lift. Never promote a firing finger to
@@ -4046,6 +4091,7 @@
     createFlow: createFlow, flowStep: flowStep, pauseFlow: pauseFlow,
     keyName: keyName, createKeys: createKeys, pressKey: pressKey, releaseKey: releaseKey,
     releaseAll: releaseAll, clearPresses: clearPresses, sampleInput: sampleInput,
+    aimAt: aimAt, createMouse: createMouse, sampleMouse: sampleMouse,
     SOUNDS: SOUNDS, soundFor: soundFor,
     encodeSettings: encodeSettings, decodeSettings: decodeSettings,
     encodeScores: encodeScores, decodeScores: decodeScores,
