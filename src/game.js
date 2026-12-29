@@ -190,6 +190,8 @@
 
   // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
   drawn(0xf9, 7, '...##.../...##...');
+  // 0xfa is the middle dot of the mouse aim marker, half as tall as a shot's.
+  drawn(0xfa, 7, '...##...');
   drawn(0xfe, 6, '..####../..####../..####../..####..');
 
   // Single-line box pieces: strokes are two pixels wide, centred on columns
@@ -1168,8 +1170,9 @@
     return place;
   }
 
-  // The HUD and the player's face and banner are fixed over the moving maze.
-  // opts supplies the view size in cells and the best score so far.
+  // The HUD and the player's face, aim marker and banner are fixed over the
+  // moving maze. opts supplies the view size in cells, the best score so far
+  // and, while the mouse aims, the direction of the marker.
   function playingScreen(g, opts) {
     const hud = opts && opts.phone ? [] : hudLayout(g, opts);
     const v = viewOf(opts);
@@ -1180,6 +1183,14 @@
     const cam = cameraFor(g.level, g.player, v.cols, v.rows - top);
     const place = drawMaze(g, b, cam, top);
     place(g.player.x, g.player.y, FACE.player, attr(15, 0));
+    if (opts && opts.aim !== undefined) {
+      const x = g.player.x + DIRS[opts.aim].dx;
+      const y = g.player.y + DIRS[opts.aim].dy;
+      const sx = x - cam.x;
+      const sy = top + y - cam.y;
+      // On empty floor only: nothing else is drawn there.
+      if (isFree(g.level, x, y) && inside(b, sx, sy) && b.codes[sy * b.cols + sx] === 0x20) put(b, sx, sy, 0xfa, attr(8, 0));
+    }
     if (top === RULES.playfieldY && Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
       const banner = ' LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE ' : ' HIVES ');
       centreText(b, 2, banner, attr(15, 1));
@@ -1316,7 +1327,7 @@
     const scores = Array.isArray(flow.scores) ? flow.scores : [];
     const st = typeof flow.settings === 'object' && flow.settings !== null ? flow.settings : defaultSettings();
     const top = scores.length > 0 ? scores[0] : null;
-    const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score };
+    const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score, aim: view === undefined ? undefined : view.aim };
     if (flow.mode === 'title') return titleScreen({ cursor: flow.cursor, skill: st.skill, top: top });
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
     if (flow.mode === 'scores') return scoresScreen(scores);
@@ -3729,7 +3740,7 @@
       const left = sinceTick();
       if (!scrollActive(scroll, key, g.tick, left, view.scale)) return false;
       const top = flow.scores.length > 0 ? flow.scores[0] : null;
-      const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
+      const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score, aim: view.aim }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
       if (phone) {
         const layers = phoneOverlays(flow, view);
         const dirty = composePhone(out.frame, layers, view.scale, true);
@@ -3842,6 +3853,7 @@
       const auto = fitScale(win.innerWidth, win.innerHeight, dpr);
       const view = playView(win.innerWidth, win.innerHeight, dpr, flow.settings.zoom);
       flow.autoZoom = auto;
+      view.aim = markerAim();
       if (drawGlide(view)) return;
       const scale = inPlay() ? view.scale : auto;
       if (phone) {
@@ -4003,6 +4015,22 @@
       if (dir !== null) mouse.aim = dir;
     }
 
+    // The direction of the marker, or undefined while it is hidden.
+    function markerAim() {
+      if (!mouse.shown || flow.mode !== 'playing') return undefined;
+      takeAim();
+      return mouse.aim === null ? flow.game.player.facing : mouse.aim;
+    }
+
+    // A movement key or Space hides the marker until the mouse moves again.
+    // Only the press does: the repeat of a key that is held does not.
+    function hideMarker(event) {
+      if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
+      const name = keyName(event);
+      if (name !== 'Space' && !Object.prototype.hasOwnProperty.call(KEY_VECTORS, name)) return;
+      if (keys.held[name] !== true) mouse.shown = false;
+    }
+
     // The desktop layout's P=PAUSE in the top row.
     function onPauseHint(cx, cy) {
       if (cy !== 0) return false;
@@ -4098,6 +4126,7 @@
         if (event.preventDefault) event.preventDefault();
         return;
       }
+      hideMarker(event);
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
     });
     win.addEventListener('keyup', function (event) {
