@@ -513,11 +513,12 @@ test('1, 3: a resize that changes the view leaves the last aim for a pointer the
   const [x, y, scale] = own(640, 400);
   assert.notEqual(scale, own(1280, 800)[2], 'the view changes size');
   // The larger canvas starts at the window's corner, so the offset is the viewport point.
+  // The move shows the marker, so the redraw on a resize looks for a direction too.
+  p.move(x, y);
   p.down(x, y);
   p.tick();
   const before = p.fired();
   assert.deepEqual(before, [7], 'north west of the player in the larger window');
-  p.fired();
   // In the smaller window the same still pointer is on the player's own cell.
   size(640, 400);
   assert.deepEqual(p.fired(), before);
