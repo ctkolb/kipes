@@ -14,6 +14,7 @@ Choose **ABOUT** at the end of the title menu to read what inspired Kipes. Click
 
 Destroy every hive to clear the level. Later levels add hives and increase hunter pressure. A hunter that touches you or a projectile that reaches you costs a life.
 
+- A diagonal move into a wall or hive does not stop you: you slide along whichever side is free, sideways if both are. You stop only when both sides are blocked. A slide takes the time of the direction you actually move, and `Space` then fires that way. Hunters do not slide.
 - An east or west step takes two ticks. A north, south or diagonal step takes three. Your shots move two cells per tick across and one per tick in the other directions, checking every cell they pass.
 - On NORMAL, a level-one hive spawns a hunter about every five seconds on average. EASY spawns less often and HARD more often. A level-one hunter's step that changes row takes nine ticks on EASY, seven on NORMAL and five on HARD. Its east and west steps take two thirds as long, rounded to the nearest tick.
 - A shooter is a helmeted hunter with a dark face on its mood colour. It takes twice as long to step as an ordinary hunter. When hunting with a clear line to you in one of eight directions, it can fire a red diamond projectile. Your shots and waves cancel those projectiles when they meet.
@@ -22,7 +23,7 @@ Destroy every hive to clear the level. Later levels add hives and increase hunte
 
 | Key | Action |
 |---|---|
-| Arrow keys | Move in four directions; two arrows held give a diagonal. In menus: select and change. |
+| `W` `A` `S` `D` or the arrow keys | Move in four directions; two held give a diagonal (`W`+`A` is up and left). In menus: select and change. |
 | `Home` `PgUp` `End` `PgDn` or `Q` `E` `Z` `C` | Move diagonally |
 | `Space` | Fire in the direction you last moved |
 | Mouse | Click or hold to fire toward the pointer |
@@ -37,7 +38,7 @@ The game also pauses when the window loses focus, and a click on `P=PAUSE` in th
 
 On a computer without a touch screen, the mouse aims while you move with the keys. The angle on screen from you to the pointer picks one of the eight directions. Click to fire that way; each click keeps the direction it was made in. Hold the button to keep firing, as with a held `Space`. Aiming does not turn you, and `Space` still fires in the direction you last moved. With the pointer on your own cell, a click uses the direction you last aimed, or the way you face if you have not aimed yet.
 
-A dark grey dot on the empty floor beside you shows the direction. It appears when you move the mouse and hides when you press a movement key or `Space`. A click on the game screen fires, except on `P=PAUSE`, which only pauses. Only the left (primary) button fires. The wave gun aims the same way.
+A light grey character on the empty floor beside you points the aimed way: `|` north or south, `-` east or west, `/` north-east or south-west, `\` north-west or south-east. It appears when you move the mouse and hides when you press a movement key or `Space`. A click on the game screen fires, except on `P=PAUSE`, which only pauses. Only the left (primary) button fires. The wave gun aims the same way.
 
 A touch-capable device, including a touchscreen laptop or desktop, gets the touch layout described below and has no mouse aim.
 
@@ -48,7 +49,7 @@ On touch-capable devices, including touchscreen laptops and desktops, all text o
 Tap **START GAME** to play or **DIFFICULTY** to cycle through the levels. Tap **HIGH SCORES** or **ABOUT** to read that screen and tap again to return. Both GitHub links also open by tap. Tapping **SETTINGS** only highlights it. Use Enter to open it and the keyboard to change settings.
 
 - Drag at least 12 CSS pixels from where you touched the maze. Hold to keep moving in that direction. Steer around the starting point to turn. Straight directions have wider angles than diagonals to help you stay on course. Lift to stop, or move back inside the starting radius.
-- To line up a shot, flick in any of eight directions for one cell. Drag past the threshold and lift before the next available step. A wall blocks the attempt. A flick never fires.
+- To line up a shot, flick in any of eight directions for one cell. Drag past the threshold and lift before the next available step. A wall blocks a straight attempt; a diagonal one slides along it, as with the keys. A flick never fires.
 - Tap the maze to shoot in the direction you face. While steering, tap with a second finger to shoot. A tap lasts at most a quarter second and stays less than 12 CSS pixels from its start.
 - Tap anywhere on the status bar to pause. Tap **RESUME** to continue or **END GAME** to finish.
 - For a high score, tap each slot to cycle through A–Z, then 0–9, then blank again. **OK** saves a name with at least one character. **SKIP** leaves the table unchanged. Tap the game-over screen to return to the title. Both screens ignore touches that start in the first half second so that repeated fire taps do not dismiss them.

@@ -30,7 +30,7 @@ test('15: fidelity starts the v0.5.0 rules and reconciliation with mouse aim, an
   const rec = doc.indexOf('\n## v0.5.0 reconciliation (D-15)\n');
   assert.ok(rules >= 0 && rec > rules);
   // v0.5.0 item 4 (D-16) replaced the dot with light grey characters.
-  for (const phrase of ['eight directions', 'Space', '`\\|`', '`-`', '`/`', '`\\\\`', 'light grey', 'P=PAUSE', 'wave', 'finger', 'mouse-aim', 'mouse-marker']) {
+  for (const phrase of ['eight directions', 'Space', '`\\|`', '`-`', '`/`', '`\\`', 'light grey', 'P=PAUSE', 'wave', 'finger', 'mouse-aim', 'mouse-marker']) {
     assert.ok(doc.slice(rules, rec).includes(phrase), 'rules cover ' + phrase);
   }
   assert.match(doc.slice(rec), /NOT_CHECKED[\s\S]*owner playtest/);
@@ -48,7 +48,7 @@ test('15: D-16 holds brief revision 2 verbatim, the parts of D-15 it replaces an
   const brief = entry.match(/^```text\n([\s\S]*?)^```$/m);
   assert.ok(brief, 'verbatim brief');
   assert.equal(createHash('sha256').update(brief[1]).digest('hex'), '2956ebf0518cc88f1205ebf13a063ee2cdf68a25557654baf42ab2b20b15e247');
-  for (const phrase of [/supersedes/i, /D-15/, /items? 2, 4, 12 and 13/, /the mouse choices stay as built/i, /VERSION.*S2/]) assert.match(entry, phrase);
+  for (const phrase of [/supersedes/i, /D-15/, /items? 2, 4, 12 and 13/, /the mouse choices stay as built/i, /version number.*S2/]) assert.match(entry, phrase);
   assert.ok(doc.indexOf('\n## D-16 ') < doc.indexOf('\n## Pending'));
 });
 

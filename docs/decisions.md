@@ -503,6 +503,34 @@ findings fix.
 Whether sight is worked out on the game tick or when drawing is the builder's choice, within item 13.
 ```
 
+## D-16 — 2026-12-29 — Kipes v0.5.0 brief revision 2
+
+After playing `382e222`, the owner confirmed the revision below on 2026-12-29 ("yes to all"). It supersedes the parts of D-15 it names: item 4's marker glyph and colour, and items 2, 4, 12 and 13 as replaced or narrowed; it adds items 18 and 19. Through item 18 it also widens item 1's list of movement keys. Everything else in D-15 stays in force. Its last two points are the owner's decisions of 2026-12-29 after the S1 review: the version number and the README lighting text belong to S2, and the mouse choices stay as built.
+
+```text
+# Kipes v0.5.0 objective brief, revision 2 (confirmed by the owner 2026-12-29, "yes to all")
+
+Revision 1 (brief-v0.5.0-r1.md) stays in force except as changed here. Source: the owner's S1 playtest of 382e222.
+All changes belong to stage S1.
+
+- Item 4, replaced glyph and colour: the marker is a character that points the aimed way: `|` for N and S, `-` for E
+  and W, `/` for NE and SW, `\` for NW and SE, in light grey. Placement and show/hide rules are unchanged.
+- New item 18, WASD: `W` `A` `S` `D` move and navigate menus, as the arrow keys do; two held give a diagonal (for
+  example `W`+`A` is up and left). `Q` `E` `Z` `C` stay as diagonals and the arrow keys keep working. The README and
+  the in-game help lead with WASD. Initials entry still types these letters.
+- New item 19, wall sliding: a diagonal step that today's rule refuses continues along whichever part is free, up,
+  down, left or right. If both sides are free and only the diagonal cell is blocked, the player goes sideways. If both
+  sides are blocked, the player stops. `Space` then fires the way the player actually moved. Hunters and shots do not
+  change. Sliding applies to touch movement too.
+- Item 12, narrowed: touch play does not change except for item 19. Touch input itself is unchanged.
+- Items 2 and 13, narrowed: keyboard-only play differs from v0.4.0 by items 18 and 19. A game state digest may change
+  only where item 19 changes the path, and each changed digest is explained.
+- The version number and the README lighting text belong to S2 (owner, 2026-12-29).
+- The mouse choices stay as built (owner, 2026-12-29): Space with the button held fires the Space way; primary button
+  only; the last aim lasts the whole game; a press that fired does not pause when dragged to P=PAUSE; a mouse move on
+  a menu can prime the marker.
+```
+
 ## Pending
 
 - None for OG-1; see D-3.

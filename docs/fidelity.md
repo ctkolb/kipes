@@ -23,7 +23,7 @@ Version 0.2.1 (decision D-11, 2026-11-28) makes the view glide between its posit
 | ID | Rule | Source | Status | Test group |
 |---|---|---|---|---|
 | CTL-1 | Movement uses the numeric-keypad-style eight directions; arrow keys give the four orthogonal directions. | RECALLED (unverified) | ACCEPT | input |
-| CTL-2 | Recommended mapping (letters for laptops): arrow keys = 4-way move; `Home`/`PgUp`/`End`/`PgDn` or `Q`/`E`/`Z`/`C` = diagonals. Holding two arrows also gives a diagonal. | ASSUMED | ACCEPT | input |
+| CTL-2 | Recommended mapping (letters for laptops): arrow keys = 4-way move; `Home`/`PgUp`/`End`/`PgDn` or `Q`/`E`/`Z`/`C` = diagonals. Holding two arrows also gives a diagonal. Annotation (D-16): from v0.5.0 `W` `A` `S` `D` work as the arrow keys do. | ASSUMED | ACCEPT | input |
 | CTL-3 | The reference fired with separate fire-direction keys, not with the movement keys. | RECALLED (unverified) | ACCEPT | input |
 | CTL-4 | This project follows brief DoD 3 instead: one fire key (`Space`) fires in the player's facing direction, where facing = the last movement direction. See OQ-2. Annotation (D-15): from v0.5.0 the mouse also fires on the desktop layout, toward the pointer; see the v0.5.0 rules. | ASSUMED | ACCEPT | shooting |
 | CTL-5 | A key is "held" while down; input is sampled once per tick, not per OS key-repeat event. | ASSUMED | ACCEPT | input |
@@ -37,7 +37,7 @@ Version 0.2.1 (decision D-11, 2026-11-28) makes the view glide between its posit
 |---|---|---|---|---|
 | MOV-1 | The player occupies one character cell and moves one cell per move step. | RECALLED (unverified) | ACCEPT | movement |
 | MOV-2 | Walls block movement. A blocked move changes nothing (position, facing, score). | ASSUMED | ACCEPT | movement |
-| MOV-3 | Diagonal moves are allowed (8-way). A diagonal step is blocked if the destination cell is a wall; whether it may cut a corner between two walls is open (recommend: not allowed). | ASSUMED | ACCEPT | movement |
+| MOV-3 | Diagonal moves are allowed (8-way). A diagonal step is blocked if the destination cell is a wall; whether it may cut a corner between two walls is open (recommend: not allowed). Annotation (D-16): from v0.5.0 a diagonal the player is refused slides along a free side, sideways first, instead of stopping; it still never cuts a corner. See the v0.5.0 rules. | ASSUMED | ACCEPT | movement |
 | MOV-4 | The player moves at most once per tick. Movement rate relative to tick rate: `TBD` (recommend every tick for the player). | ASSUMED | ACCEPT | movement |
 | MOV-5 | The player cannot leave the 80x25 grid; the maze border is solid. Annotation (D-9): the grid is now the level, 241 by 71 cells, larger than the screen; the border is still solid. | ASSUMED | ACCEPT | movement |
 
@@ -638,17 +638,19 @@ At 30 Hz, input normally waits 0–33.33 ms for the next tick, plus frame schedu
 
 ## v0.5.0 rules (D-15)
 
-Stage S1 adds mouse aim. The v0.4.0 game rules and values still apply. Lines marked "builder reading" say how the builder read the brief; the owner checks them at the playtest.
+Stage S1 adds mouse aim and, by brief revision 2 (D-16), W A S D keys, wall sliding and a new aim marker. The v0.4.0 game rules and values still apply except for sliding (item 19). Lines marked "builder reading" say how the builder read the brief; the owner checks them at the playtest.
 
 | Item | S1 rule | Tests |
 |---|---|---|
 | 1 | While playing with the desktop layout, the angle on screen from the centre of the player's cell to the pointer picks one of the eight directions, 45 degrees each. A click fires that way, even one shorter than a tick. A held button fires every tick, as a held Space does. Clicks released before a tick fire one a tick, in order, each in the direction it was made; a pause, a lost life or a new level drops those still waiting. Aiming neither moves nor turns the player. Builder reading: the angle is measured in screen pixels, so a pointer anywhere on a line of fire picks that line. Builder reading: a click's direction is taken where the button went down. A resized window moves the canvas, not the pointer. | mouse-aim |
-| 2 | Space fires in the direction last moved. Keyboard input carries no aim, and the game state digests are unchanged. Builder reading: with Space and the button both held, the shot goes the Space way. | mouse-aim, characterization |
+| 2 | Space fires in the direction last moved. Keyboard input carries no aim. Keyboard-only play differs from v0.4.0 by items 18 and 19 only (D-16). Builder reading: with Space and the button both held, the shot goes the Space way. | mouse-aim, characterization |
 | 3 | With the pointer on the player's own cell, the last aimed direction is used, or the facing direction if there is none. Builder reading: the last aimed direction lasts for one game, across levels and lost lives. | mouse-aim |
-| 4 | A dark grey middle dot (glyph 0xFA) marks the cell beside the player in the chosen direction, on empty floor only. It shows after the pointer moves. Pressing a movement key or Space hides it until the pointer moves again; the repeat of a held key does not. It does not show while paused. While the view glides, it is hidden as long as the moving maze has anything in its cell. | mouse-marker |
+| 4 | A light grey character marks the cell beside the player and points the chosen way (D-16, replacing the dark grey middle dot of D-15): `\|` for north and south, `-` for east and west, `/` for north-east and south-west, `\` for north-west and south-east. It is drawn on empty floor only. It shows after the pointer moves. Pressing a movement key (W A S D included) or Space hides it until the pointer moves again; the repeat of a held key does not. It does not show while paused. While the view glides, it is hidden as long as the moving maze has anything in its cell. | mouse-marker |
 | 5 | A press of the primary button anywhere on the playing screen fires, except on P=PAUSE, which only pauses. A press that fired does not also pause where it is released. Menu clicks and links are as in v0.4.0. | mouse-aim, links, touch-baseline |
 | 6 | Aimed shots keep eight directions, speeds and the three shot slots. The wave gun aims the same way. | mouse-aim |
-| 12 | The touch layout has no mouse aim. On the desktop layout only a mouse aims or fires: a finger or a pen never does. | mouse-aim, touch |
+| 12 | Touch input is unchanged, and touch play changes only by wall sliding (item 19, D-16). The touch layout has no mouse aim. On the desktop layout only a mouse aims or fires: a finger or a pen never does. | mouse-aim, touch, slide.test |
+| 18 | `W` `A` `S` `D`, in either case, move and navigate menus as the arrow keys do, repeat included; two held give a diagonal, and a letter held with its arrow counts once, so a step never covers more than one cell. `Q` `E` `Z` `C`, `Home` `PgUp` `End` `PgDn` and the arrow keys still work. Initials entry still types the letters. The title screen, the desktop settings hint and the README lead with WASD; the touch screens keep their wording. | wasd.test, input |
+| 19 | A diagonal step that the rule refuses (MOV-3, or a hive) continues along whichever part is free: up, down, left or right. With both sides free and only the diagonal cell blocked, the player goes sideways. With both sides blocked the player stops, and nothing changes. The facing, so the way Space fires, is the way the player moved, and the step takes the step time and view glide of that direction. A power-up on the cell is taken. Keys and Touch steering and flicks slide alike. Hunters and shots do not slide. | slide.test, movement, pathing, collision |
 
 ## v0.5.0 reconciliation (D-15)
 
@@ -656,4 +658,6 @@ Stage S1 adds mouse aim. The v0.4.0 game rules and values still apply. Lines mar
 
 **S1 review fixes.** Short clicks now keep their own direction, a held pointer aims from where it is after a resize, and the dot no longer covers a gliding wall (review findings F1 to F3). At `8d09390` plus one test change at `f9808ae`, 857 tests passed under `node --test`.
 
-**NOT_CHECKED.** No real browser or real mouse was used, so pointer capture, the reporting of held buttons and the look of the dot on a screen are unobserved. The owner playtest (item 16) remains open. Line-of-sight lighting (items 7 to 10) is stage S2.
+**S1, brief revision 2 (D-16).** Wall sliding, the W A S D keys and the character marker were added after the owner's playtest of `382e222`. `node --test` runs headless. The game state digests of the plain and hive runs changed because of item 19 alone: with the sliding lines removed, the earlier digests are reproduced; in each changed run a refused diagonal slides before the first checkpoint; the shooter and power-up runs never slide and keep theirs. The static ban lists are unchanged.
+
+**NOT_CHECKED.** No real browser or real mouse was used, so pointer capture, the reporting of held buttons, the feel of sliding and the look of the marker on a screen are unobserved, and this build has not been played. The owner playtest (item 16) remains open. Line-of-sight lighting (items 7 to 10) is stage S2.
