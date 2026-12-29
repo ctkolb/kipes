@@ -1,0 +1,183 @@
+'use strict';
+
+// v0.5.0 item 4 (D-15): the aim marker, a dark grey middle dot beside the player on empty floor.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const api = require('../src/game.js');
+const page = require('./touch-baseline.test.js');
+
+const DOT = 0xfa;
+const GREY = api.attr(8, 0);
+
+function playing(options) {
+  const p = page(options);
+  p.key('Enter');
+  const g = p.flow.game;
+  const w = 101, h = 61;
+  const rows = [];
+  for (let y = 0; y < h; y++) rows.push(y === 0 || y === h - 1 ? '#'.repeat(w) : '#' + '.'.repeat(w - 2) + '#');
+  g.level = { number: 1, w, h, rows, start: { x: 50, y: 30 } };
+  g.player = { x: 50, y: 30, facing: 2, moveWait: 0 };
+  g.hives = [{ x: 90, y: 50, hp: 3, wait: 100000 }];
+  g.hunters = [];
+  g.since = -1000;
+  p.tick();
+  // Canvas point `dx, dy` pixels from the centre of the player's cell, and the cell beside the player.
+  const where = () => {
+    const cam = api.cameraFor(g.level, g.player, 80, 24);
+    return { sx: g.player.x - cam.x, sy: 1 + g.player.y - cam.y };
+  };
+  const at = (dx, dy) => { const { sx, sy } = where(); return [sx * 8 + 4 + dx, sy * 16 + 8 + dy]; };
+  const send = (type, x, y, extra) => p.events[type] && p.events[type]({ type, offsetX: x, offsetY: y, pointerType: 'mouse', pointerId: 1, button: 0, buttons: 0, ...extra });
+  const move = (dx, dy, extra) => send('pointermove', ...at(dx, dy), extra);
+  // The page's picture must be the plain playing screen, plus the dot in direction d when d is given.
+  const shows = (d, note) => {
+    const b = api.screenFor(p.flow, { cols: 80, rows: 25 });
+    if (d !== undefined) {
+      // A missing glyph rasterizes blank, which would let a missing marker pass.
+      assert.ok(api.hasGlyph(DOT), 'the dot glyph exists');
+      const { sx, sy } = where();
+      api.put(b, sx + api.DIRS[d].dx, sy + api.DIRS[d].dy, DOT, GREY);
+    }
+    try { p.picture(b); } catch (e) { assert.fail('picture: ' + note); }
+  };
+  return { ...p, at, send, move, shows, where };
+}
+
+test('4: the marker glyph is a small dot in the cell centre, apart from the shot dot', () => {
+  assert.ok(api.hasGlyph(DOT));
+  const lit = api.GLYPHS[DOT].map((row, y) => [y, row]).filter(([, row]) => row !== 0);
+  assert.deepEqual(lit, [[7, 0x18]]);
+});
+
+test('4: no marker until the mouse moves; then one dot next to the player in the chosen direction', () => {
+  const p = playing();
+  p.shows(undefined, 'before any move');
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    p.move(Math.round(90 * Math.sin(a)), Math.round(-90 * Math.cos(a)));
+    p.tick();
+    p.shows(i, 'direction ' + i);
+  }
+  p.move(0, 0);
+  p.tick();
+  p.shows(7, 'own cell keeps the last aimed');
+  assert.equal(p.flow.game.player.facing, 2);
+});
+
+test('4: a movement key or Space hides it until the mouse moves again; other keys and key repeat do not', () => {
+  const p = playing();
+  const up = () => { p.move(0, -90); p.tick(); };
+  let step = 0;
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'q', 'e', 'z', 'c', 'Home', 'PageUp', 'End', 'PageDown', ' ']) {
+    p.move(step++ % 2, -90);
+    p.tick();
+    p.shows(0, 'shown before ' + key);
+    p.key(key);
+    p.tick();
+    p.shows(undefined, key + ' hides');
+    p.move(step % 2, -90);
+    p.events.keydown({ key: 'm' });
+    p.events.keyup({ key: 'm' });
+    p.tick();
+    p.shows(0, 'back after ' + key);
+  }
+  for (const key of ['m', '+', 'x']) {
+    p.events.keydown({ key, ctrlKey: key === 'x' });
+    p.events.keyup({ key });
+  }
+  p.events.keydown({ key: 'ArrowRight', ctrlKey: true });
+  p.events.keydown({ key: '-' });
+  p.events.keydown({ key: '+' });
+  p.tick();
+  p.shows(0, 'keys the game does not move or fire with');
+  // A held key repeats; a mouse move during the hold shows the marker and it stays.
+  p.events.keydown({ key: 'ArrowRight' });
+  up();
+  p.events.keydown({ key: 'ArrowRight', repeat: true });
+  p.tick();
+  p.shows(0, 'repeat');
+  p.events.keyup({ key: 'ArrowRight' });
+  p.events.keydown({ key: ' ' });
+  p.tick();
+  p.shows(undefined, 'Space, still held');
+});
+
+test('4: a click or a report of an unmoved pointer does not bring the marker back', () => {
+  const p = playing();
+  p.send('pointerdown', ...p.at(0, -90), { buttons: 1 });
+  p.send('pointerup', ...p.at(0, -90));
+  p.tick();
+  p.shows(undefined, 'click before any move');
+  const [x, y] = p.at(0, -90);
+  p.send('pointermove', x + 1, y);
+  p.key(' ');
+  p.send('pointermove', x + 1, y);
+  p.tick();
+  p.shows(undefined, 'same place');
+});
+
+test('4: drawn only on empty floor', () => {
+  const things = {
+    wall: (g, x, y) => { const rows = g.level.rows.slice(); rows[y] = rows[y].slice(0, x) + '#' + rows[y].slice(x + 1); g.level = { ...g.level, rows }; },
+    hive: (g, x, y) => { g.hives.push({ x, y, hp: 3, wait: 100000 }); },
+    hunter: (g, x, y) => { g.hunters.push({ x, y, mood: 'calm', dir: 0, scared: 0, wait: 100000 }); },
+    shot: (g, x, y) => { g.shots.push({ x, y, facing: 0 }); },
+    projectile: (g, x, y) => { g.bolts.push({ x, y, facing: 0, acc: 0, by: 1 }); },
+    drop: (g, x, y) => { g.powerUps.push({ x, y, left: 500 }); },
+  };
+  for (const [name, put] of Object.entries(things)) {
+    const g = api.newGame(1);
+    const rows = [];
+    for (let y = 0; y < 61; y++) rows.push(y === 0 || y === 60 ? '#'.repeat(101) : '#' + '.'.repeat(99) + '#');
+    Object.assign(g, { level: { number: 1, w: 101, h: 61, rows, start: { x: 50, y: 30 } }, since: -1000 });
+    g.player = { x: 50, y: 30, facing: 2, moveWait: 0 };
+    const view = { cols: 80, rows: 25 };
+    const open = api.playingScreen(g, { ...view, aim: 2 });
+    const cell = 80 * 13 + 41;
+    assert.deepEqual([open.codes[cell], open.attrs[cell]], [DOT, GREY], 'open floor');
+    put(g, 51, 30);
+    assert.deepEqual(api.playingScreen(g, { ...view, aim: 2 }), api.playingScreen(g, view), name);
+  }
+});
+
+test('4: no marker while paused or in the touch layout', () => {
+  const p = playing();
+  p.move(0, -90);
+  p.tick();
+  p.key('p');
+  p.shows(undefined, 'paused');
+  p.key('p');
+  p.shows(0, 'resumed');
+  const phone = playing({ navigator: { maxTouchPoints: 5, userAgent: 'Chrome/1' } });
+  phone.move(0, -90);
+  phone.tick();
+  const b = api.playingScreen(phone.flow.game, { cols: 80, rows: 25, phone: true });
+  assert.ok(!b.codes.includes(DOT));
+});
+
+test('4: the marker stays beside the player while the maze glides', () => {
+  const p = playing();
+  p.move(0, -90);
+  p.tick();
+  p.events.keydown({ key: 'ArrowRight' });
+  p.tick();
+  p.move(1, -90);
+  const glides = [];
+  assert.ok(api.hasGlyph(DOT), 'the dot glyph exists');
+  const { sx, sy } = p.where();
+  const dot = api.rasterize((() => { const b = api.createBuffer(1, 1); api.put(b, 0, 0, DOT, GREY); return b; })(), 1);
+  // Frames between ticks show the glide; the cell north of the player is the dot in each.
+  let now = 1000 / 30 * 3;
+  for (let i = 0; i < 6; i++) {
+    p.events.frame(now += 8);
+    const cell = Buffer.alloc(8 * 16 * 4);
+    for (let y = 0; y < 16; y++) {
+      const from = (((sy - 1) * 16 + y) * 640 + sx * 8) * 4;
+      Buffer.from(p.canvas.data).copy(cell, y * 32, from, from + 32);
+    }
+    glides.push(cell.equals(Buffer.from(dot.data)));
+  }
+  assert.deepEqual(glides, [true, true, true, true, true, true]);
+});
