@@ -380,3 +380,145 @@ test('5: the primary button pressed while another is held still fires, and relea
   p.tick();
   assert.deepEqual(p.fired(), []);
 });
+
+// Fix round 1 (kipes-S1-R-CODE-r2 F1 and F2).
+
+test('1, 5: a completed click keeps its direction after the pointer moves before the tick', () => {
+  const p = playing();
+  p.press(...p.at(0, -90));
+  p.move(...p.at(-90, 0));
+  p.tick();
+  assert.deepEqual(p.fired(), [0]);
+  p.tick();
+  assert.deepEqual(p.fired(), []);
+});
+
+test('1, 5: completed clicks between ticks fire once each, in order, one per tick', () => {
+  const p = playing();
+  p.press(...p.at(0, -90));
+  p.press(...p.at(90, 0));
+  p.press(...p.at(0, 90));
+  for (const want of [[0], [2], [4], []]) {
+    p.tick();
+    assert.deepEqual(p.fired(), want);
+  }
+});
+
+test('1, 5: a button held after a completed click fires after it and then follows the pointer', () => {
+  const p = playing();
+  p.press(...p.at(0, -90));
+  p.down(...p.at(90, 0));
+  p.tick();
+  assert.deepEqual(p.fired(), [0]);
+  p.move(...p.at(0, 90), { buttons: 1 });
+  p.tick();
+  assert.deepEqual(p.fired(), [4]);
+  p.tick();
+  assert.deepEqual(p.fired(), [4], 'held');
+  p.up(...p.at(0, 90));
+  p.tick();
+  assert.deepEqual(p.fired(), []);
+});
+
+test('1: a click keeps its direction when its release is only seen as a later move', () => {
+  const p = playing();
+  p.down(...p.at(0, -90));
+  p.move(...p.at(-90, 0));
+  p.tick();
+  assert.deepEqual(p.fired(), [0]);
+  p.tick();
+  assert.deepEqual(p.fired(), []);
+});
+
+test('1, 5: clicks still waiting are dropped by a cancel, a blur, a pause, a lost life or a new level', () => {
+  const ends = {
+    cancel: (p) => { p.send('pointercancel', ...p.at(90, 0)); },
+    blur: (p) => { p.events.blur(); p.key('Enter'); },
+    pause: (p) => { p.key('p'); p.key('p'); },
+    'lost life': (p) => {
+      p.flow.game.hunters = [{ x: p.flow.game.player.x, y: p.flow.game.player.y }];
+      p.tick();
+      assert.ok(p.flow.events.includes('lifeLost'));
+      p.flow.game.gloat = 0;
+    },
+    'new level': (p) => {
+      p.flow.game.status = 'clear';
+      const level = p.flow.game.level;
+      p.tick();
+      assert.notEqual(p.flow.game.level, level);
+      // The new board has its own hunters; none of them matters here.
+      p.flow.game.hunters = [];
+    },
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const p = playing();
+    p.press(...p.at(0, -90));
+    p.press(...p.at(90, 0));
+    p.press(...p.at(0, 90));
+    end(p);
+    p.fired();
+    assert.equal(p.flow.mode, 'playing', name);
+    p.tick();
+    p.tick();
+    assert.deepEqual(p.fired(), [], name);
+  }
+});
+
+test('2: a held Space takes the tick from waiting clicks, which do not fire afterwards', () => {
+  const p = playing();
+  p.press(...p.at(0, -90));
+  p.press(...p.at(0, 90));
+  p.events.keydown({ key: ' ' });
+  p.tick();
+  assert.deepEqual(p.fired(), [2]);
+  p.events.keyup({ key: ' ' });
+  p.tick();
+  assert.deepEqual(p.fired(), []);
+});
+
+// The canvas centred in the window, as index.html lays it out.
+function centred(p) {
+  p.canvas.getBoundingClientRect = () => {
+    const width = Number.parseFloat(p.canvas.style.width);
+    const height = Number.parseFloat(p.canvas.style.height);
+    return { left: (p.win.innerWidth - width) / 2, top: (p.win.innerHeight - height) / 2, width, height };
+  };
+}
+
+test('1: held aim uses the stationary viewport point after the centred canvas resizes', () => {
+  const p = playing();
+  centred(p);
+  p.down(...p.at(-174, 0));
+  p.tick();
+  assert.deepEqual(p.fired(), [6]);
+  p.win.innerWidth = 250;
+  p.events.resize();
+  p.tick();
+  assert.deepEqual(p.fired(), [2]);
+});
+
+test('1, 3: a resize that changes the view leaves the last aim for a pointer then on the own cell', () => {
+  const p = playing();
+  centred(p);
+  const g = p.flow.game;
+  const size = (w, h) => { p.win.innerWidth = w; p.win.innerHeight = h; p.events.resize(); p.tick(); };
+  // Where the player's cell sits in a w by h window, in viewport pixels.
+  const own = (w, h) => {
+    const view = api.playView(w, h, 1, p.flow.settings.zoom);
+    const cam = api.cameraFor(g.level, g.player, view.cols, view.rows - 1);
+    return [(w - view.cols * 8 * view.scale) / 2 + (g.player.x - cam.x + 0.5) * 8 * view.scale,
+      (h - view.rows * 16 * view.scale) / 2 + (1 + g.player.y - cam.y + 0.5) * 16 * view.scale, view.scale];
+  };
+  size(1280, 800);
+  const [x, y, scale] = own(640, 400);
+  assert.notEqual(scale, own(1280, 800)[2], 'the view changes size');
+  // The larger canvas starts at the window's corner, so the offset is the viewport point.
+  p.down(x, y);
+  p.tick();
+  const before = p.fired();
+  assert.deepEqual(before, [7], 'north west of the player in the larger window');
+  p.fired();
+  // In the smaller window the same still pointer is on the player's own cell.
+  size(640, 400);
+  assert.deepEqual(p.fired(), before);
+});

@@ -183,3 +183,38 @@ test('4: the marker stays beside the player while the maze glides', () => {
   }
   assert.ok(gliding > 0, 'at least one sampled frame was mid-glide');
 });
+
+// Fix round 1 (kipes-S1-R-CODE-r2 F3).
+
+test('4: during a glide the marker gives way to a wall in its spot and returns on empty floor', () => {
+  const p = playing();
+  const control = playing();
+  for (const page of [p, control]) {
+    const g = page.flow.game;
+    const x = g.player.x - 1;
+    const y = g.player.y;
+    g.level.rows[y] = g.level.rows[y].slice(0, x) + '#' + g.level.rows[y].slice(x + 1);
+    page.tick();
+    page.events.keydown({ key: 'ArrowRight' });
+  }
+  p.move(-90, 0);
+  for (const page of [p, control]) {
+    page.tick();
+    page.events.keyup({ key: 'ArrowRight' });
+  }
+  const { sx, sy } = p.where();
+  function markerCell(page) {
+    const pixels = Buffer.from(page.canvas.data);
+    return Buffer.concat(Array.from({ length: 16 }, (_, y) => {
+      const start = ((sy * 16 + y) * 640 + (sx - 1) * 8) * 4;
+      return pixels.subarray(start, start + 8 * 4);
+    }));
+  }
+  const blank = Buffer.from(api.rasterize(api.createBuffer(1, 1), 1).data);
+  assert.notDeepEqual(markerCell(control), blank, 'the wall crosses the marker cell');
+  assert.deepEqual(markerCell(p), markerCell(control), 'preserve every wall pixel in the marker cell');
+  for (let i = 0; i < 3; i++) p.tick();
+  const dot = api.createBuffer(1, 1);
+  api.put(dot, 0, 0, DOT, GREY);
+  assert.deepEqual(markerCell(p), Buffer.from(api.rasterize(dot, 1).data), 'the dot is back on empty floor');
+});
