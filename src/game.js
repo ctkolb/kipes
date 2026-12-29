@@ -3288,6 +3288,11 @@
     return event && (event.pointerType === 'touch' || (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents));
   }
 
+  // Only a mouse aims: a finger or a pen never does.
+  function fromMouse(event) {
+    return event && event.pointerType === 'mouse' && Number.isFinite(event.offsetX) && Number.isFinite(event.offsetY);
+  }
+
   // ---- SOUND -------------------------------------------------------------
   // The effects as data: one square-wave voice, as a 1982 PC speaker had.
   // Each sound is a list of [frequency in Hz, length in ms] notes played one
@@ -3649,6 +3654,7 @@
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
     const touch = { guardTicks: 0 };
+    const mouse = createMouse();
     const nav = win.navigator || {};
     const phone = nav.maxTouchPoints > 0 || 'ontouchstart' in win;
     let notice = phone && !/Chrome\/|CriOS/.test(nav.userAgent || '');
@@ -3898,11 +3904,15 @@
 
     function tick() {
       const mode = flow.mode;
+      const game = flow.game;
       const keyboard = keys.pressed.length || keys.typed.length;
       const level = flow.game && flow.game.level;
       const input = sampleInput(keys, touch, mode === 'playing' && flow.game.player.moveWait === 0);
       if ((!keyboard || mode === 'playing') && touch.actions.length) applyTap(input, touch.actions.shift());
+      if (mouse.shown || mouse.held || mouse.click) takeAim();
+      sampleMouse(mouse, input, keys);
       flowStep(flow, input);
+      if (flow.game !== game) mouse.aim = null;
       if (mode !== flow.mode) {
         touch.reset();
         // Ignore follow-up fire taps for half a second on each end screen.
@@ -3983,6 +3993,60 @@
       return 'blank';
     }
 
+    // The direction the pointer picks now, kept as the last aimed one. On the
+    // player's own cell, and outside play, the last one stays.
+    function takeAim() {
+      if (flow.mode !== 'playing' || mouse.at === null) return;
+      const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
+      const unit = ratio() / view.scale;
+      const dir = aimAt(flow.game, view.cols, view.rows, mouse.at.x * unit, mouse.at.y * unit);
+      if (dir !== null) mouse.aim = dir;
+    }
+
+    // The desktop layout's P=PAUSE in the top row.
+    function onPauseHint(cx, cy) {
+      if (cy !== 0) return false;
+      return hudLayout(flow.game, { cols: shown.cols, rows: shown.rows }).some(function (s) {
+        return s.key === 'pause' && cx >= s.x && cx < s.x + s.str.length;
+      });
+    }
+
+    function onPointerMove(event) {
+      if (!fromMouse(event)) return;
+      // A release the page never saw (a browser menu, another window).
+      if (Number.isInteger(event.buttons) && (event.buttons & 1) === 0) mouse.held = false;
+      if (mouse.at !== null && mouse.at.x === event.offsetX && mouse.at.y === event.offsetY) return;
+      mouse.at = { x: event.offsetX, y: event.offsetY };
+      mouse.shown = true;
+      takeAim();
+    }
+
+    // A press of the primary button on the playing screen fires, except on
+    // P=PAUSE, which the click that follows handles.
+    function onPointerDown(event) {
+      if (!fromMouse(event) || event.button !== 0) return;
+      speaker.wake();
+      mouse.at = { x: event.offsetX, y: event.offsetY };
+      const cell = cellAt(event.offsetX, event.offsetY);
+      mouse.fired = flow.mode === 'playing' && cell !== null && !onPauseHint(cell.cx, cell.cy);
+      if (!mouse.fired) return;
+      mouse.held = true;
+      mouse.click = true;
+      takeAim();
+      // Keep the moves and the release coming while the pointer is off the canvas.
+      if (typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId);
+    }
+
+    function onPointerUp(event) {
+      if (fromMouse(event) && event.button === 0) mouse.held = false;
+    }
+
+    function onPointerCancel(event) {
+      if (!event || event.pointerType !== 'mouse') return;
+      mouse.held = false;
+      mouse.click = false;
+    }
+
     function dismissNotice() {
       notice = false;
       touch.reset();
@@ -3999,6 +4063,8 @@
 
     function onClick(event) {
       if (!event || fromTouch(event)) return;
+      const fired = mouse.fired;
+      mouse.fired = false;
       speaker.wake();
       const cell = cellAt(event.offsetX, event.offsetY);
       if (!cell) return;
@@ -4012,10 +4078,8 @@
         if (cx >= cols - 5 && cx < cols && phoneHud(flow.game, cols).pause) keys.pressed.push('Pause');
         return;
       }
-      const hud = hudLayout(flow.game, { cols: shown.cols, rows: shown.rows });
-      for (let i = 0; i < hud.length; i++) {
-        if (hud[i].key === 'pause' && cx >= hud[i].x && cx < hud[i].x + hud[i].str.length) keys.pressed.push('Pause');
-      }
+      // A press that fired does not also pause where it was released.
+      if (!fired && onPauseHint(cx, cy)) keys.pressed.push('Pause');
     }
 
     bindTouch(canvas, touch, targetAt, activate, speaker.wake);
@@ -4044,6 +4108,8 @@
       touch.reset();
       dismissedKey = null;
       releaseAll(keys);
+      mouse.held = false;
+      mouse.click = false;
       if (pauseFlow(flow)) {
         finishScroll(scroll);
         scroll.key = null;
@@ -4051,6 +4117,13 @@
       }
     });
     if (typeof canvas.addEventListener === 'function') canvas.addEventListener('click', onClick);
+    // Mouse aim belongs to the desktop layout.
+    if (!phone && typeof canvas.addEventListener === 'function') {
+      canvas.addEventListener('pointerdown', onPointerDown);
+      canvas.addEventListener('pointermove', onPointerMove);
+      win.addEventListener('pointerup', onPointerUp);
+      win.addEventListener('pointercancel', onPointerCancel);
+    }
     if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(onFrame);
     return { flow: flow, keys: keys, loop: loop };
   }
