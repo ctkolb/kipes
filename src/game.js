@@ -4043,10 +4043,13 @@
       if (!fromMouse(event)) return;
       // A release the page never saw (a browser menu, another window).
       if (Number.isInteger(event.buttons) && (event.buttons & 1) === 0) mouse.held = false;
-      if (mouse.at !== null && mouse.at.x === event.offsetX && mouse.at.y === event.offsetY) return;
-      mouse.at = { x: event.offsetX, y: event.offsetY };
-      mouse.shown = true;
-      takeAim();
+      if (mouse.at === null || mouse.at.x !== event.offsetX || mouse.at.y !== event.offsetY) {
+        mouse.at = { x: event.offsetX, y: event.offsetY };
+        mouse.shown = true;
+        takeAim();
+      }
+      // A primary press made while another button is held arrives as a move.
+      if (event.button === 0 && (event.buttons & 1) === 1) onPointerDown(event);
     }
 
     // A press of the primary button on the playing screen fires, except on
