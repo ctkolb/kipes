@@ -83,14 +83,11 @@ test('4: a movement key or Space hides it until the mouse moves again; other key
     p.tick();
     p.shows(0, 'back after ' + key);
   }
-  for (const key of ['m', '+', 'x']) {
-    p.events.keydown({ key, ctrlKey: key === 'x' });
-    p.events.keyup({ key });
-  }
+  // Mute, both font size keys (back to 1X), an unmapped key and a browser shortcut.
+  for (const key of ['m', '+', '-', 'x']) p.key(key);
   p.events.keydown({ key: 'ArrowRight', ctrlKey: true });
-  p.events.keydown({ key: '-' });
-  p.events.keydown({ key: '+' });
   p.tick();
+  assert.equal(p.flow.settings.zoom, 1);
   p.shows(0, 'keys the game does not move or fire with');
   // A held key repeats; a mouse move during the hold shows the marker and it stays.
   p.events.keydown({ key: 'ArrowRight' });
