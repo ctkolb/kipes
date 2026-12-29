@@ -3054,6 +3054,9 @@
     w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
   });
 
+  // The arrow each movement letter stands for.
+  const LETTER_ARROWS = Object.freeze({ w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight' });
+
   // Keys that make one press per key-down, and keys that also repeat.
   const EDGE_KEYS = Object.freeze({ Enter: true, Pause: true, Escape: true, Mute: true });
   const PRESS_KEYS = Object.freeze({ ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true, w: true, a: true, s: true, d: true, ZoomIn: true, ZoomOut: true });
@@ -3088,11 +3091,11 @@
   }
 
   // The keys held now, the presses that wait (in the order made), whether
-  // an Enter is among them, the characters typed since the last sample, and
-  // the repeating keys that may still repeat (those that went down after the
-  // last screen key).
+  // an Enter is among them, the characters typed since the last sample, the
+  // repeating keys that may still repeat (those that went down after the
+  // last screen key), and the movement letters whose repeat types nothing.
   function createKeys() {
-    return { held: {}, edge: false, pressed: [], typed: [], fresh: {} };
+    return { held: {}, edge: false, pressed: [], typed: [], fresh: {}, silent: {} };
   }
 
   // The character a key types into the initials, or null: a letter (made
@@ -3114,13 +3117,15 @@
   // never builds a backlog, and only until Enter, pause or escape goes down:
   // an arrow held for the game does not run through the menu that follows.
   // Letters, digits and Backspace are also kept as typed characters, mapped
-  // or not.
+  // or not, except the repeat of a silenced movement letter.
   function pressKey(keys, event) {
     if (typeof event !== 'object' || event === null) return false;
     if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return false;
-    const ch = typedChar(event);
-    if (ch !== null && keys.typed.length < TYPED_MAX) keys.typed.push(ch);
     const name = keyName(event);
+    // A new press ends the silence, also after a release the page never saw.
+    if (event.repeat !== true) delete keys.silent[name];
+    const ch = typedChar(event);
+    if (ch !== null && keys.silent[name] !== true && keys.typed.length < TYPED_MAX) keys.typed.push(ch);
     if (name === null) return false;
     const down = keys.held[name] === true;
     const waits = keys.pressed.indexOf(name) >= 0;
@@ -3144,6 +3149,7 @@
     if (name === null) return false;
     delete keys.held[name];
     delete keys.fresh[name];
+    delete keys.silent[name];
     return true;
   }
 
@@ -3154,10 +3160,14 @@
   }
 
   // Forget the presses that wait to be sampled; held keys stay held, but a
-  // held arrow or zoom key repeats no more until it is pressed again. The
-  // page calls this when a game ends, so a press made in the game does not
-  // act on the screen that follows.
+  // held arrow or zoom key repeats no more until it is pressed again. A held
+  // movement letter also types nothing until then, even across a lost focus.
+  // The page calls this when a game ends, so a press made in the game does
+  // not act on the screen that follows.
   function clearPresses(keys) {
+    for (const letter of Object.keys(LETTER_ARROWS)) {
+      if (keys.held[letter] === true) keys.silent[letter] = true;
+    }
     keys.edge = false;
     keys.pressed = [];
     keys.typed = [];
@@ -3166,6 +3176,7 @@
 
   // One tick's input in the flow's shape. The held directions add up and each
   // axis is clamped, so two arrows make a diagonal and opposite keys cancel.
+  // A letter held with its own arrow counts once.
   // The oldest waiting press, if any, is taken and reported: enter, pause,
   // escape or mute as a flag, a menu arrow as menuX or menuY, a zoom key as
   // zoom (each -1, 0 or 1). The typed characters are reported as a list and
@@ -3185,7 +3196,7 @@
       }
     }
     for (const name of Object.keys(KEY_VECTORS)) {
-      if (keys.held[name] === true) {
+      if (keys.held[name] === true && keys.held[LETTER_ARROWS[name]] !== true) {
         dx += KEY_VECTORS[name][0];
         dy += KEY_VECTORS[name][1];
       }
