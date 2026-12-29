@@ -499,7 +499,7 @@
       }
     }
 
-    centreText(b, 16, 'ARROWS MOVE   SPACE FIRES   P PAUSES   M MUTES', attr(7, 0));
+    centreText(b, 16, 'WASD OR ARROWS MOVE   SPACE FIRES   P PAUSES   M MUTES', attr(7, 0));
     centreText(b, 17, '+ AND - CHANGE THE FONT SIZE WHILE PLAYING', attr(7, 0));
 
     // All sixteen palette colours as solid two-cell swatches inside a frame.
@@ -676,7 +676,7 @@
       row(SETTINGS_FIXED + i, 9 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
     }
     row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
-    centreText(b, 24, 'UP AND DOWN SELECT   LEFT AND RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
+    centreText(b, 24, 'W/S OR UP/DOWN SELECT   A/D OR LEFT/RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
     return b;
   }
 
@@ -3028,7 +3028,8 @@
   // parameter and registers listeners on it. Held keys
   // are kept as a set and sampled once per tick (CTL-5). Every other use of a
   // key is a press: Enter, pause, escape and mute once per key-down (CTL-6),
-  // the menu arrows and the zoom keys also on the keyboard's own repeat.
+  // the menu keys (arrows and W A S D) and the zoom keys also on the
+  // keyboard's own repeat.
   // Presses wait in one list and reach the flow one per tick in the order
   // they were made, so a late frame loses none and reorders none.
 
@@ -3037,11 +3038,12 @@
     ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
     Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1],
     q: [-1, -1], e: [1, -1], z: [-1, 1], c: [1, 1],
+    w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
   });
 
   // Keys that make one press per key-down, and keys that also repeat.
   const EDGE_KEYS = Object.freeze({ Enter: true, Pause: true, Escape: true, Mute: true });
-  const PRESS_KEYS = Object.freeze({ ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true, ZoomIn: true, ZoomOut: true });
+  const PRESS_KEYS = Object.freeze({ ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true, w: true, a: true, s: true, d: true, ZoomIn: true, ZoomOut: true });
   // Keys that change the screen: a held arrow stops repeating when one goes down.
   const SCREEN_KEYS = Object.freeze({ Enter: true, Pause: true, Escape: true });
   const TYPED_MAX = 16;
@@ -3051,6 +3053,7 @@
   const PRESS_FIELDS = Object.freeze({
     Enter: ['enter', true], Pause: ['pause', true], Escape: ['escape', true], Mute: ['mute', true],
     ArrowUp: ['menuY', -1], ArrowDown: ['menuY', 1], ArrowLeft: ['menuX', -1], ArrowRight: ['menuX', 1],
+    w: ['menuY', -1], s: ['menuY', 1], a: ['menuX', -1], d: ['menuX', 1],
     ZoomIn: ['zoom', 1], ZoomOut: ['zoom', -1],
   });
 
