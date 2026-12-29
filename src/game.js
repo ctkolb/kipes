@@ -2731,6 +2731,103 @@
     return state;
   }
 
+  // -- lighting (v0.5.0, brief revision 4) --
+  // What the player sees. It changes what is drawn and nothing that happens:
+  // none of it is kept in the game state.
+
+  // Cells this many columns and rows from the player are in sight, walls or not.
+  const NEAR_SIGHT = 3;
+
+  // Whether the straight line from the middle of (x0, y0) to the middle of
+  // (x1, y1) crosses no wall. Through the exact corner of a wall it is
+  // blocked, as a diagonal step is. Whole numbers only.
+  function sightLine(level, x0, y0, x1, y1) {
+    const nx = Math.abs(x1 - x0);
+    const ny = Math.abs(y1 - y0);
+    const sx = Math.sign(x1 - x0);
+    const sy = Math.sign(y1 - y0);
+    let x = x0;
+    let y = y0;
+    for (let i = 0, j = 0; i < nx || j < ny;) {
+      // Below 0 the line leaves the cell by a side column, above by a row, at 0 by a corner.
+      const side = (2 * i + 1) * ny - (2 * j + 1) * nx;
+      if (side === 0 && (!isFree(level, x + sx, y) || !isFree(level, x, y + sy))) return false;
+      if (side <= 0) {
+        x += sx;
+        i++;
+      }
+      if (side >= 0) {
+        y += sy;
+        j++;
+      }
+      if (!isFree(level, x, y)) return false;
+    }
+    return true;
+  }
+
+  // 1 for every cell in sight from (px, py), row-major over the level. A floor
+  // cell is in sight by an unblocked line or within NEAR_SIGHT; a wall when
+  // it is that near or any of the eight cells beside it is floor in sight.
+  function sightFrom(level, px, py) {
+    const w = level.w;
+    const h = level.h;
+    const out = new Uint8Array(w * h);
+    function near(x, y) {
+      return Math.abs(x - px) <= NEAR_SIGHT && Math.abs(y - py) <= NEAR_SIGHT;
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (isFree(level, x, y) && (near(x, y) || sightLine(level, px, py, x, y))) out[y * w + x] = 1;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (isFree(level, x, y)) continue;
+        let seen = near(x, y);
+        for (let d = 0; d < 8 && !seen; d++) {
+          const bx = x + DIRS[d].dx;
+          const by = y + DIRS[d].dy;
+          seen = isFree(level, bx, by) && out[by * w + bx] === 1;
+        }
+        if (seen) out[y * w + x] = 1;
+      }
+    }
+    return out;
+  }
+
+  // The memory of one view: what is in sight now (`now`), what has been in
+  // sight on this level (`seen`) and the drops that have been.
+  function createSight() {
+    return { level: null, x: -1, y: -1, now: null, seen: null, drops: new WeakSet() };
+  }
+
+  // Brings the memory up to date with game g and returns it. Another level (a
+  // new level or a new game) forgets what was seen; the same one keeps it.
+  function updateSight(sight, g) {
+    const level = g.level;
+    const p = g.player;
+    if (sight.level !== level) {
+      sight.level = level;
+      sight.seen = new Uint8Array(level.w * level.h);
+      sight.drops = new WeakSet();
+      sight.now = null;
+    }
+    if (sight.now === null || sight.x !== p.x || sight.y !== p.y) {
+      sight.x = p.x;
+      sight.y = p.y;
+      sight.now = sightFrom(level, p.x, p.y);
+      for (let i = 0; i < sight.now.length; i++) {
+        if (sight.now[i] === 1) sight.seen[i] = 1;
+      }
+    }
+    if (Array.isArray(g.powerUps)) {
+      g.powerUps.forEach(function (drop) {
+        if (sight.now[drop.y * level.w + drop.x] === 1) sight.drops.add(drop);
+      });
+    }
+    return sight;
+  }
+
   // -- settings and the score table --
 
   // The switchable sound effects, in the order of the settings screen and of
@@ -4294,6 +4391,7 @@
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
     placeHives: placeHives, moveHunters: moveHunters, resolveContact: resolveContact,
     spawnHunters: spawnHunters, beginLevel: beginLevel, nextLevel: nextLevel,
+    sightFrom: sightFrom, createSight: createSight, updateSight: updateSight,
     defaultSettings: defaultSettings, scoreRank: scoreRank, addScore: addScore,
     createFlow: createFlow, flowStep: flowStep, pauseFlow: pauseFlow,
     keyName: keyName, createKeys: createKeys, pressKey: pressKey, releaseKey: releaseKey,

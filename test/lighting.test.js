@@ -149,12 +149,13 @@ function look(memory, g) {
   return api.updateSight(memory, g);
 }
 
-// Two halls joined at the far right: what one shows the other does not.
+// Two halls joined at the far right, more than the near range apart.
 function halls() {
+  const bar = '##########################...#';
   return [
     '##############################',
     '#@...........................#',
-    '##########################...#',
+    bar, bar, bar, bar, bar,
     '#............................#',
     '##############################',
   ];
@@ -166,18 +167,18 @@ test('8: what was in sight stays seen; a lost life keeps it; a new level or game
   const memory = api.createSight();
   look(memory, g);
   assert.equal(memory.now[1 * w + 28], 1);
-  assert.equal(memory.seen[3 * w + 1], 0, 'not seen yet');
-  g.player = { x: 1, y: 3, facing: 2, moveWait: 0 };
+  assert.equal(memory.seen[7 * w + 1], 0, 'not seen yet');
+  g.player = { x: 1, y: 7, facing: 2, moveWait: 0 };
   look(memory, g);
   assert.equal(memory.now[1 * w + 20], 0, 'no longer in sight');
   assert.equal(memory.seen[1 * w + 20], 1, 'but seen');
-  assert.equal(memory.seen[3 * w + 20], 1);
+  assert.equal(memory.seen[7 * w + 20], 1);
   // A lost life moves the player back on the same level.
   g.player = { x: 1, y: 1, facing: 2, moveWait: 0 };
   look(memory, g);
-  assert.equal(memory.seen[3 * w + 20], 1, 'a lost life keeps it');
+  assert.equal(memory.seen[7 * w + 20], 1, 'a lost life keeps it');
   g.level = Object.assign({}, g.level);
-  g.player = { x: 1, y: 3, facing: 2, moveWait: 0 };
+  g.player = { x: 1, y: 7, facing: 2, moveWait: 0 };
   look(memory, g);
   assert.equal(memory.seen[1 * w + 20], 0, 'a new level or game forgets');
 });
@@ -186,13 +187,13 @@ test('8: a drop is remembered only once it was itself in sight, and a new drop o
   const g = game(halls());
   const memory = api.createSight();
   look(memory, g);
-  g.player = { x: 1, y: 3, facing: 2, moveWait: 0 };
+  g.player = { x: 1, y: 7, facing: 2, moveWait: 0 };
   look(memory, g);
   const unseen = { x: 20, y: 1, left: 600 };
   g.powerUps = [unseen];
   look(memory, g);
   assert.equal(memory.drops.has(unseen), false, 'it appeared out of sight on a seen cell');
-  const near = { x: 3, y: 3, left: 600 };
+  const near = { x: 3, y: 7, left: 600 };
   g.powerUps = [unseen, near];
   look(memory, g);
   assert.equal(memory.drops.has(near), true, 'appeared in sight while standing still');
