@@ -383,3 +383,119 @@ test('12: the touch layout is never lit', () => {
   assert.equal(p.flow.mode, 'playing');
   assert.ok(Buffer.from(p.canvas.data).equals(Buffer.from(other.canvas.data)));
 });
+
+// ---- the setting (item 10, brief revision 4) ----
+
+const LIGHTING_ROW = 5;
+const rowText = (b, y) => Array.from({ length: b.cols }, (_, x) => String.fromCharCode(api.get(b, x, y).code)).join('');
+
+test('10: LIGHTING is row 8, on by default; SOUND EFFECTS sits beside the first effect and no other row moves', () => {
+  const st = api.defaultSettings();
+  assert.equal(st.lighting, true);
+  const b = api.settingsScreen(st, LIGHTING_ROW, { cols: 80, rows: 25 }, true);
+  assert.match(rowText(b, 7), /SCROLL\s+SMOOTH/);
+  assert.match(rowText(b, 8), /\x10 LIGHTING\s+\x11 ON \x10/);
+  assert.match(rowText(b, 9), /SHOT FIRED\s+ON/);
+  assert.equal(rowText(b, 9).indexOf('SOUND EFFECTS'), 58);
+  assert.equal(api.get(b, 58, 9).attr, api.attr(11, 0));
+  assert.ok(!rowText(b, 8).includes('SOUND EFFECTS'));
+  assert.match(rowText(b, 21), /POWER-UP/);
+  assert.match(rowText(b, 22), /BACK/);
+  st.lighting = false;
+  const off = api.settingsScreen(st, 0);
+  assert.match(rowText(off, 8), /LIGHTING\s+OFF/);
+  assert.equal(api.get(off, 46, 8).attr, api.attr(8, 0));
+});
+
+test('10: left, right and Enter flip LIGHTING with a blip, and the rows around it keep their own', () => {
+  const f = api.createFlow(1);
+  for (const input of [{ menuY: 1 }, { menuY: 1 }, { enter: true }]) api.flowStep(f, input);
+  for (let i = 0; i < LIGHTING_ROW; i++) api.flowStep(f, { menuY: 1 });
+  let want = true;
+  for (const input of [{ menuX: 1 }, { menuX: -1 }, { enter: true }, { menuX: 1 }, { enter: true }]) {
+    api.flowStep(f, input);
+    want = !want;
+    assert.equal(f.settings.lighting, want);
+    assert.deepEqual(f.events, ['menu']);
+  }
+  assert.equal(f.settings.scroll, 0);
+  assert.equal(f.settings.sfx.fire, true);
+  api.flowStep(f, { menuY: 1 });
+  api.flowStep(f, { enter: true });
+  assert.equal(f.settings.sfx.fire, false, 'the next row is the first effect');
+  for (let i = 0; i < 13; i++) api.flowStep(f, { menuY: 1 });
+  api.flowStep(f, { enter: true });
+  assert.equal(f.mode, 'title', 'BACK is last');
+});
+
+test('10: LIGHTING OFF is saved as a last part; ON leaves every saved text as before, and old texts load with it on', () => {
+  const old = ['v1.2.4.0.5.2047.CTK', 'v1.2.4.0.5.2047.CTK.1', 'v1.2.4.0.5.2046.CTK.x1', 'v1.2.4.0.5.2047.CTK.1.x3', 'v1.1.0.1.3.2047.'];
+  for (const text of old) {
+    const st = api.decodeSettings(text);
+    assert.equal(st.lighting, true, text);
+    assert.equal(api.encodeSettings(st), text);
+    st.lighting = false;
+    assert.equal(api.encodeSettings(st), text + '.L0');
+    assert.deepEqual(api.decodeSettings(text + '.L0'), st, text);
+  }
+  // The initials may spell the part.
+  assert.equal(api.decodeSettings('v1.1.0.1.3.2047.L0').lighting, true);
+  assert.equal(api.decodeSettings('v1.1.0.1.3.2047.L0').name, 'L0');
+  for (const end of ['.L1', '.L0.L0', '.L0.1', '.L0.x1', '.l0', '.1.x1.L0.L0']) {
+    assert.deepEqual(api.decodeSettings('v1.2.4.0.5.2047.CTK' + end), api.defaultSettings(), end);
+  }
+});
+
+test('8, 10: the page is lit by default; OFF draws all and still records; the choice is saved and loaded', () => {
+  const storage = {};
+  const p = page({}, storage);
+  assert.equal(p.flow.settings.lighting, true);
+  p.key('ArrowDown'); p.key('ArrowDown'); p.key('Enter');
+  for (let i = 0; i < LIGHTING_ROW; i++) p.key('ArrowDown');
+  p.key('Enter');
+  assert.equal(p.flow.settings.lighting, false);
+  assert.match(storage.mazearcade_settings, /\.L0$/);
+  assert.equal(page({}, { ...storage }).flow.settings.lighting, false);
+  p.key('Escape'); p.key('ArrowUp'); p.key('ArrowUp'); p.key('Enter');
+  Object.assign(p.flow.game, scene());
+  p.flow.game.hives = [{ x: 90, y: 50, hp: 3, wait: 100000 }, { x: 65, y: 30, hp: 3, wait: 100000 }];
+  p.flow.game.hunters = [];
+  p.flow.settings.scroll = 1;
+  p.tick();
+  const g = p.flow.game;
+  p.picture(api.playingScreen(g, view));
+  const memory = api.createSight();
+  look(memory, g);
+  p.events.keydown({ key: 'ArrowDown' });
+  for (let i = 0; i < 30; i++) { p.tick(); look(memory, g); }
+  p.events.keyup({ key: 'ArrowDown' });
+  p.tick();
+  // Back on through the pause menu.
+  p.key('p'); p.key('ArrowDown'); p.key('Enter');
+  for (let i = 0; i < LIGHTING_ROW; i++) p.key('ArrowDown');
+  p.key('Enter'); p.key('Escape'); p.key('ArrowUp'); p.key('Enter');
+  assert.equal(p.flow.mode, 'playing');
+  assert.equal(p.flow.settings.lighting, true);
+  p.tick();
+  p.picture(api.playingScreen(g, { ...view, light: memory }));
+});
+
+test('10, 12: the touch SETTINGS screen keeps its rows: no LIGHTING, and the cursor steps over it', () => {
+  const p = page({ navigator: { maxTouchPoints: 5, userAgent: 'Chrome/1' } });
+  p.key('ArrowDown'); p.key('ArrowDown'); p.key('Enter');
+  const seen = [];
+  const pictures = [];
+  for (let i = 0; i < 19; i++) {
+    seen.push(p.flow.cursor);
+    pictures.push(Buffer.from(p.canvas.data).toString('base64'));
+    p.key('ArrowDown');
+  }
+  assert.deepEqual(seen, [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+  assert.equal(p.flow.cursor, 0, 'nineteen rows as before');
+  assert.equal(new Set(pictures).size, 19, 'each press moves the highlight');
+  for (let i = 18; i >= 0; i--) {
+    p.key('ArrowUp');
+    assert.equal(p.flow.cursor, seen[i]);
+  }
+  assert.equal(p.flow.settings.lighting, true);
+});
