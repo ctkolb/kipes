@@ -702,4 +702,6 @@ Stage S1 adds the first-play instructions, the reminder and the HOW TO PLAY row 
 
 **S2, 2026-12-30.** At `859805c`, the last code commit of the stage, 982 tests passed under `node --test`. Stand-in canvases, a stand-in `matchMedia` and synthetic key, click and touch events with the test's own frame times were used. The phone screen, the new layout and the touch wait each had a failing test committed before the change. The game state digests and static ban lists are unchanged.
 
+**S2 review fixes.** The phone screen now ignores input for its first half second, input used on it no longer reaches the title or a later screen, and the Enter or mouse press that opens SOUND EFFECTS changes no switch (findings F1 to F3 of review `kipes-S2-R-CODE-r8`). Four earlier phone screen tests now wait the half second before their input. At `bbe5b9f` 989 tests passed under `node --test`, on stand-ins only.
+
 **S2, NOT_CHECKED.** No real browser, mouse, keyboard or phone was used, and no phone was emulated in a browser. The look and wording of the screens, what a real phone, tablet or touchscreen laptop reports for `(pointer: coarse)`, and the real event times and tap timing are unobserved, and this build has not been played. The owner playtest (item 11) remains open.
