@@ -672,7 +672,9 @@
     row(2, 5, 'SOUND', st.sound ? 'ON' : 'OFF');
     row(3, 6, 'VOLUME', String(st.volume));
     row(4, 7, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
-    text(b, 22, 8, 'SOUND EFFECTS', attr(11, 0));
+    row(LIGHTING_ROW, 8, 'LIGHTING', st.lighting === false ? 'OFF' : 'ON');
+    // v0.5.0: the heading sits beside the first effect, which took no new line.
+    text(b, 58, 9, 'SOUND EFFECTS', attr(11, 0));
     for (let i = 0; i < SFX.length; i++) {
       row(SETTINGS_FIXED + i, 9 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
     }
@@ -713,6 +715,8 @@
 
   function phoneSettings(b, flow, view) {
     const st = flow.settings;
+    // v0.5.0: the touch screen has no LIGHTING row, so later rows are one up.
+    const cursor = flow.cursor > LIGHTING_ROW ? flow.cursor - 1 : flow.cursor;
     const labels = ['DIFFICULTY', 'FONT SIZE', 'SOUND', 'VOLUME', 'SCROLL'];
     const values = [SKILLS[st.skill].name, st.zoom ? st.zoom + 'X' : 'AUTO',
       st.sound ? 'ON' : 'OFF', String(st.volume), SCROLLS[st.scroll]];
@@ -722,10 +726,10 @@
     }
     labels.push('BACK');
     centreText(b, 0, 'SETTINGS', 14);
-    const start = Math.max(0, Math.min(labels.length - 10, flow.cursor - 4));
+    const start = Math.max(0, Math.min(labels.length - 10, cursor - 4));
     for (let y = 1; y <= 10; y++) {
       const i = start + y - 1;
-      const on = i === flow.cursor;
+      const on = i === cursor;
       if (on) put(b, 0, y, 0x10, 14);
       text(b, 2, y, labels[i], on ? 15 : 7);
       const value = values[i];
@@ -2876,11 +2880,12 @@
   // Fresh settings: skill is an index into SKILLS; zoom is the pixel scale of
   // the playing view, 0 for automatic; sound is the master switch and sfx has
   // one switch for each SFX name; name is the last initials entered; scroll
-  // is an index into SCROLLS (0, SMOOTH, glides the view).
+  // is an index into SCROLLS (0, SMOOTH, glides the view); lighting hides
+  // what is out of sight on the desktop layout (v0.5.0).
   function defaultSettings() {
     const sfx = {};
     for (let i = 0; i < SFX.length; i++) sfx[SFX[i]] = true;
-    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0 };
+    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0, lighting: true };
   }
 
   // Where a score would enter the table (0 is the top), or -1 when it would
@@ -2910,7 +2915,9 @@
   const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover']);
   const TITLE_ITEMS = TITLE_LABELS.length;
   const PAUSE_ITEMS = 3;
-  const SETTINGS_FIXED = 5;
+  const SETTINGS_FIXED = 6;
+  // The last of the fixed rows. The desktop layout alone shows it.
+  const LIGHTING_ROW = 5;
   const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
 
   // A flow is plain data. mode is one of FLOW_MODES. game is null until a
@@ -3015,6 +3022,9 @@
       }
     } else if (row === 4) {
       st.scroll = st.scroll === 1 ? 0 : 1;
+      flow.events.push('menu');
+    } else if (row === LIGHTING_ROW) {
+      st.lighting = !st.lighting;
       flow.events.push('menu');
     } else if (row < SETTINGS_FIXED + SFX.length) {
       const name = SFX[row - SETTINGS_FIXED];
@@ -3575,6 +3585,8 @@
     // v0.3.0: 'xN' records the new switches that are off, in bits 1 and 2.
     const quiet = (st.sfx.shooterFire !== true ? 1 : 0) | (st.sfx.powerUp === false ? 2 : 0);
     if (quiet !== 0) text += '.x' + quiet;
+    // v0.5.0: a last 'L0' for LIGHTING OFF; ON is the earlier text exactly.
+    if (st.lighting === false) text += '.L0';
     return text;
   }
 
@@ -3592,6 +3604,9 @@
     const st = defaultSettings();
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
+    // The lighting part comes last, after the initials at parts[6].
+    const dark = parts.length > 7 && parts[parts.length - 1] === 'L0';
+    if (dark) parts.pop();
     if (parts.length < 7 || parts.length > 9 || parts[0] !== 'v1') return st;
     // The optional scroll and switch parts appear in that order.
     const step = parts[7] === '1';
@@ -3615,6 +3630,7 @@
     st.sfx.powerUp = (quiet & 2) === 0;
     st.name = name;
     st.scroll = step ? 1 : 0;
+    st.lighting = !dark;
     return st;
   }
 
@@ -3905,7 +3921,7 @@
     // The lighting memory to draw with, or undefined: the touch layout and
     // LIGHTING OFF draw everything.
     function light() {
-      return !phone && inPlay() && flow.settings.lighting === true ? updateSight(sight, flow.game) : undefined;
+      return !phone && inPlay() && flow.settings.lighting !== false ? updateSight(sight, flow.game) : undefined;
     }
 
     // The glide of the view (v0.2.1): on unless SCROLL is STEP, and only
@@ -4140,6 +4156,8 @@
       if (mouse.shown || mouse.held || mouse.click) takeAim();
       sampleMouse(mouse, input, keys);
       flowStep(flow, input);
+      // The touch SETTINGS screen has no LIGHTING row: its cursor steps over it.
+      if (phone && flow.mode === 'settings' && flow.cursor === LIGHTING_ROW) flow.cursor += input.menuY;
       // Every tick adds to what has been seen, also while lighting is off.
       if (!phone && inPlay()) updateSight(sight, flow.game);
       if (flow.game !== game) mouse.aim = null;

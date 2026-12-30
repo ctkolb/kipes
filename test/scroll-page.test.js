@@ -91,6 +91,8 @@ function openLevel(w, h, wallX, wallY) {
 function start(p, opts) {
   const o = opts || {};
   const h = api.boot(p.win, { seed: 2 });
+  // v0.5.0 item 10: lighting is on by default; these tests compare the glide with the unlit picture.
+  h.flow.settings.lighting = false;
   if (o.settings) Object.assign(h.flow.settings, o.settings);
   p.frame(2);
   p.press('Enter');

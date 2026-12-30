@@ -499,3 +499,22 @@ test('10, 12: the touch SETTINGS screen keeps its rows: no LIGHTING, and the cur
   }
   assert.equal(p.flow.settings.lighting, true);
 });
+
+test('8, 13: with SCROLL on SMOOTH the page glides the lit picture, and hidden hunters leave no pixel', () => {
+  const shots = [true, false].map(function (withHunter) {
+    const p = playing();
+    const g = p.flow.game;
+    p.flow.settings.scroll = 0;
+    p.tick();
+    // Behind the post, where a gliding margin would show it.
+    if (withHunter) g.hunters = [{ x: 90, y: 30, mood: 'chase', wait: 100000 }];
+    p.events.keydown({ key: 'ArrowRight' });
+    p.tick();
+    p.events.keyup({ key: 'ArrowRight' });
+    const mid = Buffer.from(p.canvas.data);
+    assert.equal(g.player.x, 51);
+    assert.ok(!mid.equals(Buffer.from(api.rasterize(api.playingScreen(g, { ...view, light: look(api.createSight(), g) }), 1).data)), 'mid glide');
+    return mid;
+  });
+  assert.ok(shots[0].equals(shots[1]));
+});

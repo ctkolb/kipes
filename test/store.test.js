@@ -51,7 +51,7 @@ function fakeStorageWindow(opts) {
 
 test('D-9 store: default settings are NORMAL, automatic font size, sound on at volume 3 and every effect on', () => {
   const st = api.defaultSettings();
-  assert.deepEqual(Object.keys(st).sort(), ['name', 'scroll', 'sfx', 'skill', 'sound', 'volume', 'zoom']); // v0.2.1: SCROLL joins the settings
+  assert.deepEqual(Object.keys(st).sort(), ['lighting', 'name', 'scroll', 'sfx', 'skill', 'sound', 'volume', 'zoom']); // v0.2.1: SCROLL joins the settings; v0.5.0 item 10: LIGHTING
   assert.deepEqual([st.skill, st.zoom, st.sound, st.volume, st.name, st.scroll], [1, 0, true, 3, '', 0]);
   assert.deepEqual(Object.keys(st.sfx), api.SFX);
   assert.ok(api.SFX.every((name) => st.sfx[name] === true));
@@ -459,8 +459,8 @@ test('item 17: the page loads legacy settings and scores, persists POWER-UP off,
     assert.equal(f.writes.length, 0);
     for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) f.key(key);
     assert.equal(h.flow.mode, 'settings');
-    for (let i = 0; i < 17; i++) f.key('ArrowDown');
-    assert.equal(h.flow.cursor, 17);
+    for (let i = 0; i < 18; i++) f.key('ArrowDown'); // v0.5.0 item 10: one row further down
+    assert.equal(h.flow.cursor, 18);
     f.key('Enter');
     assert.equal(st.sfx.powerUp, false);
     assert.equal(f.box.get('mazearcade_settings'), saved + '.x2');
@@ -482,8 +482,8 @@ test('item 17: the page saves HUNTER FIRES off with the xN ending and the v0.2.1
   f.key('ArrowDown');
   f.key('Enter');
   assert.equal(h.flow.mode, 'settings');
-  for (let i = 0; i < 16; i++) f.key('ArrowDown');
-  assert.equal(h.flow.cursor, 16);
+  for (let i = 0; i < 17; i++) f.key('ArrowDown'); // v0.5.0 item 10
+  assert.equal(h.flow.cursor, 17);
   f.key('Enter');
   assert.equal(h.flow.settings.sfx.shooterFire, false);
   assert.equal(f.box.get('mazearcade_settings'), 'v1.2.4.0.5.2046.CTK.x1');

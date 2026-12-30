@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 
 const R = api.RULES;
-const SFX_ROW = 5; // v0.2.1: SCROLL is the fifth row (was 4)
+const SFX_ROW = 6; // v0.5.0 item 10: LIGHTING is the sixth row (was 5)
 const BACK_ROW = SFX_ROW + api.SFX.length;
 
 const json = (v) => JSON.stringify(v);
@@ -189,13 +189,13 @@ test('SCL-5 settings: the sound-effect rows and BACK come after SCROLL, and the 
   press(f, { menuY: 1 }, SFX_ROW);
   assert.equal(f.cursor, SFX_ROW);
   press(f, { enter: true });
-  assert.equal(f.settings.sfx.fire, false, 'row 5 is the first sound effect');
+  assert.equal(f.settings.sfx.fire, false, 'row 6 is the first sound effect');
   assert.equal(f.settings.scroll, 0, 'and not SCROLL');
   press(f, { menuY: -1 });
   press(f, { menuY: -1 });
-  assert.equal(f.cursor, 3);
-  assert.equal(BACK_ROW, 18);
-  press(f, { menuY: -1 }, 4);
+  assert.equal(f.cursor, 4); // v0.5.0 item 10
+  assert.equal(BACK_ROW, 19);
+  press(f, { menuY: -1 }, 5);
   assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
 });
 
@@ -504,7 +504,8 @@ test('item 16: the settings screen fits 80 by 25 with the new row; every row is 
     const at = (label) => rows.findIndex((r) => r.includes(label));
     assert.equal(at('S E T T I N G S'), 2);
     assert.deepEqual(['DIFFICULTY', 'FONT SIZE', 'SOUND  ', 'VOLUME', 'SCROLL'].map(at), [3, 4, 5, 6, 7]);
-    assert.equal(at('SOUND EFFECTS'), 8);
+    assert.equal(at('SOUND EFFECTS'), 9); // v0.5.0 item 10: beside the first effect
+    assert.equal(at('LIGHTING'), 8);
     const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
     assert.deepEqual(labels.map(at), labels.map((_, i) => 9 + i), 'rows 9 to 21 in the order of SFX');
     assert.equal(at('BACK'), 22);
@@ -512,7 +513,7 @@ test('item 16: the settings screen fits 80 by 25 with the new row; every row is 
     const pointers = [];
     for (let y = 0; y < 25; y++) if (api.get(b, 20, y).code === 0x10) pointers.push(y);
     assert.equal(pointers.length, 1);
-    assert.equal(pointers[0], cursor < 5 ? cursor + 3 : (cursor < 18 ? cursor + 4 : 22), 'the pointer is on the row of the cursor');
+    assert.equal(pointers[0], cursor < 19 ? cursor + 3 : 22, 'the pointer is on the row of the cursor');
     for (let y = 3; y <= 22; y++) {
       const inside = rows[y].slice(2, 78);
       assert.ok(inside.length === 76, 'row ' + y + ' is inside the frame');
@@ -533,7 +534,7 @@ test('item 16: the new row switches like the others, from the title and from the
       assert.equal(f.back, 'paused');
     }
     const row = SFX_ROW + api.SFX.indexOf('shooterFire');
-    assert.equal(row, 16);
+    assert.equal(row, 17); // v0.5.0 item 10: one further down
     press(f, { menuY: 1 }, row);
     assert.equal(f.cursor, row);
     const others = copy(f.settings.sfx);
@@ -548,7 +549,7 @@ test('item 16: the new row switches like the others, from the title and from the
     press(f, { menuX: -1 });
     assert.equal(f.settings.sfx.shooterFire, false, 'left flips it too');
     press(f, { menuY: 1 });
-    assert.equal(f.cursor, 17);
+    assert.equal(f.cursor, 18);
     assert.equal(api.SFX[f.cursor - SFX_ROW], 'powerUp');
     const before = copy(f.settings.sfx);
     press(f, { enter: true });

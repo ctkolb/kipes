@@ -515,7 +515,7 @@ test('SCL-5 settings screen: SCROLL shows SMOOTH or STEP right after VOLUME; the
   assert.equal(y('VOLUME'), 6);
   assert.equal(y('SCROLL'), 7);
   assert.match(text[7], /SCROLL\s+SMOOTH/);
-  assert.equal(y('SOUND EFFECTS'), 8);
+  assert.equal(y('SOUND EFFECTS'), 9); // v0.5.0 item 10: beside the first effect, row 8 is LIGHTING
   assert.equal(y('SHOT FIRED'), 9);
   assert.equal(y('MENU AND PAUSE'), 19);
   assert.equal(y('HUNTER FIRES'), 20);
@@ -530,7 +530,7 @@ test('SCL-5 settings screen: SCROLL shows SMOOTH or STEP right after VOLUME; the
 
 test('D-9 settings screen: the cursor shows on each row, a mid-game note explains the difficulty, and bad arguments throw', () => {
   const st = api.defaultSettings();
-  const rows = 5 + api.SFX.length + 1; // v0.2.1: SCROLL is a fifth setting row (was 4)
+  const rows = 6 + api.SFX.length + 1; // v0.5.0 item 10: LIGHTING is a sixth setting row (was 5)
   const seen = new Set();
   for (let cursor = 0; cursor < rows; cursor++) {
     const b = api.settingsScreen(st, cursor);
@@ -754,7 +754,8 @@ test('D-9 page: + and - change the font size while playing, the canvas follows, 
   assert.equal(h.flow.settings.zoom, 1);
   assert.deepEqual([p.canvas.width, p.canvas.height], [1280, 800], '160x50 cells at scale 1');
   const last = p.calls[p.calls.length - 1][0];
-  const want = api.rasterize(api.playingScreen(h.flow.game, { cols: 160, rows: 50 }), 1);
+  // v0.5.0 item 10: lit by default. The player has not moved, so a fresh memory is what the page holds.
+  const want = api.rasterize(api.playingScreen(h.flow.game, { cols: 160, rows: 50, light: api.updateSight(api.createSight(), h.flow.game) }), 1);
   assert.equal(Buffer.compare(Buffer.from(last.data), Buffer.from(want.data)), 0, 'the wider view is on the canvas');
   assert.equal(p.box.get('mazearcade_settings'), 'v1.1.1.1.3.2047.');
   p.key('+');
@@ -774,7 +775,8 @@ test('D-9 page: a saved font size is used from the first game on', () => {
   assert.deepEqual([p.canvas.width, p.canvas.height], [1280, 800], 'the title is still 80x25 at scale 2');
   p.tick(1);
   p.key('Enter');
-  const want = api.rasterize(api.playingScreen(h.flow.game, { cols: 160, rows: 50 }), 1);
+  // v0.5.0 item 10: lit by default. The player has not moved, so a fresh memory is what the page holds.
+  const want = api.rasterize(api.playingScreen(h.flow.game, { cols: 160, rows: 50, light: api.updateSight(api.createSight(), h.flow.game) }), 1);
   assert.equal(Buffer.compare(Buffer.from(p.calls[p.calls.length - 1][0].data), Buffer.from(want.data)), 0);
 });
 
@@ -821,7 +823,7 @@ test('D-9 page: a click on the HUD pause hint pauses, a second click resumes, an
 
 test('item 16: the settings screen shows HUNTER FIRES with its value, and the difficulty note in a game', () => {
   const st = api.defaultSettings();
-  const text = rowsOf(api.settingsScreen(st, 16, { cols: 80, rows: 25 }, true));
+  const text = rowsOf(api.settingsScreen(st, 17, { cols: 80, rows: 25 }, true));
   assert.match(text[20], /HUNTER FIRES\s+\x11 ON \x10/, 'highlighted, with arrows');
   assert.match(text[3], /DIFFICULTY\s+NORMAL\s+FROM THE NEXT GAME/);
   st.sfx.shooterFire = false;
@@ -833,7 +835,7 @@ test('item 16: the settings screen shows HUNTER FIRES with its value, and the di
 
 test('item 16: POWER-UP shows its own ON and OFF values in row 21', () => {
   const st = api.defaultSettings();
-  const selected = api.settingsScreen(st, 17);
+  const selected = api.settingsScreen(st, 18); // v0.5.0 item 10
   assert.match(rowsOf(selected)[21], /POWER-UP\s+\x11 ON \x10/);
   assert.equal(api.get(selected, 20, 21).code, 0x10);
   st.sfx.powerUp = false;

@@ -54,6 +54,8 @@ if (require.main === module) {
 
   test('7–8, 10–11: desktop menus, links, pause bounds, entry and ordinary pictures', () => {
     const { flow, click, key, tick, opens, picture, storage } = page();
+    // v0.5.0 item 10: lighting is on by default; this test compares the unlit picture.
+    flow.settings.lighting = false;
     const check = mode => { assert.equal(flow.mode, mode); picture(api.screenFor(flow)); };
     check('title');
     click(31, 11); tick(); check('title');

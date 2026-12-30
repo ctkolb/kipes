@@ -350,6 +350,8 @@ test('S7-INT1: Enter on the title starts a game from the given seed and paints t
   needLive();
   const f = liveWindow();
   const h = game.boot(f.win, { seed: 7 });
+  // v0.5.0 item 10: lighting is on by default; this test compares the unlit picture.
+  h.flow.settings.lighting = false;
   f.frame(0);
   f.down('Enter');
   f.ticks(1);
