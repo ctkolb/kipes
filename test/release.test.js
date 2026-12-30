@@ -14,13 +14,13 @@ const api = require('../src/game.js');
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
 // v0.5.0 item 15: the version moved on.
-test('item 20: VERSION is 0.5.0, on the title screen and in the README', () => {
-  assert.equal(api.VERSION, '0.5.0');
+test('item 20: VERSION is 0.6.0, on the title screen and in the README', () => {
+  assert.equal(api.VERSION, '0.6.0'); // v0.6.0 item 10
   const b = api.titleScreen();
   let line = '';
   for (let x = 0; x < b.cols; x++) line += String.fromCharCode(b.codes[22 * b.cols + x]);
-  assert.match(line, /V0\.5\.0/);
-  assert.match(read('README.md'), /^Version 0\.5\.0\b/m);
+  assert.match(line, /V0\.6\.0/);
+  assert.match(read('README.md'), /^Version 0\.6\.0\b/m);
 });
 
 test('item 20: the README describes the changed play, both new sound switches and the gun HUD', () => {
@@ -31,7 +31,7 @@ test('item 20: the README describes the changed play, both new sound switches an
     'helmeted hunter', 'red diamond projectile', 'a shooter 25',
     '8% on EASY, 4% on NORMAL and 2% on HARD', '20 seconds', 'last three seconds',
     '15 seconds of wave fire', 'three cells wide', 'remaining seconds appear after HIVES',
-    '**HUNTER FIRES**', '**POWER-UP**', 'thirteen sound effects', 'AL-1 through AL-4',
+    '**HUNTER FIRES**', '**POWER-UP**', 'thirteen sound effects', 'AL-1 through AL-9', // v0.6.0 item 8
   ]) assert.ok(doc.includes(phrase), 'README explains ' + phrase);
 });
 
@@ -92,7 +92,8 @@ test('v0.4.0 items 1–4: Kipes records link the project origin and explain the 
   assert.match(doc, /^# Kipes$/m);
   for (const phrase of [
     'rename to Kipes', 'internal identifiers', 'mazearcade_scores', 'mazearcade_settings',
-    'v0.2.0 through v0.3.0', '**ABOUT**', '**ACODER**', 'bottom-right',
+    'v0.2.0 through v0.5.0', '**ABOUT**', // v0.6.0 item 8
+    '**ACODER**', 'bottom-right',
     '[GITHUB.COM/CTKOLB](https://github.com/ctkolb)', 'new tab',
   ]) assert.ok(doc.includes(phrase), 'README includes ' + phrase);
 });

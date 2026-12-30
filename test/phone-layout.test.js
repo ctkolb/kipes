@@ -26,7 +26,7 @@ function title(p, notice = false) {
   const b = api.createBuffer(40, 12);
   function centre(y, s, at) { api.text(b, Math.floor((40 - s.length) / 2), y, s, at); }
   centre(0, 'K I P E S', 14);
-  api.text(b, 32, 0, 'V0.5.0', 8); // v0.5.0 item 15
+  api.text(b, 32, 0, 'V0.6.0', 8); // v0.6.0 item 10
   centre(1, 'DESTROY THE HIVES - OUTRUN THE HUNTERS', 10);
   api.put(b, 8, 2 + p.flow.cursor, 16, 14);
   ['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES', 'ABOUT'].forEach((s, i) =>

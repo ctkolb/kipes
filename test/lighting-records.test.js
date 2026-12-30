@@ -35,8 +35,8 @@ test('15: fidelity completes the v0.5.0 rules and reconciliation with lighting a
   assert.match(rec, /\*\*S2, [\s\S]*NOT_CHECKED[\s\S]*phone/);
 });
 
-test('15: README describes lighting and the menu mouse, and VERSION is 0.5.0', () => {
-  assert.equal(api.VERSION, '0.5.0');
+test('15: README describes lighting and the menu mouse, and VERSION is 0.6.0', () => {
+  assert.equal(api.VERSION, '0.6.0'); // v0.6.0 item 10
   const readme = read('README.md');
   const lighting = readme.split('### Lighting')[1];
   assert.ok(lighting, 'a Lighting section');
