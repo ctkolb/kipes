@@ -679,8 +679,22 @@
     '          CLICK OR PRESS A KEY',
   ]);
 
+  const BROWSER_WARNING = 'UNTESTED BROWSER - USE CHROME';
+  // v0.6.0 items 5 and 6: the screen a phone or a tablet loads on.
+  const ADVICE = Object.freeze([
+    '       DESKTOP PLAY RECOMMENDED',
+    '',
+    '   THIS GAME IS BEST WITH A KEYBOARD',
+    '              AND A MOUSE.',
+    '',
+    '    ' + BROWSER_WARNING,
+    '',
+    '            TAP TO CONTINUE',
+  ]);
+
   // Black, light grey text, light cyan control names and, on the last line,
-  // white on blue. A titled screen has a yellow first line.
+  // white on blue. A titled screen has a yellow first line; the browser
+  // warning is yellow too.
   function blockScreen(cols, rows, lines, titled) {
     const b = createBuffer(cols, rows);
     let left = cols;
@@ -696,7 +710,8 @@
       if (line === '') return;
       const str = line.trim();
       const col = x + line.indexOf(str);
-      text(b, col, y + i, str, i === lines.length - 1 ? attr(15, 1) : titled && i === 0 ? attr(14, 0) : attr(7, 0));
+      const yellow = (titled && i === 0) || str === BROWSER_WARNING;
+      text(b, col, y + i, str, i === lines.length - 1 ? attr(15, 1) : yellow ? attr(14, 0) : attr(7, 0));
       const name = /^(MOVE|STEP|AIM|FIRE|PAUSE)  /.exec(str);
       if (name) text(b, col, y + i, name[1], attr(11, 0));
     });
@@ -710,6 +725,13 @@
 
   function reminderScreen() {
     return blockScreen(COLS, ROWS, REMINDER, false);
+  }
+
+  // The browser line shows outside Chrome alone; without it the other lines
+  // keep their places.
+  function adviceScreen(untested) {
+    const lines = ADVICE.map(function (line) { return untested || line.trim() !== BROWSER_WARNING ? line : ''; });
+    return blockScreen(40, 12, lines, true);
   }
 
   const SFX_LABELS = Object.freeze({
@@ -805,7 +827,7 @@
       put(b, 22, 3, 0x11, 14);
       put(b, 31, 3, 0x10, 14);
     }
-    centreText(b, 7, notice ? 'UNTESTED BROWSER - USE CHROME' : 'DRAG TO MOVE   TAP TO FIRE', notice ? 14 : 7);
+    centreText(b, 7, notice ? BROWSER_WARNING : 'DRAG TO MOVE   TAP TO FIRE', notice ? 14 : 7);
     centreText(b, 8, notice ? 'TAP OR PRESS ANY KEY' : 'TAP HUD TO PAUSE', notice ? 15 : 7);
     const top = flow.scores[0];
     if (top) centreText(b, 9, 'TOP ' + sixDigits(top.score) + ' ' + top.name, 11);
@@ -4088,6 +4110,10 @@
     const nav = win.navigator || {};
     const phone = nav.maxTouchPoints > 0 || 'ontouchstart' in win;
     let notice = phone && !/Chrome\/|CriOS/.test(nav.userAgent || '');
+    // v0.6.0 items 5 and 6: where the main pointer is a finger, every load
+    // starts on the "desktop play recommended" screen, which also carries the
+    // browser warning. Nothing of it is saved.
+    let advice = phone && typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches === true;
     let dismissedKey = null;
     // v0.6.0: a new player is shown the instructions; the touch layout has no reminder.
     flow.firstPlay = { reminder: !phone };
@@ -4361,7 +4387,7 @@
     }
 
     function drawPhone(view, scale, dpr, whole) {
-      const menu = inPlay() ? null : phoneMenu(flow, view, touch, notice);
+      const menu = inPlay() ? null : advice ? adviceScreen(notice) : phoneMenu(flow, view, touch, notice);
       if (menu && lastMenu && !whole && frameScale === scale &&
           menu.codes.every((code, i) => code === lastMenu.codes[i] && menu.attrs[i] === lastMenu.attrs[i])) return;
       const replace = menu || lastMenu;
@@ -4564,7 +4590,7 @@
       const cell = cellAt(x, y);
       if (!cell) return null;
       const { cx, cy } = cell;
-      if (notice) return 'notice';
+      if (notice || advice) return 'notice';
       if (onGuide()) return 'go';
       if (flow.mode === 'playing') return cy === 0 ? 'hud' : 'field';
       const link = linkAt(cx, cy, true);
@@ -4689,8 +4715,10 @@
       dropClicks(mouse);
     }
 
+    // Leaves the phone screen or the title notice; one press leaves both.
     function dismissNotice() {
       notice = false;
+      advice = false;
       touch.reset();
       draw(false);
     }
@@ -4718,7 +4746,7 @@
       speaker.wake();
       const cell = cellAt(event.offsetX, event.offsetY);
       if (!cell) return;
-      if (notice) return dismissNotice();
+      if (notice || advice) return dismissNotice();
       // A press from before the quiet time ended does not count.
       if (onGuide()) return goOn(pressedAt === null ? timeOf(event) : pressedAt);
       const { cx, cy } = cell;
@@ -4756,8 +4784,17 @@
       speaker.wake();
       touch.active = false;
       const key = event.code || event.key;
-      if (notice || (dismissedKey !== null && dismissedKey === key)) {
-        if (notice) {
+      // A key held while the page loads, or a browser shortcut, does not
+      // leave the phone screen.
+      if (advice) {
+        if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
+        if (event.repeat === true) {
+          if (event.preventDefault) event.preventDefault();
+          return;
+        }
+      }
+      if (notice || advice || (dismissedKey !== null && dismissedKey === key)) {
+        if (notice || advice) {
           dismissedKey = key;
           dismissNotice();
         }
