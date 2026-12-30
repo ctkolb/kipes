@@ -3533,7 +3533,7 @@
   // fired, whether the marker shows, and the last direction aimed at in this
   // game.
   function createMouse() {
-    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null, pressedAt: null };
+    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null, pressedAt: null, pressedOnGuide: false };
   }
 
   // A press released before any tick took it becomes a waiting click, with
@@ -3905,20 +3905,21 @@
       }
       return null;
     }
-    function read(key) {
-      const name = STORE_PREFIX + key;
-      const fromCookie = cookieValue(name);
-      if (fromCookie !== null) return fromCookie;
+    function readLocal(key) {
       try {
         const box = win.localStorage;
         if (box && typeof box.getItem === 'function') {
-          const v = box.getItem(name);
+          const v = box.getItem(STORE_PREFIX + key);
           return typeof v === 'string' ? v : null;
         }
       } catch (err) {
         return null;
       }
       return null;
+    }
+    function read(key) {
+      const fromCookie = cookieValue(STORE_PREFIX + key);
+      return fromCookie !== null ? fromCookie : readLocal(key);
     }
     function write(key, value) {
       const name = STORE_PREFIX + key;
@@ -3934,7 +3935,7 @@
         // No local storage either: the page plays without saving.
       }
     }
-    return { read: read, write: write };
+    return { read: read, readLocal: readLocal, write: write };
   }
 
   // The speaker: one square-wave voice on the page's audio context, made on
@@ -4041,6 +4042,8 @@
     const store = createStore(win);
     const speaker = createSpeaker(win);
     flow.settings = decodeSettings(store.read('settings'));
+    // A cookie that can no longer be written is older than local storage: take "seen" from there too.
+    if (!flow.settings.seen) flow.settings.seen = decodeSettings(store.readLocal('settings')).seen;
     flow.scores = decodeScores(store.read('scores'));
     let savedSettings = encodeSettings(flow.settings);
     let savedScores = encodeScores(flow.scores);
@@ -4435,6 +4438,11 @@
         drawnAt = null;
         // Nothing made before a first-play screen appeared acts on it.
         if (onGuide()) clearPresses(keys);
+        else if (mode === 'intro' || mode === 'reminder' || mode === 'howto') {
+          // A key still held when the screens are left does nothing until it is pressed again.
+          for (const name of Object.keys(keys.held)) spent.add(name);
+          releaseAll(keys);
+        }
       }
       settleMoves();
       // The touch SETTINGS screen has no LIGHTING row: its cursor steps over it.
@@ -4645,6 +4653,10 @@
       // When the button went down, if the page saw it.
       const pressedAt = mouse.pressedAt;
       mouse.pressedAt = null;
+      const begunOnGuide = mouse.pressedOnGuide;
+      mouse.pressedOnGuide = false;
+      // A press begun on a first-play screen acts on no screen after it.
+      if (begunOnGuide && !onGuide()) return;
       speaker.wake();
       const cell = cellAt(event.offsetX, event.offsetY);
       if (!cell) return;
@@ -4694,29 +4706,31 @@
         if (event.preventDefault) event.preventDefault();
         return;
       }
-      // A key used on a first-play screen stays used until it goes up.
-      if (event.repeat === true && spent.has(key)) {
+      // A key used on a first-play screen, or held when one was left, stays
+      // used until it goes up. A game key is told by its mapped name.
+      const used = keyName(event) || key;
+      if (event.repeat === true && spent.has(used)) {
         if (event.preventDefault) event.preventDefault();
         return;
       }
-      if (onGuide()) return guideKey(event, key);
-      spent.delete(key);
+      if (onGuide()) return guideKey(event, used);
+      spent.delete(used);
       hideMarker(event);
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
     });
     // Any new key press leaves a first-play screen. A shortcut is left to the
     // browser, and a repeat or a key already held is not new.
-    function guideKey(event, key) {
+    function guideKey(event, used) {
       if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
       const name = keyName(event);
       if (name !== null && event.preventDefault) event.preventDefault();
       if (event.repeat === true || (name !== null && keys.held[name] === true)) return;
-      spent.add(key);
+      spent.add(used);
       goOn(timeOf(event));
     }
     win.addEventListener('keyup', function (event) {
       if ((event.code || event.key) === dismissedKey) dismissedKey = null;
-      spent.delete(event.code || event.key);
+      spent.delete(keyName(event) || event.code || event.key);
       releaseKey(keys, event);
     });
     win.addEventListener('blur', function () {
@@ -4738,7 +4752,9 @@
       // When the primary button went down, on either layout: a click counts
       // from there on a first-play screen.
       canvas.addEventListener('mousedown', function (event) {
-        if (event.button === 0) mouse.pressedAt = timeOf(event);
+        if (event.button !== 0) return;
+        mouse.pressedAt = timeOf(event);
+        mouse.pressedOnGuide = onGuide();
       });
     }
     // Mouse aim belongs to the desktop layout.
