@@ -12,6 +12,10 @@ Open `index.html` directly from disk (`file://`) in a current desktop browser. N
 
 Choose **ABOUT** at the end of the title menu to read what inspired Kipes. Click **ACODER** there to visit the project, or press Enter or Esc to return to the title menu. Click [GITHUB.COM/CTKOLB](https://github.com/ctkolb) in the bottom-right corner of the title screen to visit the author's profile. Each link opens in a new tab. The game itself makes no network requests.
 
+### How to play, on first play
+
+The first time you choose **START GAME**, a **HOW TO PLAY** screen comes before the game: the goal, the controls and, on a computer, what you can see. After it a short reminder says where to find it again. A click, a tap or a new key press goes on. Each screen ignores input for its first half second, and a key held from before does not count. Touch-capable devices get the touch controls instead, and no reminder. Open it again at any time with **HOW TO PLAY** in SETTINGS. That the screen was seen is saved with your settings; if nothing can be saved, it shows once each time the page is loaded.
+
 Destroy every hive to clear the level. Later levels add hives and increase hunter pressure. A hunter that touches you or a projectile that reaches you costs a life.
 
 - A diagonal move into a wall or hive does not stop you: you slide along whichever side is free, sideways if both are. You stop only when both sides are blocked. A slide takes the time of the direction you actually move, and `Space` then fires that way. Hunters do not slide.
@@ -81,6 +85,7 @@ SETTINGS on the title screen, or in the pause menu:
 - **Font size**: AUTO, or 1X to 8X. A smaller font shows more of the maze at once; a larger font shows less. AUTO is the largest size at which 80 by 25 characters fit the window.
 - **Scroll**: SMOOTH (the default) or STEP. SMOOTH glides the maze in whole pixels for the duration of the step. STEP moves the view by whole cells. Walls, hives, hunters, shots, projectiles, power-ups and waves move with the maze. A new level, life lost, font size change or window resize shows the new view at once. Pausing or ending the game finishes a glide at once.
 - **Lighting**: ON (the default) or OFF, just under Scroll. OFF draws the whole view. Not on the touch layout.
+- **How to play**: the instructions screen, just above BACK. Going past it returns to SETTINGS.
 - **Sound** and **volume**, and a separate switch for each of thirteen sound effects. **HUNTER FIRES** controls the shooter cue. **POWER-UP** controls the cues for a drop appearing, being taken and running out.
 
 ### Scores and saved data
@@ -91,7 +96,7 @@ The rename to Kipes keeps the internal identifiers (including `MazeArcade`) and 
 
 The leaderboard and the settings are saved in the browser as cookies (`mazearcade_scores`, `mazearcade_settings`) and, under the same names, in local storage. The second copy is there because some browsers, Chrome among them, keep no cookies for a page opened from disk. Nothing is sent anywhere. Clearing the site data of the page resets both.
 
-Settings and scores from v0.2.0 and v0.2.1 still load, with both new sound switches on. With both switches on, saved settings keep the v0.2.1 format. Switching either off adds an ending that v0.2.1 treats as an unrecognised settings value and loads defaults. Settings from v0.3.0 and v0.4.0 load with lighting on. Switching lighting off adds an ending that versions before 0.5.0 treat the same way.
+Settings and scores from v0.2.0 and v0.2.1 still load, with both new sound switches on. With both switches on, saved settings keep the v0.2.1 format. Switching either off adds an ending that v0.2.1 treats as an unrecognised settings value and loads defaults. Settings from v0.3.0 and v0.4.0 load with lighting on. Switching lighting off adds an ending that versions before 0.5.0 treat the same way. Settings from v0.2.0 through v0.5.0 load, and their players see the instructions once. Going past the instructions adds an ending that versions before 0.6.0 treat the same way.
 
 Sound starts after your first key press or click, because browsers do not let a page make sound before that.
 
