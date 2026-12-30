@@ -4,13 +4,21 @@ Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
 
 A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
 
-Version 0.5.0 adds mouse aim, line-of-sight lighting and the mouse in menus to Kipes on computers, with `W` `A` `S` `D` keys and sliding along walls. Version 0.4.0 added phone controls. The v0.3.0 game rules still apply. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
+Version 0.6.0 adds a how-to-play screen on first play, a "desktop play recommended" screen on phones and tablets, and a new SETTINGS layout with its own SOUND EFFECTS screen. Version 0.5.0 added mouse aim, line-of-sight lighting and the mouse in menus to Kipes on computers, with `W` `A` `S` `D` keys and sliding along walls. Version 0.4.0 added phone controls. The v0.3.0 game rules still apply. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
 
 ## Play
 
 Open `index.html` directly from disk (`file://`) in a current desktop browser. Nothing is downloaded or installed.
 
 Choose **ABOUT** at the end of the title menu to read what inspired Kipes. Click **ACODER** there to visit the project, or press Enter or Esc to return to the title menu. Click [GITHUB.COM/CTKOLB](https://github.com/ctkolb) in the bottom-right corner of the title screen to visit the author's profile. Each link opens in a new tab. The game itself makes no network requests.
+
+### On a phone or tablet
+
+Where the main pointer is a finger (phones and tablets, not touchscreen laptops), every page load starts on a screen that says desktop play is recommended: the game is best with a keyboard and a mouse. Outside Chrome the same screen also says **UNTESTED BROWSER - USE CHROME**. It does not block: a tap, a click or a new key press goes on to the title, and phone play is as before. The screen ignores input for its first half second: a click or tap begun in that time does not count, and a key used on the screen does nothing more until it is released. Nothing about it is saved.
+
+### How to play, on first play
+
+The first time you choose **START GAME**, a **HOW TO PLAY** screen comes before the game: the goal, the controls and, on a computer, what you can see. After it a short reminder says where to find it again. A click, a tap or a new key press goes on. Each screen ignores input for its first half second, and a key held from before does not count. Touch-capable devices get the touch controls instead, and no reminder. Open it again at any time with **HOW TO PLAY** in SETTINGS. On a touch-only device SETTINGS needs a keyboard to choose a row, so without one the screen cannot be opened again there. That the screen was seen is saved with your settings; if nothing can be saved, it shows once each time the page is loaded.
 
 Destroy every hive to clear the level. Later levels add hives and increase hunter pressure. A hunter that touches you or a projectile that reaches you costs a life.
 
@@ -44,7 +52,7 @@ A touch-capable device, including a touchscreen laptop or desktop, gets the touc
 
 ### The mouse in menus
 
-On a computer without a touch screen, pointing at a row of the title, pause or SETTINGS menu moves the highlight there, and a click does what `Enter` does on it. A click on a setting steps to its next value and wraps from the last to the first; the keys stop at the last value of difficulty, font size and volume. On the high-score, about and game-over screens a click goes on; clicks in the first half second of those screens are ignored, so firing does not skip them. A click in a menu never fires, also the one that starts or resumes a game. The initials screen is for the keyboard.
+On a computer without a touch screen, pointing at a row of the title, pause, SETTINGS or SOUND EFFECTS menu moves the highlight there, and a click does what `Enter` does on it. A click on a setting steps to its next value and wraps from the last to the first; the keys stop at the last value of difficulty, font size and volume. On the high-score, about and game-over screens a click goes on; clicks in the first half second of those screens are ignored, so firing does not skip them. A click in a menu never fires, also the one that starts or resumes a game. The initials screen is for the keyboard.
 
 ### Lighting
 
@@ -62,7 +70,7 @@ Tap **START GAME** to play or **DIFFICULTY** to cycle through the levels. Tap **
 - Tap anywhere on the status bar to pause. Tap **RESUME** to continue or **END GAME** to finish.
 - For a high score, tap each slot to cycle through A–Z, then 0–9, then blank again. **OK** saves a name with at least one character. **SKIP** leaves the table unchanged. Tap the game-over screen to return to the title. Both screens ignore touches that start in the first half second so that repeated fire taps do not dismiss them.
 
-Chrome on Android and iOS is the target for phone review and playtesting. Other touch browsers show **UNTESTED BROWSER - USE CHROME** once per page load. Tap or press a key to dismiss it and play. The check looks for `Chrome/` or `CriOS`, so some other Chromium browsers also bypass the notice. Tablet review is deferred.
+Chrome on Android and iOS is the target for phone review and playtesting. Other touch browsers show **UNTESTED BROWSER - USE CHROME** once per page load: on the phone and tablet screen above, or on the title of a touchscreen laptop or desktop. Tap or press a key to dismiss it and play. The check looks for `Chrome/` or `CriOS`, so some other Chromium browsers also bypass the notice. Tablet review is deferred.
 
 ### What is on screen
 
@@ -75,23 +83,28 @@ Chrome on Android and iOS is the target for phone review and playtesting. Other 
 
 ### Settings
 
-SETTINGS on the title screen, or in the pause menu:
+SETTINGS on the title screen, or in the pause menu. The rows, in order:
 
+- **How to play**: the instructions screen. Going past it returns to SETTINGS. The cursor starts on this row.
 - **Difficulty**: EASY, NORMAL or HARD (also on the title screen). It changes your lives, how tough and how many the hives are, how fast and how many the hunters are, how far away they notice you, and what everything scores. HARD has no arrows to the nearest hive. A change made during a game applies from the next game.
 - **Font size**: AUTO, or 1X to 8X. A smaller font shows more of the maze at once; a larger font shows less. AUTO is the largest size at which 80 by 25 characters fit the window.
+- **Sound** and **volume**.
+- **Sound effects**: opens a screen with a separate switch for each of thirteen sound effects, then BACK. `Enter`, left, right or a click changes a switch. BACK or `Esc` returns to SETTINGS. **HUNTER FIRES** controls the shooter cue. **POWER-UP** controls the cues for a drop appearing, being taken and running out.
 - **Scroll**: SMOOTH (the default) or STEP. SMOOTH glides the maze in whole pixels for the duration of the step. STEP moves the view by whole cells. Walls, hives, hunters, shots, projectiles, power-ups and waves move with the maze. A new level, life lost, font size change or window resize shows the new view at once. Pausing or ending the game finishes a glide at once.
-- **Lighting**: ON (the default) or OFF, just under Scroll. OFF draws the whole view. Not on the touch layout.
-- **Sound** and **volume**, and a separate switch for each of thirteen sound effects. **HUNTER FIRES** controls the shooter cue. **POWER-UP** controls the cues for a drop appearing, being taken and running out.
+- **Lighting**: ON (the default) or OFF. OFF draws the whole view. Not on the touch layout.
+- **Back**: returns to the menu SETTINGS was opened from.
+
+The touch layout has the same order without **Lighting**.
 
 ### Scores and saved data
 
 On NORMAL, destroying an ordinary hunter scores 10, a shooter 25 and a hive 100. Clearing a level scores 250 times the level number. EASY scores half, rounded down for a shooter, and HARD double. The leaderboard keeps the ten best games and asks for three initials when your score makes the list.
 
-The rename to Kipes keeps the internal identifiers (including `MazeArcade`) and both storage keys so saves from v0.2.0 through v0.3.0 still load.
+The rename to Kipes, made in v0.4.0, keeps the internal identifiers (including `MazeArcade`) and both storage keys so saves from v0.2.0 through v0.5.0 still load.
 
 The leaderboard and the settings are saved in the browser as cookies (`mazearcade_scores`, `mazearcade_settings`) and, under the same names, in local storage. The second copy is there because some browsers, Chrome among them, keep no cookies for a page opened from disk. Nothing is sent anywhere. Clearing the site data of the page resets both.
 
-Settings and scores from v0.2.0 and v0.2.1 still load, with both new sound switches on. With both switches on, saved settings keep the v0.2.1 format. Switching either off adds an ending that v0.2.1 treats as an unrecognised settings value and loads defaults. Settings from v0.3.0 and v0.4.0 load with lighting on. Switching lighting off adds an ending that versions before 0.5.0 treat the same way.
+Settings and scores from v0.2.0 and v0.2.1 still load, with both new sound switches on. With both switches on, saved settings keep the v0.2.1 format. Switching either off adds an ending that v0.2.1 treats as an unrecognised settings value and loads defaults. Settings from v0.3.0 and v0.4.0 load with lighting on. Switching lighting off adds an ending that versions before 0.5.0 treat the same way. Settings from v0.2.0 through v0.5.0 load, and their players see the instructions once. Going past the instructions adds an ending that versions before 0.6.0 treat the same way.
 
 Sound starts after your first key press or click, because browsers do not let a page make sound before that.
 
@@ -111,4 +124,4 @@ Tests run headless: game logic uses a seeded random generator and a fixed tick, 
 - `src/game.js`: game logic, text-mode renderer (including the glide), input, sound, saved data, fixed-tick loop and page wiring in one classic script.
 - `test/`: Node tests.
 - `docs/fidelity.md`: controls, rules and values, with test references and a record of what was and was not checked.
-- `docs/decisions.md`: dated owner decisions. `docs/accepted-limits.md`: accepted limits AL-1 through AL-4.
+- `docs/decisions.md`: dated owner decisions. `docs/accepted-limits.md`: accepted limits AL-1 through AL-12.

@@ -348,11 +348,12 @@ test('D-9: menu presses reach the flow one per sample in the order typed, Enter 
   flow.mode = 'settings';
   flow.cursor = 0;
   const late = api.createKeys();
-  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'Enter']) tap(late, key);
-  for (let i = 0; i < 8; i++) api.flowStep(flow, api.sampleInput(late));
-  assert.equal(flow.cursor, 4);
+  // v0.6.0 amendment 1: VOLUME is row 4, then SOUND EFFECTS, then SCROLL.
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'Enter']) tap(late, key);
+  for (let i = 0; i < 10; i++) api.flowStep(flow, api.sampleInput(late));
+  assert.equal(flow.cursor, 6);
   assert.equal(flow.settings.volume, 5, 'both rights landed on VOLUME, the row they were typed on');
-  assert.equal(flow.settings.scroll, 1, 'and Enter on the row after it, which since v0.2.1 is SCROLL');
+  assert.equal(flow.settings.scroll, 1, 'and Enter two rows on, which is SCROLL');
   assert.equal(flow.settings.sfx.fire, true, 'the first sound effect is untouched');
   assert.equal(flow.settings.skill, 1);
   assert.equal(flow.settings.zoom, 0);

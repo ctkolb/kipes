@@ -9,8 +9,9 @@ const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 
 const R = api.RULES;
-const SFX_ROW = 6; // v0.5.0 item 10: LIGHTING is the sixth row (was 5)
-const BACK_ROW = SFX_ROW + api.SFX.length;
+// v0.6.0 amendment 1: the SETTINGS rows in their new order; the sound switches have their own screen.
+const HOW_ROW = 0, SOUND_ROW = 3, EFFECTS_ROW = 5, SCROLL_ROW = 6;
+const BACK_ROW = 8;
 
 const json = (v) => JSON.stringify(v);
 const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -127,7 +128,7 @@ test('D-9 settings: one row per setting, one per sound effect and BACK; the curs
   press(f, { menuY: -1 });
   assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
   press(f, { menuY: 1 });
-  assert.equal(f.cursor, 0);
+  assert.equal(f.cursor, HOW_ROW);
   press(f, { menuY: 1 }, BACK_ROW);
   assert.equal(f.cursor, BACK_ROW);
   press(f, { enter: true });
@@ -136,6 +137,7 @@ test('D-9 settings: one row per setting, one per sound effect and BACK; the curs
 
 test('D-9 settings: difficulty, font size, sound and volume change with left and right inside their ranges', () => {
   const f = settingsFlow();
+  press(f, { menuY: 1 }); // v0.6.0 amendment 1: HOW TO PLAY is above DIFFICULTY
   press(f, { menuX: 1 }, 5);
   assert.equal(f.settings.skill, 2, 'difficulty stops at HARD');
   press(f, { menuX: -1 }, 5);
@@ -164,11 +166,11 @@ test('D-9 settings: difficulty, font size, sound and volume change with left and
   assert.equal(f.mode, 'settings');
 });
 
-test('SCL-5 settings: SCROLL is the row after VOLUME, starts on SMOOTH, and left, right and Enter flip it with a blip', () => {
+test('SCL-5 settings: SCROLL is the row after SOUND EFFECTS, starts on SMOOTH, and left, right and Enter flip it with a blip', () => {
   assert.equal(api.defaultSettings().scroll, 0, 'SMOOTH is the default');
   const f = settingsFlow();
-  press(f, { menuY: 1 }, 4);
-  assert.equal(f.cursor, 4, 'row 4, after volume');
+  press(f, { menuY: 1 }, SCROLL_ROW);
+  assert.equal(f.cursor, 6, 'row 6, after sound effects');
   const others = (s) => json(Object.assign({}, s, { scroll: 0 }));
   const before = others(f.settings);
   assert.equal(f.settings.scroll, 0);
@@ -181,29 +183,33 @@ test('SCL-5 settings: SCROLL is the row after VOLUME, starts on SMOOTH, and left
   assert.deepEqual(f.events, ['menu']);
   assert.equal(others(f.settings), before, 'nothing else changed');
   assert.equal(f.mode, 'settings');
-  assert.equal(f.cursor, 4);
+  assert.equal(f.cursor, SCROLL_ROW);
 });
 
-test('SCL-5 settings: the sound-effect rows and BACK come after SCROLL, and the cursor still wraps over every row', () => {
+test('SCL-5 settings: the sound effects open after VOLUME, BACK is last, and the cursor still wraps over every row', () => {
   const f = settingsFlow();
-  press(f, { menuY: 1 }, SFX_ROW);
-  assert.equal(f.cursor, SFX_ROW);
+  press(f, { menuY: 1 }, EFFECTS_ROW);
   press(f, { enter: true });
-  assert.equal(f.settings.sfx.fire, false, 'row 6 is the first sound effect');
+  assert.equal(f.mode, 'effects'); // v0.6.0 amendment 1
+  press(f, { enter: true });
+  assert.equal(f.settings.sfx.fire, false, 'the first switch is the first sound effect');
   assert.equal(f.settings.scroll, 0, 'and not SCROLL');
   press(f, { menuY: -1 });
-  press(f, { menuY: -1 });
-  assert.equal(f.cursor, 4); // v0.5.0 item 10
-  assert.equal(BACK_ROW, 19);
+  assert.equal(f.cursor, api.SFX.length, 'up from the first switch is BACK');
+  press(f, { enter: true });
+  assert.deepEqual([f.mode, f.cursor], ['settings', EFFECTS_ROW]);
   press(f, { menuY: -1 }, 5);
+  assert.equal(f.cursor, HOW_ROW);
+  press(f, { menuY: -1 });
   assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
 });
 
 test('D-9 settings: every sound effect has its own switch, and switching one on plays it as a sample', () => {
   const f = settingsFlow();
-  press(f, { menuY: 1 }, SFX_ROW);
+  press(f, { menuY: 1 }, EFFECTS_ROW);
+  press(f, { enter: true });
   api.SFX.forEach((name, i) => {
-    assert.equal(f.cursor, SFX_ROW + i);
+    assert.equal(f.cursor, i);
     const others = copy(f.settings.sfx);
     press(f, { enter: true });
     assert.equal(f.settings.sfx[name], false, name + ' off');
@@ -280,7 +286,7 @@ test('D-9 pause: the menu is RESUME, SETTINGS and END GAME', () => {
   press(f, { enter: true });
   assert.equal(f.mode, 'settings');
   assert.equal(f.back, 'paused');
-  press(f, { menuY: 1 }, 2);
+  press(f, { menuY: 1 }, SOUND_ROW);
   press(f, { enter: true });
   assert.equal(f.settings.sound, false, 'settings can be changed in the middle of a game');
   press(f, { escape: true });
@@ -497,28 +503,36 @@ test('D-9, ARC-4: a run through every mode stays plain data, and a clone taken m
 test('item 16: the settings screen fits 80 by 25 with the new row; every row is drawn inside the frame and none overlaps', () => {
   const st = api.defaultSettings();
   const text = (b) => Array.from({ length: b.rows }, (_, y) => Array.from({ length: b.cols }, (_, x) => String.fromCharCode(api.get(b, x, y).code)).join(''));
+  const pointed = (b) => Array.from({ length: 25 }, (_, y) => y).filter((y) => api.get(b, 20, y).code === 0x10);
+  const lines = [4, 6, 7, 8, 9, 10, 11, 12, 14]; // v0.6.0 amendment 1
   for (let cursor = 0; cursor < BACK_ROW + 1; cursor++) {
     const b = api.settingsScreen(st, cursor, { cols: 80, rows: 25 }, true);
     assert.deepEqual([b.cols, b.rows], [80, 25]);
     const rows = text(b);
     const at = (label) => rows.findIndex((r) => r.includes(label));
     assert.equal(at('S E T T I N G S'), 2);
-    assert.deepEqual(['DIFFICULTY', 'FONT SIZE', 'SOUND  ', 'VOLUME', 'SCROLL'].map(at), [3, 4, 5, 6, 7]);
-    assert.equal(at('SOUND EFFECTS'), 9); // v0.5.0 item 10: beside the first effect
-    assert.equal(at('LIGHTING'), 8);
-    const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
-    assert.deepEqual(labels.map(at), labels.map((_, i) => 9 + i), 'rows 9 to 21 in the order of SFX');
-    assert.equal(at('BACK'), 22);
+    assert.deepEqual(['HOW TO PLAY', 'DIFFICULTY', 'FONT SIZE', 'SOUND  ', 'VOLUME', 'SOUND EFFECTS', 'SCROLL', 'LIGHTING', 'BACK'].map(at), lines);
     assert.equal(at('W/S OR UP/DOWN SELECT'), 24);
-    const pointers = [];
-    for (let y = 0; y < 25; y++) if (api.get(b, 20, y).code === 0x10) pointers.push(y);
-    assert.equal(pointers.length, 1);
-    assert.equal(pointers[0], cursor < 19 ? cursor + 3 : 22, 'the pointer is on the row of the cursor');
+    assert.deepEqual(pointed(b), [lines[cursor]], 'the pointer is on the row of the cursor');
     for (let y = 3; y <= 22; y++) {
       const inside = rows[y].slice(2, 78);
       assert.ok(inside.length === 76, 'row ' + y + ' is inside the frame');
     }
-    assert.ok(rows[3].includes('FROM THE NEXT GAME') && rows[4].includes('VIEW 80 BY 25'), 'the two notes stay beside their rows');
+    assert.ok(rows[6].includes('FROM THE NEXT GAME') && rows[7].includes('VIEW 80 BY 25'), 'the two notes stay beside their rows');
+    for (const c of new Set(Array.from(b.codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
+  }
+  const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
+  for (let cursor = 0; cursor <= api.SFX.length; cursor++) {
+    const flow = api.createFlow(1);
+    flow.mode = 'effects';
+    flow.cursor = cursor;
+    const b = api.screenFor(flow);
+    const rows = text(b);
+    const at = (label) => rows.findIndex((r) => r.includes(label));
+    assert.deepEqual(labels.map(at), labels.map((_, i) => 4 + i), 'rows 4 to 16 in the order of SFX');
+    assert.equal(at('BACK'), 18);
+    assert.equal(at('W/S OR UP/DOWN SELECT'), 24);
+    assert.deepEqual(pointed(b), [cursor < api.SFX.length ? 4 + cursor : 18]);
     for (const c of new Set(Array.from(b.codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
   }
 });
@@ -533,8 +547,10 @@ test('item 16: the new row switches like the others, from the title and from the
       assert.equal(f.mode, 'settings');
       assert.equal(f.back, 'paused');
     }
-    const row = SFX_ROW + api.SFX.indexOf('shooterFire');
-    assert.equal(row, 17); // v0.5.0 item 10: one further down
+    press(f, { menuY: 1 }, EFFECTS_ROW); // v0.6.0 amendment 1: on the SOUND EFFECTS screen
+    press(f, { enter: true });
+    const row = api.SFX.indexOf('shooterFire');
+    assert.equal(row, 11);
     press(f, { menuY: 1 }, row);
     assert.equal(f.cursor, row);
     const others = copy(f.settings.sfx);
@@ -549,8 +565,8 @@ test('item 16: the new row switches like the others, from the title and from the
     press(f, { menuX: -1 });
     assert.equal(f.settings.sfx.shooterFire, false, 'left flips it too');
     press(f, { menuY: 1 });
-    assert.equal(f.cursor, 18);
-    assert.equal(api.SFX[f.cursor - SFX_ROW], 'powerUp');
+    assert.equal(f.cursor, 12);
+    assert.equal(api.SFX[f.cursor], 'powerUp');
     const before = copy(f.settings.sfx);
     press(f, { enter: true });
     before.powerUp = false;
@@ -560,6 +576,10 @@ test('item 16: the new row switches like the others, from the title and from the
     assert.equal(f.settings.sfx.powerUp, true);
     assert.deepEqual(f.events, ['powerUp']);
     press(f, { menuY: 1 });
+    assert.equal(f.cursor, api.SFX.length, 'BACK follows');
+    press(f, { enter: true });
+    assert.deepEqual([f.mode, f.cursor], ['settings', EFFECTS_ROW]);
+    press(f, { menuY: 1 }, 3);
     assert.equal(f.cursor, BACK_ROW);
     press(f, { enter: true });
     assert.equal(f.mode, via === 'title' ? 'title' : 'paused');

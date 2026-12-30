@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '0.5.0';
+  const VERSION = '0.6.0';
 
   // ---- PALETTE -----------------------------------------------------------
   // The 16 standard DOS/VGA colours. An attribute byte is bg << 4 | fg;
@@ -141,6 +141,7 @@
   drawn(0x20, 0, '.......');
   drawn('-'.charCodeAt(0), 7, '.#####./.#####.');
   drawn('.'.charCodeAt(0), 11, '..###../..###..');
+  drawn(','.charCodeAt(0), 11, '..###../..###../...##../..##...');
   drawn(':'.charCodeAt(0), 5, '..###../..###../......./......./......./..###../..###..');
   drawn('='.charCodeAt(0), 5, '.#####./.#####./......./......./.#####./.#####.');
   drawn('+'.charCodeAt(0), 5, '...##.../...##.../.######./.######./...##.../...##...');
@@ -638,6 +639,101 @@
     return b;
   }
 
+  // ---- the first-play screens (v0.6.0, D-18) ----
+  // Each line keeps its column of the brief; the lines are centred together
+  // as one block.
+  const INSTRUCTIONS = Object.freeze([
+    '                           HOW TO PLAY',
+    '',
+    '  DESTROY EVERY HIVE. DO NOT LET A HUNTER OR ITS SHOTS TOUCH YOU.',
+    '',
+    '  MOVE    W A S D  OR  THE ARROW KEYS',
+    '          TWO KEYS TOGETHER MOVE DIAGONALLY',
+    '  AIM     POINT WITH THE MOUSE',
+    '  FIRE    CLICK OR HOLD THE MOUSE BUTTON',
+    '          SPACE FIRES THE WAY YOU LAST MOVED',
+    '  PAUSE   P  OR  ESC',
+    '',
+    '  YOU SEE ONLY WHAT IS IN SIGHT. HUNTERS OUT OF SIGHT ARE HIDDEN.',
+    '  WALLS AND HIVES YOU HAVE SEEN STAY ON SCREEN IN GREY.',
+    '',
+    '                       CLICK OR PRESS A KEY',
+  ]);
+  const TOUCH_INSTRUCTIONS = Object.freeze([
+    '              HOW TO PLAY',
+    ' DESTROY EVERY HIVE.',
+    ' AVOID HUNTERS AND THEIR SHOTS.',
+    '',
+    ' MOVE   DRAG AND HOLD. LIFT TO STOP.',
+    ' STEP   FLICK TO MOVE ONE CELL.',
+    ' FIRE   TAP THE MAZE. WHILE MOVING,',
+    '        TAP WITH A SECOND FINGER.',
+    ' PAUSE  TAP THE STATUS BAR.',
+    '',
+    '            TAP TO CONTINUE',
+  ]);
+  const REMINDER = Object.freeze([
+    '       HOW TO PLAY IS IN SETTINGS.',
+    '       OPEN IT THERE AT ANY TIME.',
+    '',
+    '          CLICK OR PRESS A KEY',
+  ]);
+
+  const BROWSER_WARNING = 'UNTESTED BROWSER - USE CHROME';
+  // v0.6.0 items 5 and 6: the screen a phone or a tablet loads on.
+  const ADVICE = Object.freeze([
+    '       DESKTOP PLAY RECOMMENDED',
+    '',
+    '   THIS GAME IS BEST WITH A KEYBOARD',
+    '              AND A MOUSE.',
+    '',
+    '    ' + BROWSER_WARNING,
+    '',
+    '            TAP TO CONTINUE',
+  ]);
+
+  // Black, light grey text, light cyan control names and, on the last line,
+  // white on blue. A titled screen has a yellow first line; the browser
+  // warning is yellow too.
+  function blockScreen(cols, rows, lines, titled) {
+    const b = createBuffer(cols, rows);
+    let left = cols;
+    let right = 0;
+    for (const line of lines) {
+      if (line === '') continue;
+      left = Math.min(left, line.search(/\S/));
+      right = Math.max(right, line.length);
+    }
+    const x = Math.floor((cols - (right - left)) / 2) - left;
+    const y = Math.floor((rows - lines.length) / 2);
+    lines.forEach(function (line, i) {
+      if (line === '') return;
+      const str = line.trim();
+      const col = x + line.indexOf(str);
+      const yellow = (titled && i === 0) || str === BROWSER_WARNING;
+      text(b, col, y + i, str, i === lines.length - 1 ? attr(15, 1) : yellow ? attr(14, 0) : attr(7, 0));
+      const name = /^(MOVE|STEP|AIM|FIRE|PAUSE)  /.exec(str);
+      if (name) text(b, col, y + i, name[1], attr(11, 0));
+    });
+    return b;
+  }
+
+  // The instructions, on the 80 by 25 menu grid or on the touch layout's 40 by 12.
+  function instructionsScreen(touch) {
+    return touch ? blockScreen(40, 12, TOUCH_INSTRUCTIONS, true) : blockScreen(COLS, ROWS, INSTRUCTIONS, true);
+  }
+
+  function reminderScreen() {
+    return blockScreen(COLS, ROWS, REMINDER, false);
+  }
+
+  // The browser line shows outside Chrome alone; without it the other lines
+  // keep their places.
+  function adviceScreen(untested) {
+    const lines = ADVICE.map(function (line) { return untested || line.trim() !== BROWSER_WARNING ? line : ''; });
+    return blockScreen(40, 12, lines, true);
+  }
+
   const SFX_LABELS = Object.freeze({
     fire: 'SHOT FIRED', kill: 'HUNTER DESTROYED', hiveHit: 'HIVE HIT', hiveDown: 'HIVE DESTROYED',
     spawn: 'HUNTER SPAWNS', alert: 'HUNTER ALERT', lifeLost: 'LIFE LOST', levelClear: 'LEVEL CLEAR',
@@ -645,9 +741,26 @@
     powerUp: 'POWER-UP',
   });
 
-  // Where the mouse hits the settings rows: from the pointer column to the end
-  // of the values, the first row on line y (one line a row).
-  const SETTINGS_MENU = { x: 20, y: 3, right: 55 };
+  // Where the mouse hits the rows of the SETTINGS and SOUND EFFECTS screens:
+  // from the pointer column to the end of the values, on the line each row is
+  // drawn on. v0.6.0 (amendment 1): the lines between have no row.
+  const SETTINGS_MENU = { x: 20, right: 55, lines: Object.freeze([4, 6, 7, 8, 9, 10, 11, 12, 14]) };
+  // The thirteen switches in SFX order, then BACK.
+  const EFFECTS_MENU = { x: 20, right: 55, lines: Object.freeze([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18]) };
+
+  // One menu row; a row without a value has null.
+  function settingRow(b, on, y, label, value) {
+    if (on) put(b, 20, y, 0x10, attr(14, 0));
+    text(b, 22, y, label, attr(on ? 15 : 7, 0));
+    if (value === null) return;
+    if (on) put(b, 44, y, 0x11, attr(14, 0));
+    text(b, 46, y, value, attr(on ? 15 : (value === 'OFF' ? 8 : 10), 0));
+    if (on) put(b, 47 + value.length, y, 0x10, attr(14, 0));
+  }
+
+  function settingsFooter(b) {
+    centreText(b, 24, 'W/S OR UP/DOWN SELECT   A/D OR LEFT/RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
+  }
 
   // The settings screen for settings `st` with row `cursor` highlighted.
   // view is the size of the playing view at the current font size, shown
@@ -658,32 +771,36 @@
     if (!Number.isInteger(cursor) || cursor < 0 || cursor >= SETTINGS_ITEMS) throw new RangeError('cursor must be a settings row');
     const b = framed();
     centreText(b, 2, 'S E T T I N G S', attr(14, 0));
-    function row(i, y, label, value) {
-      const on = i === cursor;
-      if (on) put(b, 20, y, 0x10, attr(14, 0));
-      text(b, 22, y, label, attr(on ? 15 : 7, 0));
-      if (value === null) return;
-      if (on) put(b, 44, y, 0x11, attr(14, 0));
-      text(b, 46, y, value, attr(on ? 15 : (value === 'OFF' ? 8 : 10), 0));
-      if (on) put(b, 47 + value.length, y, 0x10, attr(14, 0));
+    function row(i, label, value) {
+      settingRow(b, i === cursor, SETTINGS_MENU.lines[i], label, value);
     }
-    row(0, 3, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
-    if (inGame === true) text(b, 58, 3, 'FROM THE NEXT GAME', attr(8, 0));
-    row(1, 4, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
+    row(HOW_ROW, 'HOW TO PLAY', null);
+    row(SKILL_ROW, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
+    if (inGame === true) text(b, 58, SETTINGS_MENU.lines[SKILL_ROW], 'FROM THE NEXT GAME', attr(8, 0));
+    row(ZOOM_ROW, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
     if (typeof view === 'object' && view !== null && Number.isInteger(view.cols) && Number.isInteger(view.rows)) {
-      text(b, 58, 4, 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
+      text(b, 58, SETTINGS_MENU.lines[ZOOM_ROW], 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
     }
-    row(2, 5, 'SOUND', st.sound ? 'ON' : 'OFF');
-    row(3, 6, 'VOLUME', String(st.volume));
-    row(4, 7, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
-    row(LIGHTING_ROW, 8, 'LIGHTING', st.lighting === false ? 'OFF' : 'ON');
-    // v0.5.0: the heading sits beside the first effect, which took no new line.
-    text(b, 58, 9, 'SOUND EFFECTS', attr(11, 0));
-    for (let i = 0; i < SFX.length; i++) {
-      row(SETTINGS_FIXED + i, 9 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
-    }
-    row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
-    centreText(b, 24, 'W/S OR UP/DOWN SELECT   A/D OR LEFT/RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
+    row(SOUND_ROW, 'SOUND', st.sound ? 'ON' : 'OFF');
+    row(VOLUME_ROW, 'VOLUME', String(st.volume));
+    row(EFFECTS_ROW, 'SOUND EFFECTS', null);
+    row(SCROLL_ROW, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
+    row(LIGHTING_ROW, 'LIGHTING', st.lighting === false ? 'OFF' : 'ON');
+    row(BACK_ROW, 'BACK', null);
+    settingsFooter(b);
+    return b;
+  }
+
+  // The switch of each sound effect, with row `cursor` highlighted; the last
+  // row is BACK.
+  function effectsScreen(st, cursor) {
+    const b = framed();
+    centreText(b, 2, 'S O U N D   E F F E C T S', attr(14, 0));
+    SFX.forEach(function (key, i) {
+      settingRow(b, i === cursor, EFFECTS_MENU.lines[i], SFX_LABELS[key], st.sfx[key] ? 'ON' : 'OFF');
+    });
+    settingRow(b, cursor === SFX.length, EFFECTS_MENU.lines[SFX.length], 'BACK', null);
+    settingsFooter(b);
     return b;
   }
 
@@ -710,28 +827,19 @@
       put(b, 22, 3, 0x11, 14);
       put(b, 31, 3, 0x10, 14);
     }
-    centreText(b, 7, notice ? 'UNTESTED BROWSER - USE CHROME' : 'DRAG TO MOVE   TAP TO FIRE', notice ? 14 : 7);
+    centreText(b, 7, notice ? BROWSER_WARNING : 'DRAG TO MOVE   TAP TO FIRE', notice ? 14 : 7);
     centreText(b, 8, notice ? 'TAP OR PRESS ANY KEY' : 'TAP HUD TO PAUSE', notice ? 15 : 7);
     const top = flow.scores[0];
     if (top) centreText(b, 9, 'TOP ' + sixDigits(top.score) + ' ' + top.name, 11);
     text(b, PHONE_PROFILE.x, PHONE_PROFILE.y, PROFILE_LINK.label, 11);
   }
 
-  function phoneSettings(b, flow, view) {
-    const st = flow.settings;
-    // v0.5.0: the touch screen has no LIGHTING row, so later rows are one up.
-    const cursor = flow.cursor > LIGHTING_ROW ? flow.cursor - 1 : flow.cursor;
-    const labels = ['DIFFICULTY', 'FONT SIZE', 'SOUND', 'VOLUME', 'SCROLL'];
-    const values = [SKILLS[st.skill].name, st.zoom ? st.zoom + 'X' : 'AUTO',
-      st.sound ? 'ON' : 'OFF', String(st.volume), SCROLLS[st.scroll]];
-    for (const key of SFX) {
-      labels.push(SFX_LABELS[key]);
-      values.push(st.sfx[key] ? 'ON' : 'OFF');
-    }
-    labels.push('BACK');
-    centreText(b, 0, 'SETTINGS', 14);
+  // A touch menu list: ten rows that scroll to keep the cursor in sight,
+  // under a title and over a hint.
+  function phoneList(b, title, labels, values, cursor, hint) {
+    centreText(b, 0, title, 14);
     const start = Math.max(0, Math.min(labels.length - 10, cursor - 4));
-    for (let y = 1; y <= 10; y++) {
+    for (let y = 1; y <= 10 && start + y - 1 < labels.length; y++) {
       const i = start + y - 1;
       const on = i === cursor;
       if (on) put(b, 0, y, 0x10, 14);
@@ -744,10 +852,28 @@
       }
       text(b, 24, y, value, on ? 15 : value === 'OFF' ? 8 : 10);
     }
-    let hint = 'UP DOWN SELECT  LEFT RIGHT CHANGE  ESC';
-    if (flow.cursor === 0 && flow.back === 'paused') hint = 'NEXT GAME';
-    if (flow.cursor === 1) hint = 'VIEW ' + view.cols + ' BY ' + view.rows;
     centreText(b, 11, hint, 8);
+  }
+
+  const PHONE_HINT = 'UP DOWN SELECT  LEFT RIGHT CHANGE  ESC';
+
+  function phoneSettings(b, flow, view) {
+    const st = flow.settings;
+    // v0.5.0: the touch screen has no LIGHTING row, so later rows are one up.
+    const cursor = flow.cursor > LIGHTING_ROW ? flow.cursor - 1 : flow.cursor;
+    const labels = ['HOW TO PLAY', 'DIFFICULTY', 'FONT SIZE', 'SOUND', 'VOLUME', 'SOUND EFFECTS', 'SCROLL', 'BACK'];
+    const values = [null, SKILLS[st.skill].name, st.zoom ? st.zoom + 'X' : 'AUTO',
+      st.sound ? 'ON' : 'OFF', String(st.volume), null, SCROLLS[st.scroll], null];
+    let hint = PHONE_HINT;
+    if (flow.cursor === SKILL_ROW && flow.back === 'paused') hint = 'NEXT GAME';
+    if (flow.cursor === ZOOM_ROW) hint = 'VIEW ' + view.cols + ' BY ' + view.rows;
+    phoneList(b, 'SETTINGS', labels, values, cursor, hint);
+  }
+
+  function phoneEffects(b, flow) {
+    const labels = SFX.map(function (key) { return SFX_LABELS[key]; }).concat('BACK');
+    const values = SFX.map(function (key) { return flow.settings.sfx[key] ? 'ON' : 'OFF'; }).concat(null);
+    phoneList(b, 'SOUND EFFECTS', labels, values, flow.cursor, PHONE_HINT);
   }
 
   function phoneScore(b, y, i, e, selected) {
@@ -763,11 +889,13 @@
   }
 
   function phoneMenu(flow, view, touch, notice) {
+    if (flow.mode === 'intro' || flow.mode === 'howto') return instructionsScreen(true);
     const b = createBuffer(40, 12);
     const g = flow.game;
     const back = touch.active ? 'TAP TO RETURN' : 'ENTER TO RETURN';
     if (flow.mode === 'title') phoneTitle(b, flow, notice);
     else if (flow.mode === 'settings') phoneSettings(b, flow, view);
+    else if (flow.mode === 'effects') phoneEffects(b, flow);
     else if (flow.mode === 'about') {
       centreText(b, 1, 'A B O U T', 14);
       centreText(b, 3, 'KIPES IS INSPIRED OUT OF NOSTALGIA', 7);
@@ -1397,8 +1525,11 @@
     const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score, aim: view === undefined ? undefined : view.aim, light: view === undefined ? undefined : view.light };
     if (flow.mode === 'title') return titleScreen({ cursor: flow.cursor, skill: st.skill, top: top });
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
+    if (flow.mode === 'effects') return effectsScreen(st, flow.cursor);
     if (flow.mode === 'scores') return scoresScreen(scores);
     if (flow.mode === 'about') return aboutScreen();
+    if (flow.mode === 'intro' || flow.mode === 'howto') return instructionsScreen(false);
+    if (flow.mode === 'reminder') return reminderScreen();
     if (flow.mode === 'playing') return playingScreen(flow.game, play);
     if (flow.mode === 'paused') return pausedScreen(flow.game, play, flow.cursor);
     if (flow.mode === 'entry') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill, scores: scores, entry: flow.entry });
@@ -2889,7 +3020,7 @@
   function defaultSettings() {
     const sfx = {};
     for (let i = 0; i < SFX.length; i++) sfx[SFX[i]] = true;
-    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0, lighting: true };
+    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0, lighting: true, seen: false };
   }
 
   // Where a score would enter the table (0 is the top), or -1 when it would
@@ -2916,13 +3047,21 @@
 
   // -- flow: title, settings, scores, about, playing, paused, entry, game over --
 
-  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover']);
+  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover', 'intro', 'reminder', 'howto', 'effects']);
   const TITLE_ITEMS = TITLE_LABELS.length;
   const PAUSE_ITEMS = 3;
-  const SETTINGS_FIXED = 6;
-  // The last of the fixed rows. The desktop layout alone shows it.
-  const LIGHTING_ROW = 5;
-  const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
+  // The SETTINGS rows in the order drawn (v0.6.0, amendment 1). The desktop
+  // layout alone shows LIGHTING.
+  const HOW_ROW = 0;
+  const SKILL_ROW = 1;
+  const ZOOM_ROW = 2;
+  const SOUND_ROW = 3;
+  const VOLUME_ROW = 4;
+  const EFFECTS_ROW = 5;
+  const SCROLL_ROW = 6;
+  const LIGHTING_ROW = 7;
+  const BACK_ROW = 8;
+  const SETTINGS_ITEMS = BACK_ROW + 1;
 
   // A flow is plain data. mode is one of FLOW_MODES. game is null until a
   // game starts. rng makes the seed of each new game, so one seed fixes a
@@ -2931,7 +3070,10 @@
   // to; entry is the initials typed so far; rank is the table row the last
   // game took, or -1; events names what the last step did, for the sounds;
   // autoZoom is the pixel scale that automatic zoom stands for (the page
-  // sets it).
+  // sets it). v0.6.0 (D-18): a page also sets firstPlay, { reminder }, to have
+  // a player who has not seen the instructions shown them before the first
+  // game; reminder says whether the reminder follows. A flow without it starts
+  // games at once.
   function createFlow(seed) {
     return {
       mode: 'title',
@@ -3006,37 +3148,41 @@
 
   // Changes row `row` of the settings screen by delta (-1 or 1; Enter counts
   // as 1). With wrap, a mouse click, a value at its last goes to its first.
-  // Switching a sound effect on plays it once as a sample.
+  // A row without a value stays as it is.
   function changeSetting(flow, row, delta, wrap) {
     const st = flow.settings;
-    if (row === 0) {
+    if (row === SKILL_ROW) {
       changeSkill(flow, delta, wrap);
-    } else if (row === 1) {
+    } else if (row === ZOOM_ROW) {
       const next = wrap && st.zoom === ZOOM_MAX ? 0 : clampInt(st.zoom + delta, 0, ZOOM_MAX);
       if (next !== st.zoom) {
         st.zoom = next;
         flow.events.push('menu');
       }
-    } else if (row === 2) {
+    } else if (row === SOUND_ROW) {
       st.sound = !st.sound;
       flow.events.push('menu');
-    } else if (row === 3) {
+    } else if (row === VOLUME_ROW) {
       const next = wrap && st.volume === VOLUME_MAX ? 1 : clampInt(st.volume + delta, 1, VOLUME_MAX);
       if (next !== st.volume) {
         st.volume = next;
         flow.events.push('menu');
       }
-    } else if (row === 4) {
+    } else if (row === SCROLL_ROW) {
       st.scroll = st.scroll === 1 ? 0 : 1;
       flow.events.push('menu');
     } else if (row === LIGHTING_ROW) {
       st.lighting = !st.lighting;
       flow.events.push('menu');
-    } else if (row < SETTINGS_FIXED + SFX.length) {
-      const name = SFX[row - SETTINGS_FIXED];
-      st.sfx[name] = !st.sfx[name];
-      if (st.sfx[name]) flow.events.push(name);
     }
+  }
+
+  // Switches the sound effect of row `row` of the SOUND EFFECTS screen.
+  // Switching it on plays it once as a sample.
+  function toggleEffect(flow, row) {
+    const name = SFX[row];
+    flow.settings.sfx[name] = !flow.settings.sfx[name];
+    if (flow.settings.sfx[name]) flow.events.push(name);
   }
 
   function startGame(flow) {
@@ -3081,14 +3227,18 @@
   // RangeError before anything changes. flow.events is replaced each step.
   // title: a five-row menu (start, difficulty, settings, high scores, about); enter
   // on the first row starts a new game (no tick runs). settings: one row per
-  // setting; left, right and enter change the row, escape goes back.
+  // setting; left, right and enter change the row, escape goes back; enter
+  // opens HOW TO PLAY and SOUND EFFECTS. effects: one switch per sound effect
+  // and BACK; enter on BACK or escape returns to settings.
   // scores and about: enter or escape returns to the title. playing: pause or escape
   // pauses (no tick runs); otherwise exactly one step of the game, enter
   // ignored; then game over ends the game and a cleared level starts the
   // next one. paused: a three-row menu (resume, settings, end game); pause or
   // escape resumes. entry: typed letters and digits make the initials, enter
   // records the score, escape skips. gameover: enter returns to the title
-  // and drops the game. mute flips the master sound switch anywhere but in
+  // and drops the game. intro (the instructions before a first game) and
+  // reminder: enter goes on, and nothing else does anything. howto is the
+  // instructions opened from SETTINGS: enter returns there. mute flips the master sound switch anywhere but in
   // entry; zoom changes the playing view while playing or paused.
   function flowStep(flow, input) {
     const inp = readFlowInput(input);
@@ -3099,7 +3249,10 @@
       moveCursor(flow, inp.menuY, TITLE_ITEMS);
       if (flow.cursor === 1 && inp.menuX !== 0) changeSkill(flow, inp.menuX, false);
       if (inp.enter) {
-        if (flow.cursor === 0) {
+        if (flow.cursor === 0 && flow.firstPlay && !flow.settings.seen) {
+          flow.mode = 'intro';
+          flow.events.push('menu');
+        } else if (flow.cursor === 0) {
           startGame(flow);
         } else if (flow.cursor === 1) {
           changeSkill(flow, 1, true);
@@ -3113,17 +3266,53 @@
           flow.events.push('menu');
         }
       }
+    } else if (flow.mode === 'intro') {
+      if (inp.enter) {
+        flow.settings.seen = true;
+        if (flow.firstPlay && flow.firstPlay.reminder) {
+          flow.mode = 'reminder';
+          flow.events.push('menu');
+        } else {
+          startGame(flow);
+        }
+      }
+    } else if (flow.mode === 'reminder') {
+      if (inp.enter) startGame(flow);
+    } else if (flow.mode === 'howto') {
+      // The instructions from SETTINGS: no reminder, and back to their row.
+      if (inp.enter) {
+        flow.settings.seen = true;
+        flow.mode = 'settings';
+        flow.cursor = HOW_ROW;
+        flow.events.push('menu');
+      }
     } else if (flow.mode === 'settings') {
       moveCursor(flow, inp.menuY, SETTINGS_ITEMS);
-      const last = flow.cursor === SETTINGS_ITEMS - 1;
-      if (inp.escape || (inp.enter && last)) {
+      if (inp.escape || (inp.enter && flow.cursor === BACK_ROW)) {
         flow.mode = flow.back === 'paused' ? 'paused' : 'title';
         flow.cursor = flow.mode === 'paused' ? 1 : 2;
+        flow.events.push('menu');
+      } else if (inp.enter && flow.cursor === HOW_ROW) {
+        flow.mode = 'howto';
+        flow.events.push('menu');
+      } else if (inp.enter && flow.cursor === EFFECTS_ROW) {
+        flow.mode = 'effects';
+        flow.cursor = 0;
         flow.events.push('menu');
       } else if (inp.menuX !== 0) {
         changeSetting(flow, flow.cursor, inp.menuX);
       } else if (inp.enter) {
         changeSetting(flow, flow.cursor, 1, inp.click);
+      }
+    } else if (flow.mode === 'effects') {
+      moveCursor(flow, inp.menuY, SFX.length + 1);
+      const last = flow.cursor === SFX.length;
+      if (inp.escape || (inp.enter && last)) {
+        flow.mode = 'settings';
+        flow.cursor = EFFECTS_ROW;
+        flow.events.push('menu');
+      } else if (!last && (inp.enter || inp.menuX !== 0)) {
+        toggleEffect(flow, flow.cursor);
       }
     } else if (flow.mode === 'scores' || flow.mode === 'about') {
       if (inp.enter || inp.escape) {
@@ -3421,7 +3610,7 @@
   // fired, whether the marker shows, and the last direction aimed at in this
   // game.
   function createMouse() {
-    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null };
+    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null, pressedAt: null, pressedOnGuide: false, pressedMode: null };
   }
 
   // A press released before any tick took it becomes a waiting click, with
@@ -3479,7 +3668,7 @@
     function handle(event) {
       if (event.cancelable) event.preventDefault();
       if (event.type === 'touchstart') {
-        if (touch.guardTicks > 0) return;
+        if (touch.quiet && touch.quiet(event)) return;
         wake();
       }
       const rect = canvas.getBoundingClientRect();
@@ -3611,6 +3800,8 @@
     if (quiet !== 0) text += '.x' + quiet;
     // v0.5.0: a last 'L0' for LIGHTING OFF; ON is the earlier text exactly.
     if (st.lighting === false) text += '.L0';
+    // v0.6.0: a last 'H1' once the instructions have been seen.
+    if (st.seen === true) text += '.H1';
     return text;
   }
 
@@ -3628,7 +3819,10 @@
     const st = defaultSettings();
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
-    // The lighting part comes last, after the initials at parts[6].
+    // The optional parts at the end come after the initials at parts[6]:
+    // the lighting part, then the seen part.
+    const seen = parts.length > 7 && parts[parts.length - 1] === 'H1';
+    if (seen) parts.pop();
     const dark = parts.length > 7 && parts[parts.length - 1] === 'L0';
     if (dark) parts.pop();
     if (parts.length < 7 || parts.length > 9 || parts[0] !== 'v1') return st;
@@ -3655,6 +3849,7 @@
     st.name = name;
     st.scroll = step ? 1 : 0;
     st.lighting = !dark;
+    st.seen = seen;
     return st;
   }
 
@@ -3787,20 +3982,21 @@
       }
       return null;
     }
-    function read(key) {
-      const name = STORE_PREFIX + key;
-      const fromCookie = cookieValue(name);
-      if (fromCookie !== null) return fromCookie;
+    function readLocal(key) {
       try {
         const box = win.localStorage;
         if (box && typeof box.getItem === 'function') {
-          const v = box.getItem(name);
+          const v = box.getItem(STORE_PREFIX + key);
           return typeof v === 'string' ? v : null;
         }
       } catch (err) {
         return null;
       }
       return null;
+    }
+    function read(key) {
+      const fromCookie = cookieValue(STORE_PREFIX + key);
+      return fromCookie !== null ? fromCookie : readLocal(key);
     }
     function write(key, value) {
       const name = STORE_PREFIX + key;
@@ -3816,7 +4012,7 @@
         // No local storage either: the page plays without saving.
       }
     }
-    return { read: read, write: write };
+    return { read: read, readLocal: readLocal, write: write };
   }
 
   // The speaker: one square-wave voice on the page's audio context, made on
@@ -3909,16 +4105,29 @@
     const options = opts || {};
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
-    const touch = { guardTicks: 0 };
+    const touch = {};
     const mouse = createMouse();
     const nav = win.navigator || {};
     const phone = nav.maxTouchPoints > 0 || 'ontouchstart' in win;
     let notice = phone && !/Chrome\/|CriOS/.test(nav.userAgent || '');
+    // v0.6.0 items 5 and 6: where the main pointer is a finger, every load
+    // starts on the "desktop play recommended" screen, which also carries the
+    // browser warning. Nothing of it is saved.
+    let advice = phone && typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches === true;
     let dismissedKey = null;
+    // v0.6.0: a new player is shown the instructions; the touch layout has no reminder.
+    flow.firstPlay = { reminder: !phone };
+    // Keys still down that are used up (on the phone screen or a first-play
+    // screen, or as the Enter that opened SOUND EFFECTS), and the mapped keys
+    // down in play or in a menu, each by its physical key.
+    const spent = new Set();
+    const downKeys = new Set();
     const loop = createLoop();
     const store = createStore(win);
     const speaker = createSpeaker(win);
     flow.settings = decodeSettings(store.read('settings'));
+    // A cookie that can no longer be written is older than local storage: take "seen" from there too.
+    if (!flow.settings.seen) flow.settings.seen = decodeSettings(store.readLocal('settings')).seen;
     flow.scores = decodeScores(store.read('scores'));
     let savedSettings = encodeSettings(flow.settings);
     let savedScores = encodeScores(flow.scores);
@@ -4027,7 +4236,28 @@
     let pointer = null;
     let drawnAt = null;
     // How long a screen that a click leaves ignores clicks, in milliseconds.
+    // v0.6.0: the phone screen and the first-play screens ignore every input that long.
     const QUIET_MS = 500;
+
+    // A screen that any click, tap or new key press leaves.
+    function onGuide() {
+      return flow.mode === 'intro' || flow.mode === 'reminder' || flow.mode === 'howto';
+    }
+
+    // An event's time is on the frames' clock; without one, the last frame's.
+    function timeOf(event) {
+      return Number.isFinite(event.timeStamp) ? event.timeStamp : loop.last;
+    }
+
+    // Whether the screen shown had been drawn for QUIET_MS at time `at`.
+    function rested(at) {
+      return drawnAt !== null && at - drawnAt >= QUIET_MS;
+    }
+
+    // Leaves a first-play screen for input made at time `at`.
+    function goOn(at) {
+      if (rested(at)) clicks.push({ mode: flow.mode, row: null });
+    }
 
     // The menu row at cell (cx, cy) of the screen shown, or null.
     function menuRowAt(cx, cy) {
@@ -4040,8 +4270,9 @@
       } else if (flow.mode === 'paused') {
         const box = pauseBox(shown);
         [row, rows, left, right] = [cy - box.y0 - 3, PAUSE_ITEMS, box.x0 + 1, box.x0 + box.w - 2];
-      } else if (flow.mode === 'settings') {
-        [row, rows, left, right] = [cy - SETTINGS_MENU.y, SETTINGS_ITEMS, SETTINGS_MENU.x, SETTINGS_MENU.right];
+      } else if (flow.mode === 'settings' || flow.mode === 'effects') {
+        const menu = flow.mode === 'settings' ? SETTINGS_MENU : EFFECTS_MENU;
+        [row, rows, left, right] = [menu.lines.indexOf(cy), menu.lines.length, menu.x, menu.right];
       }
       return row >= 0 && row < rows && cx >= left && cx <= right ? row : null;
     }
@@ -4060,7 +4291,7 @@
     // screen that only goes on.
     function menuClick(cx, cy, at) {
       if (flow.mode === 'scores' || flow.mode === 'about' || flow.mode === 'gameover') {
-        if (drawnAt !== null && at - drawnAt >= QUIET_MS) clicks.push({ mode: flow.mode, row: null });
+        goOn(at);
         return;
       }
       const row = menuRowAt(cx, cy);
@@ -4157,7 +4388,7 @@
     }
 
     function drawPhone(view, scale, dpr, whole) {
-      const menu = inPlay() ? null : phoneMenu(flow, view, touch, notice);
+      const menu = inPlay() ? null : advice ? adviceScreen(notice) : phoneMenu(flow, view, touch, notice);
       if (menu && lastMenu && !whole && frameScale === scale &&
           menu.codes.every((code, i) => code === lastMenu.codes[i] && menu.attrs[i] === lastMenu.attrs[i])) return;
       const replace = menu || lastMenu;
@@ -4290,6 +4521,17 @@
         clicks.length = 0;
         moves = [];
         drawnAt = null;
+        // The Enter that opened SOUND EFFECTS changes no switch, also after a lost focus.
+        if (flow.mode === 'effects') {
+          for (const id of ['Enter', 'NumpadEnter']) if (downKeys.has(id)) spent.add(id);
+        }
+        // Nothing made before a first-play screen appeared acts on it.
+        if (onGuide()) clearPresses(keys);
+        else if (mode === 'intro' || mode === 'reminder' || mode === 'howto') {
+          // A key still held when the screens are left does nothing until it is pressed again.
+          for (const id of downKeys) spent.add(id);
+          releaseAll(keys);
+        }
       }
       settleMoves();
       // The touch SETTINGS screen has no LIGHTING row: its cursor steps over it.
@@ -4299,15 +4541,7 @@
       if (flow.game !== game) mouse.aim = null;
       // A click waits only for the board it was made on.
       if (flow.mode !== 'playing' || flow.game !== game || flow.game.level !== level || flow.events.includes('lifeLost')) mouse.clicks.length = 0;
-      if (mode !== flow.mode) {
-        touch.reset();
-        // Ignore follow-up fire taps for half a second on each end screen.
-        touch.guardTicks = flow.mode === 'entry' || flow.mode === 'gameover' ? RULES.tickHz / 2 : 0;
-      } else if (mode === 'playing' && (level !== flow.game.level || flow.events.includes('lifeLost'))) {
-        touch.reset();
-      } else if (touch.guardTicks > 0) {
-        touch.guardTicks--;
-      }
+      if (mode !== flow.mode || (mode === 'playing' && (level !== flow.game.level || flow.events.includes('lifeLost')))) touch.reset();
       if (flow.mode === 'entry' && (mode !== 'entry' || keyboard)) {
         touch.slots = flow.entry.padEnd(RULES.nameLength, '_').split('');
       }
@@ -4353,7 +4587,8 @@
       const cell = cellAt(x, y);
       if (!cell) return null;
       const { cx, cy } = cell;
-      if (notice) return 'notice';
+      if (notice || advice) return 'notice';
+      if (onGuide()) return 'go';
       if (flow.mode === 'playing') return cy === 0 ? 'hud' : 'field';
       const link = linkAt(cx, cy, true);
       if (link) return link;
@@ -4477,8 +4712,10 @@
       dropClicks(mouse);
     }
 
+    // Leaves the phone screen or the title notice; one press leaves both.
     function dismissNotice() {
       notice = false;
+      advice = false;
       touch.reset();
       draw(false);
     }
@@ -4486,6 +4723,7 @@
     function activate(target) {
       touch.active = true;
       if (target === 'notice') dismissNotice();
+      else if (target === 'go') clicks.push({ mode: flow.mode, row: null });
       else if (target === PROFILE_LINK || target === ACODER_LINK) openLink(target);
       else if (target === 'field') touch.shots++;
       else if (target !== 'blank') touch.actions.push(target);
@@ -4495,18 +4733,32 @@
       if (!event || fromTouch(event)) return;
       const fired = mouse.fired;
       mouse.fired = false;
+      // When the button went down, if the page saw it.
+      const pressedAt = mouse.pressedAt;
+      mouse.pressedAt = null;
+      const begunOnGuide = mouse.pressedOnGuide;
+      mouse.pressedOnGuide = false;
+      const pressedMode = mouse.pressedMode;
+      mouse.pressedMode = null;
+      // A press begun on the phone screen or a first-play screen acts on no screen after it.
+      if (begunOnGuide && !advice && !onGuide()) return;
+      // Nor does a press begun elsewhere act on SOUND EFFECTS.
+      if (flow.mode === 'effects' && pressedMode !== null && pressedMode !== 'effects') return;
       speaker.wake();
       const cell = cellAt(event.offsetX, event.offsetY);
       if (!cell) return;
-      if (notice) return dismissNotice();
+      // The phone screen's half second counts from when the button went down.
+      if (advice && !rested(pressedAt === null ? timeOf(event) : pressedAt)) return;
+      if (notice || advice) return dismissNotice();
+      // A press from before the quiet time ended does not count.
+      if (onGuide()) return goOn(pressedAt === null ? timeOf(event) : pressedAt);
       const { cx, cy } = cell;
       const link = linkAt(cx, cy);
       if (link) openLink(link);
       // Item 20: a mouse works the menus of the desktop layout. A link only
       // opens, and a press that fired in play is not a menu click.
       else if (!phone && !fired && (!event.pointerType || event.pointerType === 'mouse')) {
-        // An event's time is on the frames' clock; without one, the last frame's.
-        menuClick(cx, cy, Number.isFinite(event.timeStamp) ? event.timeStamp : loop.last);
+        menuClick(cx, cy, timeOf(event));
       }
       if (!inPlay() || cy !== 0) return;
       if (phone) {
@@ -4518,6 +4770,13 @@
       if (!fired && onPauseHint(cx, cy)) keys.pressed.push('Pause');
     }
 
+    // A touch that starts too soon on the phone screen or a first-play screen
+    // is dropped, and so is one on the initials and game-over screens, so
+    // follow-up fire taps do not pass them. The time runs from the first draw,
+    // not in ticks, which a late frame runs before the screen shows.
+    touch.quiet = function (event) {
+      return (advice || onGuide() || flow.mode === 'entry' || flow.mode === 'gameover') && !rested(timeOf(event));
+    };
     bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);
     draw(true);
@@ -4531,25 +4790,66 @@
       speaker.wake();
       touch.active = false;
       const key = event.code || event.key;
-      if (notice || (dismissedKey !== null && dismissedKey === key)) {
-        if (notice) {
+      // A key held while the page loads, one that goes down in the first half
+      // second, or a browser shortcut does not leave the phone screen. A key
+      // seen there stays used until it goes up.
+      if (advice) {
+        spent.add(physicalKey(event));
+        if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
+        if (event.repeat === true || !rested(timeOf(event))) {
+          if (event.preventDefault) event.preventDefault();
+          return;
+        }
+      }
+      if (notice || advice || (dismissedKey !== null && dismissedKey === key)) {
+        if (notice || advice) {
           dismissedKey = key;
           dismissNotice();
         }
         if (event.preventDefault) event.preventDefault();
         return;
       }
+      // A key used on a first-play screen, or held when one was left, stays
+      // used until it goes up. It is told by its place on the keyboard, or by
+      // its mapped name when the event has none: two keys can share a name.
+      const id = physicalKey(event);
+      if (event.repeat === true && spent.has(id)) {
+        if (event.preventDefault) event.preventDefault();
+        return;
+      }
+      if (onGuide()) return guideKey(event, id);
+      spent.delete(id);
       hideMarker(event);
-      if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
+      if (!pressKey(keys, event)) return;
+      downKeys.add(id);
+      if (typeof event.preventDefault === 'function') event.preventDefault();
     });
+    function physicalKey(event) {
+      return event.code || keyName(event) || event.key;
+    }
+    // Any new key press leaves a first-play screen. A shortcut is left to the
+    // browser, and a repeat or a key already held is not new.
+    function guideKey(event, id) {
+      if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
+      const name = keyName(event);
+      if (name !== null && event.preventDefault) event.preventDefault();
+      if (event.repeat === true) return;
+      spent.add(id);
+      if (name !== null && keys.held[name] === true) return;
+      goOn(timeOf(event));
+    }
     win.addEventListener('keyup', function (event) {
       if ((event.code || event.key) === dismissedKey) dismissedKey = null;
+      const id = physicalKey(event);
+      spent.delete(id);
+      downKeys.delete(id);
       releaseKey(keys, event);
     });
     win.addEventListener('blur', function () {
       touch.reset();
       dismissedKey = null;
       releaseAll(keys);
+      downKeys.clear();
       mouse.held = false;
       dropClicks(mouse);
       clicks.length = 0;
@@ -4560,7 +4860,17 @@
         draw(false);
       }
     });
-    if (typeof canvas.addEventListener === 'function') canvas.addEventListener('click', onClick);
+    if (typeof canvas.addEventListener === 'function') {
+      canvas.addEventListener('click', onClick);
+      // When the primary button went down, on either layout: a click counts
+      // from there on a first-play screen.
+      canvas.addEventListener('mousedown', function (event) {
+        if (event.button !== 0) return;
+        mouse.pressedAt = timeOf(event);
+        mouse.pressedOnGuide = advice || onGuide();
+        mouse.pressedMode = flow.mode;
+      });
+    }
     // Mouse aim belongs to the desktop layout.
     if (!phone && typeof canvas.addEventListener === 'function') {
       canvas.addEventListener('pointerdown', onPointerDown);

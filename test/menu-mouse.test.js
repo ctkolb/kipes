@@ -28,7 +28,8 @@ function surface(options, storage) {
 }
 
 const TITLE_Y = 11;
-const SETTINGS_Y = 3;
+// v0.6.0 amendment 1: the line of each SETTINGS row.
+const SETTINGS_LINES = [4, 6, 7, 8, 9, 10, 11, 12, 14];
 const pauseRows = () => ({ x: Math.floor((80 - 24) / 2), y: Math.floor((25 - 7) / 2) + 3 });
 const shows = (p) => p.picture(api.screenFor(p.flow, { cols: 80, rows: 25 }), 1);
 
@@ -138,33 +139,37 @@ test('20: the pause menu is pointed at and clicked inside its box', () => {
 test('20: SETTINGS rows are pointed at from column 20 to 55 and clicked', () => {
   const p = onTitle(2);
   assert.equal(p.flow.mode, 'settings');
-  for (let row = 19; row >= 0; row--) {
+  for (let row = 8; row >= 0; row--) {
     for (const x of [20, 55]) {
-      p.move(x, SETTINGS_Y + row);
+      p.move(x, SETTINGS_LINES[row]);
       p.tick();
       assert.equal(p.flow.cursor, row, x + ',' + row);
     }
   }
   shows(p);
-  for (const [x, y] of [[19, 5], [56, 5], [58, 9], [30, 2], [30, 23]]) {
+  for (const [x, y] of [[19, 8], [56, 8], [58, 10], [30, 2], [30, 24]]) {
     p.choose(x, y);
     assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', 0], 'outside: ' + x + ',' + y);
   }
   assert.equal(p.flow.settings.skill, 1);
-  p.choose(30, 8);
+  p.choose(30, 12);
   assert.equal(p.flow.settings.lighting, false);
   assert.deepEqual(p.flow.events, ['menu']);
-  p.choose(30, 9);
+  p.choose(30, 10); // v0.6.0 amendment 1: the switches are on their own screen
+  assert.equal(p.flow.mode, 'effects');
+  p.choose(30, 4);
   assert.equal(p.flow.settings.sfx.fire, false);
-  p.choose(30, 9);
+  p.choose(30, 4);
   assert.deepEqual(p.flow.events, ['fire']);
-  p.choose(30, 22);
+  p.choose(30, 18);
+  assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', 5]);
+  p.choose(30, 14);
   assert.deepEqual([p.flow.mode, p.flow.cursor], ['title', 2]);
 });
 
 test('20: a click on a value row at its last value wraps; keys and Enter stop there', () => {
   const p = onTitle(2);
-  const cases = [[3, 'skill', 2, 0], [4, 'zoom', 8, 0], [6, 'volume', 5, 1]];
+  const cases = [[6, 'skill', 2, 0], [7, 'zoom', 8, 0], [9, 'volume', 5, 1]];
   for (const [y, key, last, first] of cases) {
     p.flow.settings[key] = last;
     p.move(30, y);
@@ -295,13 +300,13 @@ test('20, 12: only a mouse works the menus, and the touch layout is as before', 
 
 test('20: a later move owns the highlight after a click or a key that still waits', () => {
   const p = onTitle(2);
-  p.click(30, 8);
-  p.move(30, 7);
+  p.click(30, 12); // v0.6.0 amendment 1: LIGHTING
+  p.move(30, 11);
   p.tick();
   assert.equal(p.flow.settings.lighting, false, 'the click acts on the row clicked');
-  assert.equal(p.flow.cursor, 4, 'the later move');
+  assert.equal(p.flow.cursor, 6, 'the later move');
   p.tick();
-  assert.equal(p.flow.cursor, 4, 'a still pointer keeps it');
+  assert.equal(p.flow.cursor, 6, 'a still pointer keeps it');
 
   const q = surface();
   q.events.keydown({ key: 'ArrowDown' });
@@ -337,13 +342,13 @@ test('20: a key acts on the row highlighted when it was made, not on a later mov
 
 test('20: a move made after a click keeps the highlight past a key that goes first', () => {
   const p = onTitle(2);
-  p.click(30, 8);
-  p.move(30, 7);
+  p.click(30, 12);
+  p.move(30, 11);
   p.events.keydown({ key: 'm' });
   p.tick();
-  assert.deepEqual([p.flow.settings.sound, p.flow.cursor], [false, 4]);
+  assert.deepEqual([p.flow.settings.sound, p.flow.cursor], [false, 6]);
   p.tick();
-  assert.deepEqual([p.flow.settings.lighting, p.flow.cursor], [false, 4]);
+  assert.deepEqual([p.flow.settings.lighting, p.flow.cursor], [false, 6]);
 
   // An arrow made after the move moves on from it.
   const q = surface();

@@ -6,6 +6,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const game = require('../src/game.js');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 function lcg(seed) {
   let s = seed >>> 0;
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0);
@@ -217,7 +220,7 @@ function fakeWindow(opts) {
 
 test('boot sizes the canvas in whole device pixels, disables smoothing and paints the title', () => {
   const f = fakeWindow({ w: 1280, h: 800, dpr: 1, withHost: true });
-  game.boot(f.win);
+  returning(game.boot(f.win));
   assert.equal(f.canvas.width, 1280);
   assert.equal(f.canvas.height, 800);
   assert.equal(f.canvas.style.width, '1280px');
@@ -233,7 +236,7 @@ test('boot sizes the canvas in whole device pixels, disables smoothing and paint
 
 test('boot on a 2x display keeps the canvas in device pixels and CSS size at half', () => {
   const f = fakeWindow({ w: 640, h: 400, dpr: 2, withHost: false });
-  game.boot(f.win);
+  returning(game.boot(f.win));
   assert.equal(f.canvas.width, 1280);
   assert.equal(f.canvas.height, 800);
   assert.equal(f.canvas.style.width, '640px');
@@ -243,7 +246,7 @@ test('boot on a 2x display keeps the canvas in device pixels and CSS size at hal
 
 test('boot repaints at a new scale when the window is resized', () => {
   const f = fakeWindow({ w: 1280, h: 800, dpr: 1, withHost: true });
-  game.boot(f.win);
+  returning(game.boot(f.win));
   assert.equal(typeof f.listeners.resize, 'function');
   f.win.innerWidth = 640;
   f.win.innerHeight = 400;
@@ -298,7 +301,7 @@ function openRoomRows(w, h) {
 // Starts a game through the page with the Enter key, then swaps in an open room so moves are predictable.
 function started(seed) {
   const f = liveWindow();
-  const h = game.boot(f.win, { seed: seed === undefined ? 5 : seed });
+  const h = returning(game.boot(f.win, { seed: seed === undefined ? 5 : seed }));
   f.frame(0);
   f.down('Enter');
   f.up('Enter');
@@ -313,7 +316,7 @@ function started(seed) {
 test('S7-INT1: boot returns the live flow, keys and loop, and listens for keydown, keyup, blur and resize', () => {
   needLive();
   const f = liveWindow();
-  const h = game.boot(f.win, { seed: 1 });
+  const h = returning(game.boot(f.win, { seed: 1 }));
   assert.equal(h.flow.mode, 'title');
   assert.equal(h.flow.game, null);
   for (const type of ['keydown', 'keyup', 'blur', 'resize']) assert.equal(typeof f.listeners[type], 'function', type);
@@ -331,7 +334,7 @@ test('S7-INT1: boot returns the live flow, keys and loop, and listens for keydow
 test('S7-IN6: a key event without preventDefault is still handled and never throws', () => {
   needLive();
   const f = liveWindow();
-  const h = game.boot(f.win, { seed: 1 });
+  const h = returning(game.boot(f.win, { seed: 1 }));
   f.listeners.keydown({ key: 'Enter' });
   assert.equal(h.keys.edge, true);
 });
@@ -339,7 +342,7 @@ test('S7-IN6: a key event without preventDefault is still handled and never thro
 test('S7-INT1: every frame asks for the next one, and a quiet title is not repainted', () => {
   needLive();
   const f = liveWindow();
-  game.boot(f.win, { seed: 1 });
+  returning(game.boot(f.win, { seed: 1 }));
   f.frame(0);
   for (let i = 0; i < 10; i++) f.ticks(1);
   assert.equal(f.frames.length, 1, 'exactly one frame is pending after each frame');
@@ -349,7 +352,7 @@ test('S7-INT1: every frame asks for the next one, and a quiet title is not repai
 test('S7-INT1: Enter on the title starts a game from the given seed and paints the playing screen with its HUD', () => {
   needLive();
   const f = liveWindow();
-  const h = game.boot(f.win, { seed: 7 });
+  const h = returning(game.boot(f.win, { seed: 7 }));
   // v0.5.0 item 10: lighting is on by default; this test compares the unlit picture.
   h.flow.settings.lighting = false;
   f.frame(0);
@@ -367,7 +370,7 @@ test('S7-INT1: Enter on the title starts a game from the given seed and paints t
 test('S7-INT1: without opts the page seeds itself and still starts a game', () => {
   needLive();
   const f = liveWindow();
-  const h = game.boot(f.win);
+  const h = returning(game.boot(f.win));
   f.frame(0);
   f.down('Enter');
   f.ticks(1);
@@ -442,7 +445,7 @@ test('S7-IN2, S7-INT1: Space held fires in the facing direction, one shot per ti
 test('S7-IN4, S7-INT1: a held Enter starts the game once; it cannot skip the game-over screen or restart from the title', () => {
   needLive();
   const f = liveWindow();
-  const h = game.boot(f.win, { seed: 3 });
+  const h = returning(game.boot(f.win, { seed: 3 }));
   f.frame(0);
   f.down('Enter');
   for (let i = 0; i < 5; i++) f.down('Enter', { repeat: true });
@@ -479,7 +482,7 @@ test('S7-IN4, S7-INT1: a held Enter starts the game once; it cannot skip the gam
 test('S7-IN4, S7-INT1: an Enter pressed and released between two frames still starts the game', () => {
   needLive();
   const f = liveWindow();
-  const h = game.boot(f.win, { seed: 3 });
+  const h = returning(game.boot(f.win, { seed: 3 }));
   f.frame(0);
   f.down('Enter');
   f.up('Enter');
@@ -490,7 +493,7 @@ test('S7-IN4, S7-INT1: an Enter pressed and released between two frames still st
 test('S7-IN6: mapped keys are prevented so the page does not scroll; other keys and modified keys are left alone (CTL-8)', () => {
   needLive();
   const f = liveWindow();
-  game.boot(f.win, { seed: 1 });
+  returning(game.boot(f.win, { seed: 1 }));
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', 'q', 'e', 'z', 'c',
     'Escape', 'p', 'm', '+', '-', 'w', 'a', 's', 'd']) {
     assert.equal(f.down(key).prevented, true, key + ' keydown is prevented');
@@ -563,7 +566,7 @@ test('S7-IN7: losing window focus releases every held key', () => {
 test('S7-IN7: blur discards a pending Enter edge, so the title stays and the game does not start', () => {
   needLive();
   const f = liveWindow();
-  const h = game.boot(f.win, { seed: 1 });
+  const h = returning(game.boot(f.win, { seed: 1 }));
   f.frame(0);
   f.down('Enter');
   f.listeners.blur();
@@ -609,7 +612,7 @@ test('S7-INT1: a resize while playing repaints the current screen at the new sca
 test('S7-INT1: the whole cycle title, playing, game over, title runs through the page keys only', () => {
   needLive();
   const f = liveWindow();
-  const h = game.boot(f.win, { seed: 11 });
+  const h = returning(game.boot(f.win, { seed: 11 }));
   f.frame(0);
   const modes = [h.flow.mode];
   f.down('Enter'); f.up('Enter'); f.ticks(1); modes.push(h.flow.mode);
@@ -624,7 +627,7 @@ test('S7-INT1: the whole cycle title, playing, game over, title runs through the
 test('S7-INT1: a window without requestAnimationFrame still boots, draws the title and listens for keys', () => {
   needLive();
   const f = fakeWindow({ w: 1280, h: 800, dpr: 1, withHost: true });
-  const h = game.boot(f.win, { seed: 1 });
+  const h = returning(game.boot(f.win, { seed: 1 }));
   assert.equal(f.ctxCalls.length, 1);
   assert.equal(h.flow.mode, 'title');
   assert.equal(typeof f.listeners.keydown, 'function');
@@ -652,7 +655,7 @@ test('D-9: an arrow held for the game does not move the pause menu, and keys typ
 
   // Typed faster than the page ticks: start, pause, down, down, Enter.
   const t = liveWindow();
-  const page = game.boot(t.win, { seed: 3 });
+  const page = returning(game.boot(t.win, { seed: 3 }));
   t.frame(0);
   for (const key of ['Enter', 'Escape', 'ArrowDown', 'ArrowDown', 'Enter']) {
     t.down(key);

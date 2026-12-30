@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 test('Title keeps the first four rows, their actions and the saved best score', () => {
   const labels = ['START GAME', 'DIFFICULTY', 'SETTINGS', 'HIGH SCORES'];
   for (const [i, label] of labels.entries()) {
@@ -38,7 +41,7 @@ test('Desktop clicks outside the HUD leave input alone and the pause hint toggle
     document: { body: { appendChild() {} }, getElementById: () => null, createElement: () => canvas },
     addEventListener() {}, open() { assert.fail('unexpected navigation'); },
   };
-  const { flow, keys } = api.boot(win, { seed: 7 });
+  const { flow, keys } = returning(api.boot(win, { seed: 7 }));
   const click = (offsetX, offsetY) => events.click({ offsetX, offsetY });
   const before = JSON.stringify({ flow, keys });
   click(1, 1);

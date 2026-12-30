@@ -386,25 +386,21 @@ test('12: the touch layout is never lit', () => {
 
 // ---- the setting (item 10, brief revision 4) ----
 
-const LIGHTING_ROW = 5;
+const LIGHTING_ROW = 7; // v0.6.0 amendment 1
 const rowText = (b, y) => Array.from({ length: b.cols }, (_, x) => String.fromCharCode(api.get(b, x, y).code)).join('');
 
-test('10: LIGHTING is row 8, on by default; SOUND EFFECTS sits beside the first effect and no other row moves', () => {
+test('10: LIGHTING is row 12, on by default, between SCROLL and BACK', () => {
   const st = api.defaultSettings();
   assert.equal(st.lighting, true);
   const b = api.settingsScreen(st, LIGHTING_ROW, { cols: 80, rows: 25 }, true);
-  assert.match(rowText(b, 7), /SCROLL\s+SMOOTH/);
-  assert.match(rowText(b, 8), /\x10 LIGHTING\s+\x11 ON \x10/);
-  assert.match(rowText(b, 9), /SHOT FIRED\s+ON/);
-  assert.equal(rowText(b, 9).indexOf('SOUND EFFECTS'), 58);
-  assert.equal(api.get(b, 58, 9).attr, api.attr(11, 0));
-  assert.ok(!rowText(b, 8).includes('SOUND EFFECTS'));
-  assert.match(rowText(b, 21), /POWER-UP/);
-  assert.match(rowText(b, 22), /BACK/);
+  assert.match(rowText(b, 11), /SCROLL\s+SMOOTH/); // v0.6.0 amendment 1
+  assert.match(rowText(b, 12), /\x10 LIGHTING\s+\x11 ON \x10/);
+  assert.match(rowText(b, 14), /BACK/);
+  assert.equal(rowText(b, 13).slice(2, 78).trim(), '');
   st.lighting = false;
   const off = api.settingsScreen(st, 0);
-  assert.match(rowText(off, 8), /LIGHTING\s+OFF/);
-  assert.equal(api.get(off, 46, 8).attr, api.attr(8, 0));
+  assert.match(rowText(off, 12), /LIGHTING\s+OFF/);
+  assert.equal(api.get(off, 46, 12).attr, api.attr(8, 0));
 });
 
 test('10: left, right and Enter flip LIGHTING with a blip, and the rows around it keep their own', () => {
@@ -422,10 +418,7 @@ test('10: left, right and Enter flip LIGHTING with a blip, and the rows around i
   assert.equal(f.settings.sfx.fire, true);
   api.flowStep(f, { menuY: 1 });
   api.flowStep(f, { enter: true });
-  assert.equal(f.settings.sfx.fire, false, 'the next row is the first effect');
-  for (let i = 0; i < 13; i++) api.flowStep(f, { menuY: 1 });
-  api.flowStep(f, { enter: true });
-  assert.equal(f.mode, 'title', 'BACK is last');
+  assert.equal(f.mode, 'title', 'the next row is BACK'); // v0.6.0 amendment 1
 });
 
 test('10: LIGHTING OFF is saved as a last part; ON leaves every saved text as before, and old texts load with it on', () => {
@@ -485,15 +478,16 @@ test('10, 12: the touch SETTINGS screen keeps its rows: no LIGHTING, and the cur
   p.key('ArrowDown'); p.key('ArrowDown'); p.key('Enter');
   const seen = [];
   const pictures = [];
-  for (let i = 0; i < 19; i++) {
+  // v0.6.0 amendment 1: eight rows; the sound switches have their own screen.
+  for (let i = 0; i < 8; i++) {
     seen.push(p.flow.cursor);
     pictures.push(Buffer.from(p.canvas.data).toString('base64'));
     p.key('ArrowDown');
   }
-  assert.deepEqual(seen, [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
-  assert.equal(p.flow.cursor, 0, 'nineteen rows as before');
-  assert.equal(new Set(pictures).size, 19, 'each press moves the highlight');
-  for (let i = 18; i >= 0; i--) {
+  assert.deepEqual(seen, [0, 1, 2, 3, 4, 5, 6, 8]);
+  assert.equal(p.flow.cursor, 0, 'eight rows');
+  assert.equal(new Set(pictures).size, 8, 'each press moves the highlight');
+  for (let i = 7; i >= 0; i--) {
     p.key('ArrowUp');
     assert.equal(p.flow.cursor, seen[i]);
   }

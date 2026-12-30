@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 // Instrument the glyph loop without adding a counter to the shipping script.
 function display(cols = 80, rows = 25, source = readFileSync(require.resolve('../src/game.js'), 'utf8')) {
   const stats = { cells: 0, puts: [] };
@@ -32,7 +35,7 @@ function display(cols = 80, rows = 25, source = readFileSync(require.resolve('..
     ImageData: class { constructor(data) { this.data = data; } },
     addEventListener: listen, requestAnimationFrame(fn) { events.frame = fn; },
   };
-  const { flow } = mod.exports.boot(win, { seed: 42 });
+  const { flow } = returning(mod.exports.boot(win, { seed: 42 }));
   function frame(ms) {
     stats.cells = 0;
     stats.puts = [];

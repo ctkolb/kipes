@@ -8,6 +8,9 @@ const assert = require('node:assert/strict');
 
 const api = require('../src/game.js');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 const entry = (name, score, level, skill) => ({ name: name, score: score, level: level, skill: skill });
 
 // A window with a cookie jar and local storage that behave like a browser's.
@@ -51,7 +54,7 @@ function fakeStorageWindow(opts) {
 
 test('D-9 store: default settings are NORMAL, automatic font size, sound on at volume 3 and every effect on', () => {
   const st = api.defaultSettings();
-  assert.deepEqual(Object.keys(st).sort(), ['lighting', 'name', 'scroll', 'sfx', 'skill', 'sound', 'volume', 'zoom']); // v0.2.1: SCROLL joins the settings; v0.5.0 item 10: LIGHTING
+  assert.deepEqual(Object.keys(st).sort(), ['lighting', 'name', 'scroll', 'seen', 'sfx', 'skill', 'sound', 'volume', 'zoom']); // v0.2.1: SCROLL joins the settings; v0.5.0 item 10: LIGHTING; v0.6.0 item 4: seen
   assert.deepEqual([st.skill, st.zoom, st.sound, st.volume, st.name, st.scroll], [1, 0, true, 3, '', 0]);
   assert.deepEqual(Object.keys(st.sfx), api.SFX);
   assert.ok(api.SFX.every((name) => st.sfx[name] === true));
@@ -256,7 +259,7 @@ function pageWindow(saved) {
 
 test('D-9 store: the page loads saved settings and scores at boot', () => {
   const f = pageWindow({ settings: 'v1.2.4.0.5.2046.CTK', scores: 'CTK.9000.7.2|AB.4500.3.1' });
-  const h = api.boot(f.win, { seed: 1 });
+  const h = returning(api.boot(f.win, { seed: 1 }));
   assert.equal(h.flow.settings.skill, 2);
   assert.equal(h.flow.settings.zoom, 4);
   assert.equal(h.flow.settings.sound, false);
@@ -269,14 +272,14 @@ test('D-9 store: the page loads saved settings and scores at boot', () => {
 
 test('D-9 store: a page with damaged saved data boots on the defaults', () => {
   const f = pageWindow({ settings: 'nonsense', scores: '|||x' });
-  const h = api.boot(f.win, { seed: 1 });
+  const h = returning(api.boot(f.win, { seed: 1 }));
   assert.deepEqual(h.flow.settings, api.defaultSettings());
   assert.deepEqual(h.flow.scores, []);
 });
 
 test('D-9 store: a changed setting is saved on the tick it changes, and a quiet tick writes nothing', () => {
   const f = pageWindow();
-  const h = api.boot(f.win, { seed: 1 });
+  const h = returning(api.boot(f.win, { seed: 1 }));
   f.tick(1);
   f.tick(5);
   assert.equal(f.writes.length, 0);
@@ -295,19 +298,19 @@ test('D-9 store: a changed setting is saved on the tick it changes, and a quiet 
 
 test('SCL-5 store: the page loads a saved STEP, and a SCROLL change made in the settings is saved at once', () => {
   const f = pageWindow({ settings: 'v1.1.0.1.3.2047..1' });
-  const h = api.boot(f.win, { seed: 1 });
+  const h = returning(api.boot(f.win, { seed: 1 }));
   assert.equal(h.flow.settings.scroll, 1);
   assert.equal(f.writes.length, 0);
   const g = pageWindow({ settings: 'v1.1.0.1.3.2047.' });
-  const k = api.boot(g.win, { seed: 1 });
+  const k = returning(api.boot(g.win, { seed: 1 }));
   assert.equal(k.flow.settings.scroll, 0, 'a v0.2.0 value loads with SMOOTH');
   g.tick(1);
   g.key('ArrowDown');
   g.key('ArrowDown');
   g.key('Enter');
   assert.equal(k.flow.mode, 'settings');
-  for (let i = 0; i < 4; i++) g.key('ArrowDown');
-  assert.equal(k.flow.cursor, 4);
+  for (let i = 0; i < 6; i++) g.key('ArrowDown'); // v0.6.0 amendment 1
+  assert.equal(k.flow.cursor, 6);
   g.key('ArrowRight');
   assert.equal(k.flow.settings.scroll, 1);
   assert.equal(g.box.get('mazearcade_settings'), 'v1.1.0.1.3.2047..1');
@@ -317,7 +320,7 @@ test('SCL-5 store: the page loads a saved STEP, and a SCROLL change made in the 
 
 test('D-9 store: a high score entered through the page keys is saved and is there on the next visit', () => {
   const f = pageWindow();
-  const h = api.boot(f.win, { seed: 4 });
+  const h = returning(api.boot(f.win, { seed: 4 }));
   f.tick(1);
   f.key('Enter');
   assert.equal(h.flow.mode, 'playing');
@@ -339,7 +342,7 @@ test('D-9 store: a high score entered through the page keys is saved and is ther
 
   const again = pageWindow();
   for (const [k, v] of f.jar) again.jar.set(k, v);
-  const next = api.boot(again.win, { seed: 9 });
+  const next = returning(api.boot(again.win, { seed: 9 }));
   assert.deepEqual(next.flow.scores, [entry('CT7', 730, 1, 1)]);
   assert.equal(next.flow.settings.name, 'CT7');
 });
@@ -369,7 +372,7 @@ test('item 17: a literal v0.2.0 text and both literal v0.2.1 texts (SMOOTH and S
 test('item 17: the page boots from literal v0.2.0 and v0.2.1 settings and scores: every field as saved, the new switch on, nothing written back', () => {
   for (const [text, scroll] of [[V020, 0], [V021_STEP, 1]]) {
     const f = pageWindow({ settings: text, scores: 'CTK.9000.7.2|AB.4500.3.1' });
-    const h = api.boot(f.win, { seed: 1 });
+    const h = returning(api.boot(f.win, { seed: 1 }));
     assert.deepEqual([h.flow.settings.skill, h.flow.settings.zoom, h.flow.settings.sound, h.flow.settings.volume, h.flow.settings.name, h.flow.settings.scroll], [2, 4, false, 5, 'CTK', scroll]);
     assert.equal(h.flow.settings.sfx.fire, false);
     assert.equal(h.flow.settings.sfx.shooterFire, true);
@@ -450,7 +453,7 @@ test('item 17: the page loads legacy settings and scores, persists POWER-UP off,
   for (const [saved, scroll] of [[V020, 0], [V021_STEP, 1]]) {
     const scores = 'CTK.9000.7.2|AB.4500.3.1';
     const f = pageWindow({ settings: saved, scores });
-    const h = api.boot(f.win, { seed: 1 });
+    const h = returning(api.boot(f.win, { seed: 1 }));
     const st = h.flow.settings;
     assert.deepEqual([st.skill, st.zoom, st.sound, st.volume, st.name, st.scroll], [2, 4, false, 5, 'CTK', scroll]);
     assert.deepEqual([st.sfx.fire, st.sfx.shooterFire, st.sfx.powerUp], [false, true, true]);
@@ -459,13 +462,15 @@ test('item 17: the page loads legacy settings and scores, persists POWER-UP off,
     assert.equal(f.writes.length, 0);
     for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) f.key(key);
     assert.equal(h.flow.mode, 'settings');
-    for (let i = 0; i < 18; i++) f.key('ArrowDown'); // v0.5.0 item 10: one row further down
-    assert.equal(h.flow.cursor, 18);
+    for (let i = 0; i < 5; i++) f.key('ArrowDown'); // v0.6.0 amendment 1
+    f.key('Enter');
+    for (let i = 0; i < 12; i++) f.key('ArrowDown');
+    assert.equal(h.flow.cursor, 12);
     f.key('Enter');
     assert.equal(st.sfx.powerUp, false);
     assert.equal(f.box.get('mazearcade_settings'), saved + '.x2');
     const next = pageWindow({ settings: saved + '.x2', scores });
-    assert.equal(api.boot(next.win, { seed: 1 }).flow.settings.sfx.powerUp, false);
+    assert.equal(returning(api.boot(next.win, { seed: 1 })).flow.settings.sfx.powerUp, false);
     f.key('Enter');
     assert.equal(st.sfx.powerUp, true);
     assert.equal(f.box.get('mazearcade_settings'), saved);
@@ -476,14 +481,16 @@ test('item 17: the page loads legacy settings and scores, persists POWER-UP off,
 
 test('item 17: the page saves HUNTER FIRES off with the xN ending and the v0.2.1 text again when it is on', () => {
   const f = pageWindow({ settings: V020 });
-  const h = api.boot(f.win, { seed: 1 });
+  const h = returning(api.boot(f.win, { seed: 1 }));
   f.tick(1);
   f.key('ArrowDown');
   f.key('ArrowDown');
   f.key('Enter');
   assert.equal(h.flow.mode, 'settings');
-  for (let i = 0; i < 17; i++) f.key('ArrowDown'); // v0.5.0 item 10
-  assert.equal(h.flow.cursor, 17);
+  for (let i = 0; i < 5; i++) f.key('ArrowDown'); // v0.6.0 amendment 1
+  f.key('Enter');
+  for (let i = 0; i < 11; i++) f.key('ArrowDown');
+  assert.equal(h.flow.cursor, 11);
   f.key('Enter');
   assert.equal(h.flow.settings.sfx.shooterFire, false);
   assert.equal(f.box.get('mazearcade_settings'), 'v1.2.4.0.5.2046.CTK.x1');

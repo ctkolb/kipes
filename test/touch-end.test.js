@@ -34,9 +34,9 @@ for (const score of [50, 0]) {
     assert.equal(p.flow.mode, mode);
     idle(p, 7);
     // Begins on tick 14 and ends after tick 15. It must never be queued.
-    p.send('touchstart', 0, [1, 524, 344]);
+    p.send('touchstart', p.now(), [1, 524, 344]); // v0.6.0 item 7
     idle(p, 2);
-    p.send('touchend', 67, [1, 524, 344]);
+    p.send('touchend', p.now(), [1, 524, 344]);
     p.tick();
     assert.equal(p.flow.mode, mode);
     assert.equal(p.bytes(), before);

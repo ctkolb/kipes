@@ -11,7 +11,8 @@ const read = (path) => readFileSync(require.resolve('../' + path), 'utf8');
 
 test('15: D-17 holds brief revisions 3 and 4 verbatim and the later S1 decisions', () => {
   const doc = read('docs/decisions.md');
-  const entry = doc.split(/^## D-17 — 2026-12-29 — .*$/m)[1];
+  // v0.6.0 item 10: the entry ends where the next decision begins.
+  const entry = doc.split(/^## D-17 — 2026-12-29 — .*$/m)[1].split(/^## D-\d+ /m)[0];
   assert.ok(entry, 'dated D-17');
   const hashes = [...entry.matchAll(/^```text\n([\s\S]*?)^```$/gm)].map((m) => createHash('sha256').update(m[1]).digest('hex'));
   assert.deepEqual(hashes, [
@@ -34,8 +35,8 @@ test('15: fidelity completes the v0.5.0 rules and reconciliation with lighting a
   assert.match(rec, /\*\*S2, [\s\S]*NOT_CHECKED[\s\S]*phone/);
 });
 
-test('15: README describes lighting and the menu mouse, and VERSION is 0.5.0', () => {
-  assert.equal(api.VERSION, '0.5.0');
+test('15: README describes lighting and the menu mouse, and VERSION is 0.6.0', () => {
+  assert.equal(api.VERSION, '0.6.0'); // v0.6.0 item 10
   const readme = read('README.md');
   const lighting = readme.split('### Lighting')[1];
   assert.ok(lighting, 'a Lighting section');

@@ -87,11 +87,12 @@ test('18: the letters work the title, settings and pause menus', () => {
   assert.equal(flow.mode, 'settings');
   tap(flow, 's');
   tap(flow, 's');
-  assert.equal(flow.cursor, 2);
+  tap(flow, 's'); // v0.6.0 amendment 1: SOUND is the fourth row
+  assert.equal(flow.cursor, 3);
   tap(flow, 'd');
   assert.equal(flow.settings.sound, false);
   tap(flow, 'w');
-  assert.equal(flow.cursor, 1);
+  assert.equal(flow.cursor, 2);
   tap(flow, 'Escape');
   tap(flow, 'w');
   tap(flow, 'w');

@@ -9,6 +9,9 @@ const assert = require('node:assert/strict');
 
 const api = require('../src/game.js');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 const R = api.RULES;
 const TOP = R.playfieldY;
 
@@ -483,13 +486,22 @@ test('D-9 pause screen: the playing screen with a boxed menu over its middle, at
   for (const bad of [-1, 3, 1.5, '0']) assert.throws(() => api.pausedScreen(g, undefined, bad), RangeError, String(bad));
 });
 
+// v0.6.0 amendment 1: the sound switches are on their own screen.
+function effectsScreen(settings, cursor) {
+  const f = api.createFlow(1);
+  f.settings = settings;
+  f.mode = 'effects';
+  f.cursor = cursor;
+  return api.screenFor(f);
+}
+
 test('D-9 settings screen: every setting and every sound effect has a labelled row with its value', () => {
   const st = api.defaultSettings();
   st.skill = 2;
   st.zoom = 3;
   st.volume = 4;
   st.sfx.spawn = false;
-  const b = api.settingsScreen(st, 1, { cols: 80, rows: 22 }, false);
+  const b = api.settingsScreen(st, 2, { cols: 80, rows: 22 }, false);
   assert.deepEqual([b.cols, b.rows], [80, 25]);
   const text = rowsOf(b);
   const row = (label) => text.find((r) => r.includes(label));
@@ -499,38 +511,41 @@ test('D-9 settings screen: every setting and every sound effect has a labelled r
   assert.match(row('VOLUME'), /VOLUME\s+4/);
   const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
   assert.equal(labels.length, api.SFX.length);
-  const ys = labels.map((label) => text.findIndex((r) => r.includes(label + ' ')));
+  const e = effectsScreen(st, 0);
+  const effects = rowsOf(e);
+  const ys = labels.map((label) => effects.findIndex((r) => r.includes(label + ' ')));
   assert.ok(ys.every((y, i) => y > 0 && (i === 0 || y === ys[i - 1] + 1)), 'thirteen rows in the order of SFX');
-  labels.forEach((label, i) => assert.match(text[ys[i]], new RegExp(label + '\\s+' + (api.SFX[i] === 'spawn' ? 'OFF' : 'ON') + '\\s')));
+  labels.forEach((label, i) => assert.match(effects[ys[i]], new RegExp(label + '\\s+(\\x11 )?' + (api.SFX[i] === 'spawn' ? 'OFF' : 'ON') + '\\s')));
   assert.ok(row('BACK'));
   assert.equal(api.settingsScreen(api.defaultSettings(), 1).codes.includes(0x41), true);
   assert.match(rowsOf(api.settingsScreen(api.defaultSettings(), 0)).find((r) => r.includes('FONT SIZE')), /FONT SIZE\s+AUTO/);
-  for (const c of new Set(Array.from(b.codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
+  for (const screen of [b, e]) for (const c of new Set(Array.from(screen.codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
 });
 
-test('SCL-5 settings screen: SCROLL shows SMOOTH or STEP right after VOLUME; the sound effects and BACK sit one line lower', () => {
+test('SCL-5 settings screen: SCROLL shows SMOOTH or STEP after VOLUME and SOUND EFFECTS', () => {
   const st = api.defaultSettings();
   const text = rowsOf(api.settingsScreen(st, 0));
   const y = (label) => text.findIndex((r) => r.includes(label));
-  assert.equal(y('VOLUME'), 6);
-  assert.equal(y('SCROLL'), 7);
-  assert.match(text[7], /SCROLL\s+SMOOTH/);
-  assert.equal(y('SOUND EFFECTS'), 9); // v0.5.0 item 10: beside the first effect, row 8 is LIGHTING
-  assert.equal(y('SHOT FIRED'), 9);
-  assert.equal(y('MENU AND PAUSE'), 19);
-  assert.equal(y('HUNTER FIRES'), 20);
-  assert.equal(y('BACK'), 22);
+  assert.equal(y('VOLUME'), 9);
+  assert.equal(y('SOUND EFFECTS'), 10);
+  assert.equal(y('SCROLL'), 11);
+  assert.match(text[11], /SCROLL\s+SMOOTH/);
+  assert.equal(y('SHOT FIRED'), -1, 'the switches have left this screen');
+  assert.equal(y('BACK'), 14);
+  const effects = rowsOf(effectsScreen(st, 0));
+  const at = (label) => effects.findIndex((r) => r.includes(label));
+  assert.deepEqual([at('SHOT FIRED'), at('MENU AND PAUSE'), at('HUNTER FIRES'), at('BACK')], [4, 14, 15, 18]);
   st.scroll = 1;
-  const on = rowsOf(api.settingsScreen(st, 4));
-  assert.match(on[7], /SCROLL\s+\x11 STEP \x10/, 'the highlighted row has arrows');
-  assert.equal(api.get(api.settingsScreen(st, 4), 20, 7).code, 0x10, 'the pointer is on the SCROLL line');
-  assert.doesNotMatch(on[7], /SMOOTH/);
-  for (const c of new Set(Array.from(api.settingsScreen(st, 4).codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
+  const on = rowsOf(api.settingsScreen(st, 6));
+  assert.match(on[11], /SCROLL\s+\x11 STEP \x10/, 'the highlighted row has arrows');
+  assert.equal(api.get(api.settingsScreen(st, 6), 20, 11).code, 0x10, 'the pointer is on the SCROLL line');
+  assert.doesNotMatch(on[11], /SMOOTH/);
+  for (const c of new Set(Array.from(api.settingsScreen(st, 6).codes))) assert.equal(api.hasGlyph(c), true, 'code 0x' + c.toString(16));
 });
 
 test('D-9 settings screen: the cursor shows on each row, a mid-game note explains the difficulty, and bad arguments throw', () => {
   const st = api.defaultSettings();
-  const rows = 6 + api.SFX.length + 1; // v0.5.0 item 10: LIGHTING is a sixth setting row (was 5)
+  const rows = 9; // v0.6.0 amendment 1
   const seen = new Set();
   for (let cursor = 0; cursor < rows; cursor++) {
     const b = api.settingsScreen(st, cursor);
@@ -729,7 +744,7 @@ function page(w, h, saved) {
 
 test('D-9 page: the menus are 80x25 at the largest scale that fits; the playing view fills the window', () => {
   const p = page(1920, 1080);
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   assert.deepEqual([p.canvas.width, p.canvas.height], [1280, 800], 'title: 80x25 cells at scale 2');
   p.tick(1);
   p.key('Enter');
@@ -746,7 +761,7 @@ test('D-9 page: the menus are 80x25 at the largest scale that fits; the playing 
 
 test('D-9 page: + and - change the font size while playing, the canvas follows, and the size is saved', () => {
   const p = page(1280, 800);
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   p.tick(1);
   p.key('Enter');
   assert.deepEqual([p.canvas.width, p.canvas.height], [1280, 800]);
@@ -770,7 +785,7 @@ test('D-9 page: + and - change the font size while playing, the canvas follows, 
 
 test('D-9 page: a saved font size is used from the first game on', () => {
   const p = page(1280, 800, { settings: 'v1.1.1.1.3.2047.' });
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   assert.equal(h.flow.settings.zoom, 1);
   assert.deepEqual([p.canvas.width, p.canvas.height], [1280, 800], 'the title is still 80x25 at scale 2');
   p.tick(1);
@@ -782,7 +797,7 @@ test('D-9 page: a saved font size is used from the first game on', () => {
 
 test('D-9 page: while playing, a tick repaints only the rectangle that changed', () => {
   const p = page(1280, 800);
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   p.tick(1);
   p.key('Enter');
   h.flow.game.tick = 1000;
@@ -798,7 +813,7 @@ test('D-9 page: while playing, a tick repaints only the rectangle that changed',
 
 test('D-9 page: a click on the HUD pause hint pauses, a second click resumes, and a click elsewhere does nothing', () => {
   const p = page(1280, 800);
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   p.tick(1);
   assert.equal(typeof p.canvasListeners.click, 'function');
   p.canvasListeners.click({ offsetX: 1200, offsetY: 10 });
@@ -823,24 +838,24 @@ test('D-9 page: a click on the HUD pause hint pauses, a second click resumes, an
 
 test('item 16: the settings screen shows HUNTER FIRES with its value, and the difficulty note in a game', () => {
   const st = api.defaultSettings();
-  const text = rowsOf(api.settingsScreen(st, 17, { cols: 80, rows: 25 }, true));
-  assert.match(text[20], /HUNTER FIRES\s+\x11 ON \x10/, 'highlighted, with arrows');
-  assert.match(text[3], /DIFFICULTY\s+NORMAL\s+FROM THE NEXT GAME/);
+  const text = rowsOf(effectsScreen(st, 11)); // v0.6.0 amendment 1: on the SOUND EFFECTS screen
+  assert.match(text[15], /HUNTER FIRES\s+\x11 ON \x10/, 'highlighted, with arrows');
+  assert.match(rowsOf(api.settingsScreen(st, 0, { cols: 80, rows: 25 }, true))[6], /DIFFICULTY\s+NORMAL\s+FROM THE NEXT GAME/);
   st.sfx.shooterFire = false;
-  const off = rowsOf(api.settingsScreen(st, 0, { cols: 80, rows: 25 }, false));
-  assert.match(off[20], /HUNTER FIRES\s+OFF/);
-  assert.equal(api.get(api.settingsScreen(st, 0), 46, 20).attr, api.attr(8, 0), 'OFF is dark grey like the others');
-  assert.equal(off.some((r) => r.includes('FROM THE NEXT GAME')), false);
+  const off = rowsOf(effectsScreen(st, 0));
+  assert.match(off[15], /HUNTER FIRES\s+OFF/);
+  assert.equal(api.get(effectsScreen(st, 0), 46, 15).attr, api.attr(8, 0), 'OFF is dark grey like the others');
+  assert.equal(rowsOf(api.settingsScreen(st, 0, { cols: 80, rows: 25 }, false)).some((r) => r.includes('FROM THE NEXT GAME')), false);
 });
 
-test('item 16: POWER-UP shows its own ON and OFF values in row 21', () => {
+test('item 16: POWER-UP shows its own ON and OFF values in row 16', () => {
   const st = api.defaultSettings();
-  const selected = api.settingsScreen(st, 18); // v0.5.0 item 10
-  assert.match(rowsOf(selected)[21], /POWER-UP\s+\x11 ON \x10/);
-  assert.equal(api.get(selected, 20, 21).code, 0x10);
+  const selected = effectsScreen(st, 12); // v0.6.0 amendment 1
+  assert.match(rowsOf(selected)[16], /POWER-UP\s+\x11 ON \x10/);
+  assert.equal(api.get(selected, 20, 16).code, 0x10);
   st.sfx.powerUp = false;
-  const unselected = api.settingsScreen(st, 0);
-  assert.match(rowsOf(unselected)[21], /POWER-UP\s+OFF/);
-  assert.match(rowsOf(unselected)[20], /HUNTER FIRES\s+ON/);
-  assert.equal(api.get(unselected, 46, 21).attr, api.attr(8, 0));
+  const unselected = effectsScreen(st, 0);
+  assert.match(rowsOf(unselected)[16], /POWER-UP\s+OFF/);
+  assert.match(rowsOf(unselected)[15], /HUNTER FIRES\s+ON/);
+  assert.equal(api.get(unselected, 46, 16).attr, api.attr(8, 0));
 });

@@ -585,6 +585,144 @@ The owner's S1 decisions not recorded in D-16:
 - **S1 playtest of `382e222`** (2026-12-29): desktop, Firefox, EASY and NORMAL. It led to brief revision 2 (D-16).
 - **S1 playtest of `64de662`** (2026-12-29): WASD, sliding and the marker pass; the help lines were not seen and were explained. The owner found that menu items could not be clicked, which led to revision 3. The check of a release outside the window was not reported and is left for the S2 playtest.
 
+## D-18 — 2026-12-29 — Kipes v0.6.0 confirmed brief, revision 1
+
+The owner confirmed the brief below on 2026-12-29 ("Confirm brief"). It covers both stages: S1, the first-play instructions (issue #17), and S2, the phone screen (issue #16) with two leftovers of v0.5.0. Its "Items" and "Scope and exclusions" references point to the run's project configuration, which is kept outside the repository. In SETTINGS it replaces D-17's place for BACK (row 22), which moves to row 23.
+
+```text
+# Kipes v0.6.0 objective brief, revision 1 (2026-12-29; confirmed by the owner 2026-12-29 ("Confirm brief"))
+
+## a. Objective and deliverable
+Release v0.6.0: a first-play instructions screen (#17), a "desktop play recommended" screen on phones and tablets (#16),
+and two leftovers of v0.5.0. Play does not change. Deliverable: code changes. Open-ended: no. Measurement: none.
+
+## b. Definition of done
+Items 1 to 12 of ../project-config.md ("Definition of done"), with their OPEN points and PROPOSED answers closed as follows.
+- 1-3. First play is the first START GAME of a new player: instructions, then (not on touch devices) the reminder, then the game.
+  A click, tap or new key press goes on; input in the first half second of each new screen is ignored.
+  A HOW TO PLAY row in SETTINGS opens the instructions from the main and pause menus; leaving returns to SETTINGS with that
+  row highlighted, with no reminder. Text and layout: below.
+- 4. "Seen" is saved with the other settings (cookie and local storage) when the player goes past the instructions; later
+  visits do not show them. Saved settings of v0.2.0 to v0.5.0 still load and those players see them once. If nothing can be
+  saved: once per page load. Touch devices get the touch instructions and no reminder.
+- 5-6. The phone screen shows on devices whose main pointer is a finger (phones and tablets, not touchscreen laptops), on
+  every page load, nothing saved. It does not block. Outside Chrome it carries the v0.4.0 browser notice (one screen).
+  A first visit on a phone: phone screen on load, touch instructions on the first START GAME.
+- 7-12. As written in the configuration.
+
+## c-d. Scope, exclusions, constraints
+As "Scope and exclusions", "Constraint" and "Rules" of the configuration. No new dependency.
+## e-f. Work list known. No quantitative goal.
+## g. Autonomy
+Fix review defects without asking (Low: fix). A screen wording, glyph, colour or layout not covered below is a STOP and a question.
+## h. Risk
+LOW, both stages. Priorities: (1) play and saved data unchanged (digests, older settings load); (2) no screen traps the player or
+is skipped by held or repeated input; (3) the right device gets the right screen; (4) text and layout as below.
+## i. Limits and stages
+S1 = items 1-4. S2 = items 5-8. Two FIX rounds per stage. Plan-first yes, bundled review no, mechanical confirmation yes.
+Owner playtest after each stage.
+
+## Assumptions (mine; strike any)
+A1. "Touch devices" for the instructions and reminder means those that get the v0.4.0 touch layout (touchscreen laptops included).
+A2. A phone or tablet cannot reopen the instructions once seen, because SETTINGS is not reachable there (#7).
+
+## Screen text and layout (approved by the owner, 2026-12-29, "approve as written")
+All capitals, centred as a block, black background. Titles yellow; MOVE/AIM/FIRE/PAUSE (and STEP) labels light cyan; other text
+light grey; the browser warning yellow; the continue line white on blue.
+
+Instructions, computer (80x25):
+
+                           HOW TO PLAY
+
+  DESTROY EVERY HIVE. DO NOT LET A HUNTER OR ITS SHOTS TOUCH YOU.
+
+  MOVE    W A S D  OR  THE ARROW KEYS
+          TWO KEYS TOGETHER MOVE DIAGONALLY
+  AIM     POINT WITH THE MOUSE
+  FIRE    CLICK OR HOLD THE MOUSE BUTTON
+          SPACE FIRES THE WAY YOU LAST MOVED
+  PAUSE   P  OR  ESC
+
+  YOU SEE ONLY WHAT IS IN SIGHT. HUNTERS OUT OF SIGHT ARE HIDDEN.
+  WALLS AND HIVES YOU HAVE SEEN STAY ON SCREEN IN GREY.
+
+                       CLICK OR PRESS A KEY
+
+Instructions, touch (40x12):
+
+              HOW TO PLAY
+ DESTROY EVERY HIVE.
+ AVOID HUNTERS AND THEIR SHOTS.
+
+ MOVE   DRAG AND HOLD. LIFT TO STOP.
+ STEP   FLICK TO MOVE ONE CELL.
+ FIRE   TAP THE MAZE. WHILE MOVING,
+        TAP WITH A SECOND FINGER.
+ PAUSE  TAP THE STATUS BAR.
+
+            TAP TO CONTINUE
+
+Reminder (not on touch devices):
+
+       HOW TO PLAY IS IN SETTINGS.
+       OPEN IT THERE AT ANY TIME.
+
+          CLICK OR PRESS A KEY
+
+Phone screen (40x12; the browser line only outside Chrome):
+
+       DESKTOP PLAY RECOMMENDED
+
+   THIS GAME IS BEST WITH A KEYBOARD
+              AND A MOUSE.
+
+    UNTESTED BROWSER - USE CHROME
+
+            TAP TO CONTINUE
+
+SETTINGS: HOW TO PLAY on row 22, BACK moves to row 23. On the touch SETTINGS screen it sits just above BACK.
+```
+
+**Branch (owner, 2026-12-29).** `feat/v0.6.0-first-play-phone-notice`, from `bf3d169aab9241e32fcf76034589f8da6541f08f`, the merge of PR #15 (tag v0.5.0).
+
+### D-18 amendment 1 — 2026-12-30 — SETTINGS layout and SOUND EFFECTS screen
+
+The owner approved and accepted the amendment below on 2026-12-30 ("Approve all"), after the S1 playtest. It replaces the last paragraph of revision 1's "Screen text and layout" (HOW TO PLAY on row 22, BACK on row 23) and the SETTINGS row places of D-17. It was built in S2. Its last paragraph is an accepted limit, recorded as AL-9.
+
+```text
+## Amendment 1 (owner, 2026-12-30, "Approve all"): SETTINGS layout. Built in S2. Replaces the last paragraph of revision 1.
+From the S1 playtest: BACK sits on the frame line; HOW TO PLAY is hard to find.
+Computer SETTINGS screen (80x25), rows in this order, same columns and colours as now. Title row 2 (unchanged), then:
+  row 4 HOW TO PLAY; row 6 DIFFICULTY; 7 FONT SIZE; 8 SOUND; 9 VOLUME; 10 SOUND EFFECTS (no value);
+  11 SCROLL; 12 LIGHTING; row 14 BACK. The footer and the notes beside DIFFICULTY and FONT SIZE stay. The old
+  "SOUND EFFECTS" side heading and the switches leave this screen. (Row numbers: orchestrator's reading of the approved
+  drawing.)
+- The cursor starts on HOW TO PLAY when SETTINGS is opened from the title or pause menu.
+New SOUND EFFECTS screen, same frame: title "S O U N D   E F F E C T S" (row 2, as the SETTINGS title); the 13 switches in
+  their present order and labels on rows 4 to 16, ON/OFF drawn and changed as now; row 18 BACK; the same footer.
+- Opened by Enter or a click on the SOUND EFFECTS row (left and right do nothing there). Cursor starts on the first switch.
+  BACK or Esc returns to SETTINGS with the SOUND EFFECTS row highlighted. A paused game stays paused.
+- Touch SETTINGS screen: the same order (HOW TO PLAY first, SOUND EFFECTS after VOLUME, BACK last), no blank rows; the
+  touch effects screen is headed "SOUND EFFECTS" and lists the switches and BACK as the touch list does now.
+- Saved settings and their text format do not change.
+Accepted limit (same answer): where two physical keys share one name (Enter and keypad Enter, and the like), a second key
+pressed while one is held does not leave a first-play screen, and releasing one of two held twins stops the action until
+pressed again. To be recorded as AL-9.
+```
+
+### D-18 clarification 1 — 2026-12-30 — the half second also covers the phone screen
+
+Not a change to the brief: it records what the intake answer of 2026-12-29 covers.
+
+```text
+## Clarification 1 (2026-12-30; not a change)
+The owner's intake answer of 2026-12-29 ("Accept all five", question 5: "What moves past the instructions, the reminder and the
+phone screen?" answered "a click, tap or new key press. Input in the first half second is ignored") covers the phone screen too.
+Revision 1 wrote it only under items 1-3.
+```
+
+**S2 playtest and limits (owner, 2026-12-30).** Desktop macOS Firefox and iPhone 17 Pro Max Firefox passed; difficulty not stated; Chrome on a phone not tried. The owner accepted AL-10 to AL-12 (`docs/accepted-limits.md`).
+
 ## Pending
 
 - None for OG-1; see D-3.
