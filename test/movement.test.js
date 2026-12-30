@@ -84,6 +84,7 @@ test('MOV-2: a wall in an orthogonal direction refuses the step and changes only
   }
 });
 
+// Changed by v0.5.0 item 19 (D-16): the refused diagonal is still never taken, but the player now slides along a free side.
 test('MOV-3: a diagonal step is blocked by the destination, by either orthogonal wall, or by both', () => {
   need();
   // For each diagonal, build the 2x2 neighbourhood around (2,2) and put walls
@@ -91,22 +92,25 @@ test('MOV-3: a diagonal step is blocked by the destination, by either orthogonal
   // orthogonals only (destination free), and destination plus orthogonals.
   for (let d = 1; d < 8; d += 2) {
     const [dx, dy] = DIR_VECTORS[d];
+    // Each case: the walls, then the step the player takes (null: stops).
     const walls = {
-      destination: [[2 + dx, 2 + dy]],
-      'orthogonal x': [[2 + dx, 2]],
-      'orthogonal y': [[2, 2 + dy]],
-      'both orthogonals': [[2 + dx, 2], [2, 2 + dy]],
-      all: [[2 + dx, 2 + dy], [2 + dx, 2], [2, 2 + dy]],
+      destination: [[[2 + dx, 2 + dy]], [dx, 0]],
+      'orthogonal x': [[[2 + dx, 2]], [0, dy]],
+      'orthogonal y': [[[2, 2 + dy]], [dx, 0]],
+      'both orthogonals': [[[2 + dx, 2], [2, 2 + dy]], null],
+      all: [[[2 + dx, 2 + dy], [2 + dx, 2], [2, 2 + dy]], null],
     };
     for (const name of Object.keys(walls)) {
       const grid = OPEN.map((r) => r.split(''));
-      for (const [wx, wy] of walls[name]) grid[wy][wx] = '#';
+      const [cells, slide] = walls[name];
+      for (const [wx, wy] of cells) grid[wy][wx] = '#';
       const rows = grid.map((r) => r.join(''));
       const s = build(rows, 2, 2, 0);
       assert.equal(api.canStep(s.level, 2, 2, dx, dy), false, 'canStep ' + name + ' direction ' + d);
       const before = withoutTick(s);
       api.step(s, { dx, dy });
-      assert.equal(withoutTick(s), before, 'refused: ' + name + ' direction ' + d);
+      if (slide === null) assert.equal(withoutTick(s), before, 'refused: ' + name + ' direction ' + d);
+      else assert.deepEqual([s.player.x, s.player.y], [2 + slide[0], 2 + slide[1]], 'slid: ' + name + ' direction ' + d);
     }
     const open = build(OPEN, 2, 2, 0);
     assert.equal(api.canStep(open.level, 2, 2, dx, dy), true, 'open diagonal ' + d);

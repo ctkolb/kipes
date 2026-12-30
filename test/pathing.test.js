@@ -460,15 +460,21 @@ test('S5-M3, S5-M6, PTH-3, PTH-5: over random play hunters stay on free cells, o
 // F-1 (r29): a solid hive on an orthogonal support cell closes a diagonal corner, exactly as a wall does.
 // Setup everywhere: open 3x3 interior (a 5x5 room), mover on (1,1), diagonal destination (2,2).
 
+// Changed by v0.5.0 item 19 (D-16): the player still does not cross the corner, and now slides along the free side.
 test('F-1, D-5, D-6, MOV-3: the player cannot step diagonally past a hive on either orthogonal support cell', () => {
-  for (const support of [[2, 1], [1, 2]]) {
+  for (const [support, slid, facing] of [[[2, 1], [1, 2], 4], [[1, 2], [2, 1], 2]]) {
     const s = build(room(5, 5), 1, 1, 2);
     s.hives.push(hive(support[0], support[1], 3));
     api.step(s, { dx: 1, dy: 1 });
-    assert.deepEqual([s.player.x, s.player.y], [1, 1], 'refused: hive on support cell ' + support);
-    assert.equal(s.player.moveWait, 0, 'a refused move does not start the move timer');
-    assert.equal(s.player.facing, 2, 'a refused move does not turn the player');
+    assert.deepEqual([s.player.x, s.player.y], slid, 'slid, not diagonal: hive on support cell ' + support);
+    assert.equal(s.player.facing, facing, 'facing is the way moved');
   }
+  const shut = build(room(5, 5), 1, 1, 2);
+  shut.hives.push(hive(2, 1, 3), hive(1, 2, 3));
+  api.step(shut, { dx: 1, dy: 1 });
+  assert.deepEqual([shut.player.x, shut.player.y], [1, 1], 'refused: hives on both support cells');
+  assert.equal(shut.player.moveWait, 0, 'a refused move does not start the move timer');
+  assert.equal(shut.player.facing, 2, 'a refused move does not turn the player');
   const free = build(room(5, 5), 1, 1, 2);
   api.step(free, { dx: 1, dy: 1 });
   assert.deepEqual([free.player.x, free.player.y], [2, 2], 'control: with no hive the same diagonal step is legal');

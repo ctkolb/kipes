@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
 
   // ---- PALETTE -----------------------------------------------------------
   // The 16 standard DOS/VGA colours. An attribute byte is bg << 4 | fg;
@@ -190,6 +190,9 @@
 
   // 0xf9 is the small centred dot of a shot; 0xfe the square of a lone wall post.
   drawn(0xf9, 7, '...##.../...##...');
+  // The mouse aim marker points the aimed way with |, -, / and \ (D-16).
+  drawn('|'.charCodeAt(0), 3, '...##.../...##.../...##.../...##.../...##.../...##.../...##.../...##.../...##.../...##...');
+  drawn('\\'.charCodeAt(0), 3, '#....../##...../.#...../.##..../..#..../..##.../...#.../...##../....#../....##.');
   drawn(0xfe, 6, '..####../..####../..####../..####..');
 
   // Single-line box pieces: strokes are two pixels wide, centred on columns
@@ -497,7 +500,7 @@
       }
     }
 
-    centreText(b, 16, 'ARROWS MOVE   SPACE FIRES   P PAUSES   M MUTES', attr(7, 0));
+    centreText(b, 16, 'WASD OR ARROWS MOVE   SPACE FIRES   P PAUSES   M MUTES', attr(7, 0));
     centreText(b, 17, '+ AND - CHANGE THE FONT SIZE WHILE PLAYING', attr(7, 0));
 
     // All sixteen palette colours as solid two-cell swatches inside a frame.
@@ -642,6 +645,10 @@
     powerUp: 'POWER-UP',
   });
 
+  // Where the mouse hits the settings rows: from the pointer column to the end
+  // of the values, the first row on line y (one line a row).
+  const SETTINGS_MENU = { x: 20, y: 3, right: 55 };
+
   // The settings screen for settings `st` with row `cursor` highlighted.
   // view is the size of the playing view at the current font size, shown
   // beside the font size when given. inGame adds a note that the difficulty
@@ -669,12 +676,14 @@
     row(2, 5, 'SOUND', st.sound ? 'ON' : 'OFF');
     row(3, 6, 'VOLUME', String(st.volume));
     row(4, 7, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
-    text(b, 22, 8, 'SOUND EFFECTS', attr(11, 0));
+    row(LIGHTING_ROW, 8, 'LIGHTING', st.lighting === false ? 'OFF' : 'ON');
+    // v0.5.0: the heading sits beside the first effect, which took no new line.
+    text(b, 58, 9, 'SOUND EFFECTS', attr(11, 0));
     for (let i = 0; i < SFX.length; i++) {
       row(SETTINGS_FIXED + i, 9 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
     }
     row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
-    centreText(b, 24, 'UP AND DOWN SELECT   LEFT AND RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
+    centreText(b, 24, 'W/S OR UP/DOWN SELECT   A/D OR LEFT/RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
     return b;
   }
 
@@ -710,6 +719,8 @@
 
   function phoneSettings(b, flow, view) {
     const st = flow.settings;
+    // v0.5.0: the touch screen has no LIGHTING row, so later rows are one up.
+    const cursor = flow.cursor > LIGHTING_ROW ? flow.cursor - 1 : flow.cursor;
     const labels = ['DIFFICULTY', 'FONT SIZE', 'SOUND', 'VOLUME', 'SCROLL'];
     const values = [SKILLS[st.skill].name, st.zoom ? st.zoom + 'X' : 'AUTO',
       st.sound ? 'ON' : 'OFF', String(st.volume), SCROLLS[st.scroll]];
@@ -719,10 +730,10 @@
     }
     labels.push('BACK');
     centreText(b, 0, 'SETTINGS', 14);
-    const start = Math.max(0, Math.min(labels.length - 10, flow.cursor - 4));
+    const start = Math.max(0, Math.min(labels.length - 10, cursor - 4));
     for (let y = 1; y <= 10; y++) {
       const i = start + y - 1;
-      const on = i === flow.cursor;
+      const on = i === cursor;
       if (on) put(b, 0, y, 0x10, 14);
       text(b, 2, y, labels[i], on ? 15 : 7);
       const value = values[i];
@@ -1118,9 +1129,29 @@
     return { code: code, attr: attr(colour, 0) };
   }
 
-  function drawPowerUps(g, place) {
+  // What the lighting memory shows of the level cell (x, y): IN_SIGHT, SEEN
+  // before or UNSEEN. Without a memory everything is in sight.
+  const UNSEEN = 0;
+  const SEEN = 1;
+  const IN_SIGHT = 2;
+
+  function lightAt(light, level, x, y) {
+    if (light === undefined) return IN_SIGHT;
+    if (x < 0 || y < 0 || x >= level.w || y >= level.h) return UNSEEN;
+    const i = y * level.w + x;
+    return light.now[i] === 1 ? IN_SIGHT : (light.seen[i] === 1 ? SEEN : UNSEEN);
+  }
+
+  const DIM_ATTR = attr(8, 0);
+
+  // Out of sight a drop shows only when it was itself seen, and never flashes.
+  function drawPowerUps(g, place, light) {
     if (!Array.isArray(g.powerUps)) return;
     g.powerUps.forEach(function (p) {
+      if (lightAt(light, g.level, p.x, p.y) !== IN_SIGHT) {
+        if (light.drops.has(p)) place(p.x, p.y, 0x0f, DIM_ATTR);
+        return;
+      }
       const elapsed = RULES.powerUpFlashTicks - p.left;
       const colour = elapsed < 0 ? 11 : (Math.floor(elapsed / 3) % 2 === 0 ? 15 : 8);
       place(p.x, p.y, 0x0f, attr(colour, 0));
@@ -1128,8 +1159,11 @@
   }
 
   // The moving part of the picture, shared by the playing screen and the
-  // layer that glides. The caller supplies the top-left level cell to draw.
-  function drawMaze(g, b, cam, top) {
+  // layer that glides. The caller supplies the top-left level cell to draw
+  // and, when lighting is on, the lighting memory: hunters and their
+  // projectiles then show in sight only, walls and hives seen before in dark
+  // grey, and what was never seen not at all. The player's shots always show.
+  function drawMaze(g, b, cam, top, light) {
     const vh = b.rows - top;
     for (let sy = 0; sy < vh; sy++) {
       const y = cam.y + sy;
@@ -1137,7 +1171,9 @@
       const row = g.level.rows[y];
       for (let sx = 0; sx < b.cols; sx++) {
         const x = cam.x + sx;
-        if (x >= 0 && x < row.length && row.charAt(x) === '#') put(b, sx, top + sy, wallCode(g.level, x, y), attr(3, 0));
+        if (x < 0 || x >= row.length || row.charAt(x) !== '#') continue;
+        const shown = lightAt(light, g.level, x, y);
+        if (shown !== UNSEEN) put(b, sx, top + sy, wallCode(g.level, x, y), shown === IN_SIGHT ? attr(3, 0) : DIM_ATTR);
       }
     }
     function place(x, y, code, at) {
@@ -1145,8 +1181,11 @@
       const sy = y - cam.y;
       if (sx >= 0 && sy >= 0 && sx < b.cols && sy < vh) put(b, sx, top + sy, code, at);
     }
-    drawPowerUps(g, place);
-    if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { place(b.x, b.y, 0x04, attr(12, 0)); });
+    function inSight(x, y) {
+      return lightAt(light, g.level, x, y) === IN_SIGHT;
+    }
+    drawPowerUps(g, place, light);
+    if (Array.isArray(g.bolts)) g.bolts.forEach(function (b) { if (inSight(b.x, b.y)) place(b.x, b.y, 0x04, attr(12, 0)); });
     g.shots.forEach(function (s) {
       if (s.wave === undefined) place(s.x, s.y, 0xf9, attr(14, 0));
     });
@@ -1159,17 +1198,33 @@
     g.hives.forEach(function (h) {
       const code = h.hp >= 3 ? 0xdb : (h.hp === 2 ? 0xb2 : 0xb1);
       const about = typeof h.wait === 'number' && h.wait < 8;
-      place(h.x, h.y, code, attr(about ? 15 : 13, 0));
+      const shown = lightAt(light, g.level, h.x, h.y);
+      if (shown !== UNSEEN) place(h.x, h.y, code, shown === IN_SIGHT ? attr(about ? 15 : 13, 0) : DIM_ATTR);
     });
     g.hunters.forEach(function (h, i) {
+      if (!inSight(h.x, h.y)) return;
       const look = hunterLook(g, i);
       place(h.x, h.y, look.code, look.attr);
     });
     return place;
   }
 
-  // The HUD and the player's face and banner are fixed over the moving maze.
-  // opts supplies the view size in cells and the best score so far.
+  // The aim marker's character for each of DIRS, and its colour, light grey.
+  const AIM_MARKS = Object.freeze(['|', '/', '-', '\\', '|', '/', '-', '\\'].map(function (ch) { return ch.charCodeAt(0); }));
+  const AIM_ATTR = attr(7, 0);
+
+  // The cell beside the player that the marker for direction `aim` takes, in
+  // view v under camera cam: { x, y } in the level, { sx, sy } on the screen.
+  function markerCell(g, aim, cam, v) {
+    const x = g.player.x + DIRS[aim].dx;
+    const y = g.player.y + DIRS[aim].dy;
+    return { x: x, y: y, sx: x - cam.x, sy: v.top + y - cam.y };
+  }
+
+  // The HUD and the player's face, aim marker and banner are fixed over the
+  // moving maze. opts supplies the view size in cells, the best score so far,
+  // while the mouse aims the direction of the marker, and with lighting on the
+  // lighting memory (light), brought up to date for g.
   function playingScreen(g, opts) {
     const hud = opts && opts.phone ? [] : hudLayout(g, opts);
     const v = viewOf(opts);
@@ -1178,8 +1233,13 @@
     for (let i = 0; i < hud.length; i++) text(b, hud[i].x, 0, hud[i].str, hud[i].attr);
     const top = v.top;
     const cam = cameraFor(g.level, g.player, v.cols, v.rows - top);
-    const place = drawMaze(g, b, cam, top);
+    const place = drawMaze(g, b, cam, top, opts ? opts.light : undefined);
     place(g.player.x, g.player.y, FACE.player, attr(15, 0));
+    if (opts && opts.aim !== undefined) {
+      const m = markerCell(g, opts.aim, cam, v);
+      // On empty floor only: nothing else is drawn there.
+      if (isFree(g.level, m.x, m.y) && inside(b, m.sx, m.sy) && b.codes[m.sy * b.cols + m.sx] === 0x20) put(b, m.sx, m.sy, AIM_MARKS[opts.aim], AIM_ATTR);
+    }
     if (top === RULES.playfieldY && Number.isInteger(g.since) && Number.isInteger(g.tick) && g.tick - g.since < RULES.bannerTicks && g.hives.length > 0) {
       const banner = ' LEVEL ' + g.level.number + ' - DESTROY ' + g.hives.length + (g.hives.length === 1 ? ' HIVE ' : ' HIVES ');
       centreText(b, 2, banner, attr(15, 1));
@@ -1226,13 +1286,13 @@
   // The maze layer around camera `cam` for view v (as viewOf gives it): the
   // cells (-1 .. cols) by (-1 .. vh) of the maze window, vh = rows - the
   // HUD row. The buffer cell for window cell (sx, sy) is (sx + 1, sy + 1).
-  function worldLayer(g, v, cam) {
+  function worldLayer(g, v, cam, light) {
     const vh = v.rows - v.top;
     const b = { cols: v.cols + 2, rows: vh + 2, codes: null, attrs: null };
     b.codes = new Uint8Array(b.cols * b.rows);
     b.attrs = new Uint8Array(b.cols * b.rows);
     fill(b, 0x20, attr(7, 0));
-    drawMaze(g, b, { x: cam.x - 1, y: cam.y - 1 }, 0);
+    drawMaze(g, b, { x: cam.x - 1, y: cam.y - 1 }, 0, light);
     return b;
   }
 
@@ -1244,6 +1304,19 @@
 
   function sameCells(a, b) {
     return a !== null && b !== null && a.cols === b.cols && a.rows === b.rows;
+  }
+
+  // Whether the maze layer, displaced by `offset`, has anything in the pixels
+  // of screen cell (cx, cy).
+  function mazeUnder(world, cx, cy, top, cw, ch, offset) {
+    const x = (cx + 1) * cw - offset.x;
+    const y = (cy - top + 1) * ch - offset.y;
+    for (let j = Math.floor(y / ch); j <= Math.floor((y + ch - 1) / ch); j++) {
+      for (let i = Math.floor(x / cw); i <= Math.floor((x + cw - 1) / cw); i++) {
+        if (world.codes[j * world.cols + i] !== 0x20) return true;
+      }
+    }
+    return false;
   }
 
   // The frame for game g in view opts at font scale `scale` with the maze
@@ -1265,7 +1338,7 @@
     const top = v.top;
     const vh = v.rows - top;
     const cam = cameraFor(g.level, g.player, v.cols, vh);
-    const world = worldLayer(g, v, cam);
+    const world = worldLayer(g, v, cam, opts ? opts.light : undefined);
     const width = v.cols * cw;
     const height = v.rows * ch;
     const wide = world.cols * cw;
@@ -1280,6 +1353,9 @@
 
     // The cells the maze does not move under: the HUD rows and every cell
     // where the screen differs from the bare maze layer (the player, the banner).
+    // The marker is told by its place: the HUD and the banner also use its characters.
+    const mark = opts && opts.aim !== undefined ? markerCell(g, opts.aim, cam, v) : null;
+    const marked = mark !== null && inside(screen, mark.sx, mark.sy) ? mark.sy * screen.cols + mark.sx : -1;
     const masked = { cols: screen.cols, rows: screen.rows, codes: screen.codes.slice(), attrs: screen.attrs.slice() };
     for (let cy = 0; cy < screen.rows; cy++) {
       for (let cx = 0; cx < screen.cols; cx++) {
@@ -1288,6 +1364,8 @@
         if (!fixed) {
           const j = (cy - top + 1) * world.cols + cx + 1;
           fixed = screen.codes[i] !== world.codes[j] || screen.attrs[i] !== world.attrs[j];
+          // The aim marker is for empty floor only, also while the maze moves.
+          if (i === marked && screen.attrs[i] === AIM_ATTR && mazeUnder(world, cx, cy, top, cw, ch, offset)) fixed = false;
         }
         if (fixed) masked.codes[i] = (screen.codes[i] + 1) & 255;
       }
@@ -1316,7 +1394,7 @@
     const scores = Array.isArray(flow.scores) ? flow.scores : [];
     const st = typeof flow.settings === 'object' && flow.settings !== null ? flow.settings : defaultSettings();
     const top = scores.length > 0 ? scores[0] : null;
-    const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score };
+    const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score, aim: view === undefined ? undefined : view.aim, light: view === undefined ? undefined : view.light };
     if (flow.mode === 'title') return titleScreen({ cursor: flow.cursor, skill: st.skill, top: top });
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
     if (flow.mode === 'scores') return scoresScreen(scores);
@@ -1677,11 +1755,19 @@
   }
 
   // An input is { dx, dy, fire }; a missing input or a missing field means 0
-  // or false. fire must be a boolean.
+  // or false. fire must be a boolean. A mouse shot also carries aim, the
+  // direction (an index into DIRS) to fire in instead of the facing one.
   function readInput(input) {
     if (input === undefined) return { dx: 0, dy: 0, fire: false };
     if (typeof input !== 'object' || input === null) throw new RangeError('input must be an object');
-    return { dx: axisOf(input.dx, 'dx'), dy: axisOf(input.dy, 'dy'), fire: flagOf(input.fire, 'fire') };
+    const out = { dx: axisOf(input.dx, 'dx'), dy: axisOf(input.dy, 'dy'), fire: flagOf(input.fire, 'fire') };
+    if (input.aim !== undefined) out.aim = directionOf(input.aim, 'aim');
+    return out;
+  }
+
+  function directionOf(v, name) {
+    if (Number.isInteger(v) && v >= 0 && v < 8) return v;
+    throw new RangeError(name + ' must be an integer from 0 to 7');
   }
 
   // A new game from a seed on a skill (NORMAL when left out): level 1, the
@@ -1750,14 +1836,14 @@
     else state.powerUps[at] = drop;
   }
 
-  // The shot a fire would make: it starts on the cell next to the player in
-  // the facing direction, or null when that cell cannot be entered (a wall,
+  // The shot a fire toward `facing` would make: it starts on the cell next to
+  // the player that way, or null when that cell cannot be entered (a wall,
   // the border or a cut corner).
-  function shotStart(state) {
+  function shotStart(state, facing) {
     const p = state.player;
-    const d = DIRS[p.facing];
+    const d = DIRS[facing];
     if (!canStep(state.level, p.x, p.y, d.dx, d.dy)) return null;
-    return { x: p.x + d.dx, y: p.y + d.dy, facing: p.facing };
+    return { x: p.x + d.dx, y: p.y + d.dy, facing: facing };
   }
 
   // A wave follows the wall rule and also needs clear diagonal support cells.
@@ -1768,16 +1854,16 @@
       (indexAt(state.hives, x + d.dx, y) < 0 && indexAt(state.hives, x, y + d.dy) < 0);
   }
 
-  function waveStart(state) {
+  function waveStart(state, facing) {
     const p = state.player;
-    const d = DIRS[p.facing];
+    const d = DIRS[facing];
     const fresh = [];
     for (let part = -1; part <= 1; part++) {
       const x = p.x - part * d.dy;
       const y = p.y + part * d.dx;
       if (part !== 0 && (!isFree(state.level, x, y) || indexAt(state.hives, x, y) >= 0)) continue;
       if (!canWaveStep(state, x, y, d)) continue;
-      fresh.push({ x: x + d.dx, y: y + d.dy, facing: p.facing, wave: state.tick, part: part });
+      fresh.push({ x: x + d.dx, y: y + d.dy, facing: facing, wave: state.tick, part: part });
     }
     return fresh;
   }
@@ -2026,6 +2112,17 @@
     if (solid[(y + dy) * w + x + dx] === 1) return false;
     if (dx !== 0 && dy !== 0 && (solid[y * w + x + dx] === 1 || solid[(y + dy) * w + x] === 1)) return false;
     return true;
+  }
+
+  // The step the player takes for the direction held (v0.5.0, D-16): that
+  // direction when it is open. A refused diagonal slides along the part that
+  // is open, sideways first. null when there is no step. Hunters do not slide.
+  function playerStepFor(level, solid, x, y, dx, dy) {
+    if (hiveStepOpen(level, solid, x, y, dx, dy)) return { dx: dx, dy: dy };
+    if (dx === 0 || dy === 0) return null;
+    if (hiveStepOpen(level, solid, x, y, dx, 0)) return { dx: dx, dy: 0 };
+    if (hiveStepOpen(level, solid, x, y, 0, dy)) return { dx: 0, dy: dy };
+    return null;
   }
 
   // Steps from every cell to the player's cell, as a table over the level
@@ -2460,7 +2557,9 @@
   // A refused move (wall, corner, edge) leaves everything but the tick as it
   // was, and does not start the move timer. A refused fire (shot cap, start
   // cell not enterable) does the same. A hive is solid to the player, like a
-  // wall, and a diagonal step past one cuts its corner. Order: move, a
+  // wall, and a diagonal step past one cuts its corner. A refused diagonal
+  // slides along a free side (playerStepFor); the facing and the step time are
+  // those of the step taken. Order: move, a
   // pickup, a projectile on the player's cell is a hit, fire, then two sub-steps of
   // flight (shots move, a shot and a projectile on one cell cancel, hits
   // resolve, projectiles move, they cancel again, a projectile on the
@@ -2496,17 +2595,20 @@
     const p = state.player;
     if (p.moveWait > 0) {
       p.moveWait -= 1;
-    } else if ((move.dx !== 0 || move.dy !== 0) && hiveStepOpen(state.level, hiveMask(state), p.x, p.y, move.dx, move.dy)) {
-      p.x += move.dx;
-      p.y += move.dy;
-      p.facing = facingOf(move.dx, move.dy);
-      p.moveWait = playerStepTicks(move.dy) - 1;
-      if (Array.isArray(state.powerUps)) {
-        const at = indexAt(state.powerUps, p.x, p.y);
-        if (at >= 0) {
-          state.powerUps.splice(at, 1);
-          state.gun = RULES.gunTicks;
-          events.push('powerUpTaken');
+    } else if (move.dx !== 0 || move.dy !== 0) {
+      const to = playerStepFor(state.level, hiveMask(state), p.x, p.y, move.dx, move.dy);
+      if (to !== null) {
+        p.x += to.dx;
+        p.y += to.dy;
+        p.facing = facingOf(to.dx, to.dy);
+        p.moveWait = playerStepTicks(to.dy) - 1;
+        if (Array.isArray(state.powerUps)) {
+          const at = indexAt(state.powerUps, p.x, p.y);
+          if (at >= 0) {
+            state.powerUps.splice(at, 1);
+            state.gun = RULES.gunTicks;
+            events.push('powerUpTaken');
+          }
         }
       }
     }
@@ -2514,9 +2616,11 @@
     let bolted = boltHits(state);
     let fresh = [];
     if (move.fire && shotSlots(state.shots) < RULES.shotCap) {
-      if (state.gun > 0) fresh = waveStart(state);
+      // Aiming never turns the player: the facing is read after the move.
+      const facing = move.aim === undefined ? p.facing : move.aim;
+      if (state.gun > 0) fresh = waveStart(state, facing);
       else {
-        const ordinary = shotStart(state);
+        const ordinary = shotStart(state, facing);
         if (ordinary !== null) fresh.push(ordinary);
       }
     }
@@ -2666,6 +2770,103 @@
     return state;
   }
 
+  // -- lighting (v0.5.0, brief revision 4) --
+  // What the player sees. It changes what is drawn and nothing that happens:
+  // none of it is kept in the game state.
+
+  // Cells this many columns and rows from the player are in sight, walls or not.
+  const NEAR_SIGHT = 3;
+
+  // Whether the straight line from the middle of (x0, y0) to the middle of
+  // (x1, y1) crosses no wall. Through the exact corner of a wall it is
+  // blocked, as a diagonal step is. Whole numbers only.
+  function sightLine(level, x0, y0, x1, y1) {
+    const nx = Math.abs(x1 - x0);
+    const ny = Math.abs(y1 - y0);
+    const sx = Math.sign(x1 - x0);
+    const sy = Math.sign(y1 - y0);
+    let x = x0;
+    let y = y0;
+    for (let i = 0, j = 0; i < nx || j < ny;) {
+      // Below 0 the line leaves the cell by a side column, above by a row, at 0 by a corner.
+      const side = (2 * i + 1) * ny - (2 * j + 1) * nx;
+      if (side === 0 && (!isFree(level, x + sx, y) || !isFree(level, x, y + sy))) return false;
+      if (side <= 0) {
+        x += sx;
+        i++;
+      }
+      if (side >= 0) {
+        y += sy;
+        j++;
+      }
+      if (!isFree(level, x, y)) return false;
+    }
+    return true;
+  }
+
+  // 1 for every cell in sight from (px, py), row-major over the level. A floor
+  // cell is in sight by an unblocked line or within NEAR_SIGHT; a wall when
+  // it is that near or any of the eight cells beside it is floor in sight.
+  function sightFrom(level, px, py) {
+    const w = level.w;
+    const h = level.h;
+    const out = new Uint8Array(w * h);
+    function near(x, y) {
+      return Math.abs(x - px) <= NEAR_SIGHT && Math.abs(y - py) <= NEAR_SIGHT;
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (isFree(level, x, y) && (near(x, y) || sightLine(level, px, py, x, y))) out[y * w + x] = 1;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (isFree(level, x, y)) continue;
+        let seen = near(x, y);
+        for (let d = 0; d < 8 && !seen; d++) {
+          const bx = x + DIRS[d].dx;
+          const by = y + DIRS[d].dy;
+          seen = isFree(level, bx, by) && out[by * w + bx] === 1;
+        }
+        if (seen) out[y * w + x] = 1;
+      }
+    }
+    return out;
+  }
+
+  // The memory of one view: what is in sight now (`now`), what has been in
+  // sight on this level (`seen`) and the drops that have been.
+  function createSight() {
+    return { level: null, x: -1, y: -1, now: null, seen: null, drops: new WeakSet() };
+  }
+
+  // Brings the memory up to date with game g and returns it. Another level (a
+  // new level or a new game) forgets what was seen; the same one keeps it.
+  function updateSight(sight, g) {
+    const level = g.level;
+    const p = g.player;
+    if (sight.level !== level) {
+      sight.level = level;
+      sight.seen = new Uint8Array(level.w * level.h);
+      sight.drops = new WeakSet();
+      sight.now = null;
+    }
+    if (sight.now === null || sight.x !== p.x || sight.y !== p.y) {
+      sight.x = p.x;
+      sight.y = p.y;
+      sight.now = sightFrom(level, p.x, p.y);
+      for (let i = 0; i < sight.now.length; i++) {
+        if (sight.now[i] === 1) sight.seen[i] = 1;
+      }
+    }
+    if (Array.isArray(g.powerUps)) {
+      g.powerUps.forEach(function (drop) {
+        if (sight.now[drop.y * level.w + drop.x] === 1) sight.drops.add(drop);
+      });
+    }
+    return sight;
+  }
+
   // -- settings and the score table --
 
   // The switchable sound effects, in the order of the settings screen and of
@@ -2683,11 +2884,12 @@
   // Fresh settings: skill is an index into SKILLS; zoom is the pixel scale of
   // the playing view, 0 for automatic; sound is the master switch and sfx has
   // one switch for each SFX name; name is the last initials entered; scroll
-  // is an index into SCROLLS (0, SMOOTH, glides the view).
+  // is an index into SCROLLS (0, SMOOTH, glides the view); lighting hides
+  // what is out of sight on the desktop layout (v0.5.0).
   function defaultSettings() {
     const sfx = {};
     for (let i = 0; i < SFX.length; i++) sfx[SFX[i]] = true;
-    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0 };
+    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0, lighting: true };
   }
 
   // Where a score would enter the table (0 is the top), or -1 when it would
@@ -2717,7 +2919,9 @@
   const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover']);
   const TITLE_ITEMS = TITLE_LABELS.length;
   const PAUSE_ITEMS = 3;
-  const SETTINGS_FIXED = 5;
+  const SETTINGS_FIXED = 6;
+  // The last of the fixed rows. The desktop layout alone shows it.
+  const LIGHTING_ROW = 5;
   const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
 
   // A flow is plain data. mode is one of FLOW_MODES. game is null until a
@@ -2754,9 +2958,11 @@
   // field means no press. A bad field throws a RangeError.
   function readFlowInput(input) {
     const move = readInput(input);
-    const out = { dx: move.dx, dy: move.dy, fire: move.fire, enter: false, pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0, typed: [] };
+    const out = { dx: move.dx, dy: move.dy, fire: move.fire, enter: false, click: false, pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0, typed: [] };
+    if (move.aim !== undefined) out.aim = move.aim;
     if (input === undefined) return out;
     out.enter = flagOf(input.enter, 'enter');
+    out.click = flagOf(input.click, 'click');
     out.pause = flagOf(input.pause, 'pause');
     out.escape = flagOf(input.escape, 'escape');
     out.mute = flagOf(input.mute, 'mute');
@@ -2799,13 +3005,14 @@
   }
 
   // Changes row `row` of the settings screen by delta (-1 or 1; Enter counts
-  // as 1). Switching a sound effect on plays it once as a sample.
-  function changeSetting(flow, row, delta) {
+  // as 1). With wrap, a mouse click, a value at its last goes to its first.
+  // Switching a sound effect on plays it once as a sample.
+  function changeSetting(flow, row, delta, wrap) {
     const st = flow.settings;
     if (row === 0) {
-      changeSkill(flow, delta, false);
+      changeSkill(flow, delta, wrap);
     } else if (row === 1) {
-      const next = clampInt(st.zoom + delta, 0, ZOOM_MAX);
+      const next = wrap && st.zoom === ZOOM_MAX ? 0 : clampInt(st.zoom + delta, 0, ZOOM_MAX);
       if (next !== st.zoom) {
         st.zoom = next;
         flow.events.push('menu');
@@ -2814,13 +3021,16 @@
       st.sound = !st.sound;
       flow.events.push('menu');
     } else if (row === 3) {
-      const next = clampInt(st.volume + delta, 1, VOLUME_MAX);
+      const next = wrap && st.volume === VOLUME_MAX ? 1 : clampInt(st.volume + delta, 1, VOLUME_MAX);
       if (next !== st.volume) {
         st.volume = next;
         flow.events.push('menu');
       }
     } else if (row === 4) {
       st.scroll = st.scroll === 1 ? 0 : 1;
+      flow.events.push('menu');
+    } else if (row === LIGHTING_ROW) {
+      st.lighting = !st.lighting;
       flow.events.push('menu');
     } else if (row < SETTINGS_FIXED + SFX.length) {
       const name = SFX[row - SETTINGS_FIXED];
@@ -2913,7 +3123,7 @@
       } else if (inp.menuX !== 0) {
         changeSetting(flow, flow.cursor, inp.menuX);
       } else if (inp.enter) {
-        changeSetting(flow, flow.cursor, 1);
+        changeSetting(flow, flow.cursor, 1, inp.click);
       }
     } else if (flow.mode === 'scores' || flow.mode === 'about') {
       if (inp.enter || inp.escape) {
@@ -2926,7 +3136,7 @@
         pauseFlow(flow);
         flow.events.push('pause');
       } else {
-        step(flow.game, { dx: inp.dx, dy: inp.dy, fire: inp.fire });
+        step(flow.game, { dx: inp.dx, dy: inp.dy, fire: inp.fire, aim: inp.aim });
         for (let i = 0; i < flow.game.events.length; i++) flow.events.push(flow.game.events[i]);
         if (flow.game.status === 'over') finishGame(flow);
         else if (flow.game.status === 'clear') nextLevel(flow.game);
@@ -2975,7 +3185,8 @@
   // parameter and registers listeners on it. Held keys
   // are kept as a set and sampled once per tick (CTL-5). Every other use of a
   // key is a press: Enter, pause, escape and mute once per key-down (CTL-6),
-  // the menu arrows and the zoom keys also on the keyboard's own repeat.
+  // the menu keys (arrows and W A S D) and the zoom keys also on the
+  // keyboard's own repeat.
   // Presses wait in one list and reach the flow one per tick in the order
   // they were made, so a late frame loses none and reorders none.
 
@@ -2984,11 +3195,15 @@
     ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
     Home: [-1, -1], PageUp: [1, -1], End: [-1, 1], PageDown: [1, 1],
     q: [-1, -1], e: [1, -1], z: [-1, 1], c: [1, 1],
+    w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
   });
+
+  // The arrow each movement letter stands for.
+  const LETTER_ARROWS = Object.freeze({ w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight' });
 
   // Keys that make one press per key-down, and keys that also repeat.
   const EDGE_KEYS = Object.freeze({ Enter: true, Pause: true, Escape: true, Mute: true });
-  const PRESS_KEYS = Object.freeze({ ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true, ZoomIn: true, ZoomOut: true });
+  const PRESS_KEYS = Object.freeze({ ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true, w: true, a: true, s: true, d: true, ZoomIn: true, ZoomOut: true });
   // Keys that change the screen: a held arrow stops repeating when one goes down.
   const SCREEN_KEYS = Object.freeze({ Enter: true, Pause: true, Escape: true });
   const TYPED_MAX = 16;
@@ -2998,6 +3213,7 @@
   const PRESS_FIELDS = Object.freeze({
     Enter: ['enter', true], Pause: ['pause', true], Escape: ['escape', true], Mute: ['mute', true],
     ArrowUp: ['menuY', -1], ArrowDown: ['menuY', 1], ArrowLeft: ['menuX', -1], ArrowRight: ['menuX', 1],
+    w: ['menuY', -1], s: ['menuY', 1], a: ['menuX', -1], d: ['menuX', 1],
     ZoomIn: ['zoom', 1], ZoomOut: ['zoom', -1],
   });
 
@@ -3019,11 +3235,25 @@
   }
 
   // The keys held now, the presses that wait (in the order made), whether
-  // an Enter is among them, the characters typed since the last sample, and
-  // the repeating keys that may still repeat (those that went down after the
-  // last screen key).
+  // an Enter is among them, the characters typed since the last sample, the
+  // repeating keys that may still repeat (those that went down after the
+  // last screen key), the letter and digit keys that are down (mapped or
+  // not), and those among them whose repeat types nothing.
   function createKeys() {
-    return { held: {}, edge: false, pressed: [], typed: [], fresh: {} };
+    return { held: {}, edge: false, pressed: [], typed: [], fresh: {}, typing: {}, silent: {} };
+  }
+
+  // Which physical key typed: its code, which stays the same when Shift
+  // changes the character, or else the character in upper case.
+  function typingKey(event) {
+    return typeof event.code === 'string' && event.code !== '' ? event.code : typedChar(event);
+  }
+
+  // Whether the key can type a letter or a digit: it does now, or it is on a
+  // letter or digit place and may once a modifier is let go.
+  function typingPlace(event) {
+    const ch = typedChar(event);
+    return (ch !== null && ch !== 'Backspace') || /^(Key[A-Z]|Digit[0-9]|Numpad[0-9])$/.test(event.code);
   }
 
   // The character a key types into the initials, or null: a letter (made
@@ -3045,13 +3275,18 @@
   // never builds a backlog, and only until Enter, pause or escape goes down:
   // an arrow held for the game does not run through the menu that follows.
   // Letters, digits and Backspace are also kept as typed characters, mapped
-  // or not.
+  // or not, except the repeat of a silenced key.
   function pressKey(keys, event) {
     if (typeof event !== 'object' || event === null) return false;
+    // Held is held, whatever modifier is down with it (item 21).
+    if (typingPlace(event)) keys.typing[typingKey(event)] = true;
     if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return false;
-    const ch = typedChar(event);
-    if (ch !== null && keys.typed.length < TYPED_MAX) keys.typed.push(ch);
     const name = keyName(event);
+    const id = typingKey(event);
+    // A new press ends the silence, also after a release the page never saw.
+    if (event.repeat !== true) delete keys.silent[id];
+    const ch = typedChar(event);
+    if (ch !== null && keys.silent[id] !== true && keys.typed.length < TYPED_MAX) keys.typed.push(ch);
     if (name === null) return false;
     const down = keys.held[name] === true;
     const waits = keys.pressed.indexOf(name) >= 0;
@@ -3071,6 +3306,10 @@
 
   // A key went up. Returns true when the key is mapped.
   function releaseKey(keys, event) {
+    if (typeof event !== 'object' || event === null) return false;
+    const id = typingKey(event);
+    delete keys.typing[id];
+    delete keys.silent[id];
     const name = keyName(event);
     if (name === null) return false;
     delete keys.held[name];
@@ -3085,10 +3324,12 @@
   }
 
   // Forget the presses that wait to be sampled; held keys stay held, but a
-  // held arrow or zoom key repeats no more until it is pressed again. The
-  // page calls this when a game ends, so a press made in the game does not
-  // act on the screen that follows.
+  // held arrow or zoom key repeats no more until it is pressed again. A held
+  // letter or digit also types nothing until then, even across a lost focus.
+  // The page calls this when a game ends, so a press made in the game does
+  // not act on the screen that follows.
   function clearPresses(keys) {
+    Object.assign(keys.silent, keys.typing);
     keys.edge = false;
     keys.pressed = [];
     keys.typed = [];
@@ -3097,6 +3338,7 @@
 
   // One tick's input in the flow's shape. The held directions add up and each
   // axis is clamped, so two arrows make a diagonal and opposite keys cancel.
+  // A letter held with its own arrow counts once.
   // The oldest waiting press, if any, is taken and reported: enter, pause,
   // escape or mute as a flag, a menu arrow as menuX or menuY, a zoom key as
   // zoom (each -1, 0 or 1). The typed characters are reported as a list and
@@ -3116,7 +3358,7 @@
       }
     }
     for (const name of Object.keys(KEY_VECTORS)) {
-      if (keys.held[name] === true) {
+      if (keys.held[name] === true && keys.held[LETTER_ARROWS[name]] !== true) {
         dx += KEY_VECTORS[name][0];
         dy += KEY_VECTORS[name][1];
       }
@@ -3156,6 +3398,59 @@
     const within = angle % 90;
     const offset = within <= 30 + epsilon ? 0 : within >= 60 - epsilon ? 2 : 1;
     return DIRS[(2 * quadrant + offset) % 8];
+  }
+
+  // ---- mouse aim (v0.5.0, D-15) ----
+
+  // The direction the pointer at (x, y) picks: the angle on screen from the
+  // centre of the player's cell, 45 degrees to each of the eight directions.
+  // (x, y) are frame pixels at font scale 1 of a playing view of cols by rows
+  // cells. null when the pointer is on the player's own cell.
+  function aimAt(g, cols, rows, x, y) {
+    const cam = cameraFor(g.level, g.player, cols, rows - RULES.playfieldY);
+    const sx = g.player.x - cam.x;
+    const sy = RULES.playfieldY + g.player.y - cam.y;
+    if (Math.floor(x / CELL_W) === sx && Math.floor(y / CELL_H) === sy) return null;
+    const angle = Math.atan2(x - (sx + 0.5) * CELL_W, (sy + 0.5) * CELL_H - y) * 180 / Math.PI;
+    return (Math.round(angle / 45) + 8) % 8;
+  }
+
+  // What is known of the mouse: the pointer's place on the canvas, a held
+  // button, a press not yet sampled and the direction it was made in, the
+  // clicks released before a tick could take them, whether the last press
+  // fired, whether the marker shows, and the last direction aimed at in this
+  // game.
+  function createMouse() {
+    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null };
+  }
+
+  // A press released before any tick took it becomes a waiting click, with
+  // the direction it was made in.
+  function completeClick(mouse) {
+    if (mouse.click) mouse.clicks.push(mouse.pressAim);
+    mouse.click = false;
+  }
+
+  function dropClicks(mouse) {
+    mouse.click = false;
+    mouse.clicks.length = 0;
+  }
+
+  // Adds the mouse's fire to one tick's input. Waiting clicks fire one a tick,
+  // oldest first; then a press or held button follows the pointer. Space
+  // keeps its own direction, the facing one, and takes the clicks with it.
+  function sampleMouse(mouse, input, keys) {
+    if (keys.held.Space === true) {
+      dropClicks(mouse);
+      return input;
+    }
+    const waiting = mouse.clicks.length > 0;
+    if (!waiting && !mouse.held && !mouse.click) return input;
+    const aim = waiting ? mouse.clicks.shift() : mouse.aim;
+    if (!waiting) mouse.click = false;
+    input.fire = true;
+    if (aim !== null) input.aim = aim;
+    return input;
   }
 
   // A contact owns its role until lift. Never promote a firing finger to
@@ -3243,6 +3538,11 @@
     return event && (event.pointerType === 'touch' || (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents));
   }
 
+  // Only a mouse aims: a finger or a pen never does.
+  function fromMouse(event) {
+    return event && event.pointerType === 'mouse' && Number.isFinite(event.offsetX) && Number.isFinite(event.offsetY);
+  }
+
   // ---- SOUND -------------------------------------------------------------
   // The effects as data: one square-wave voice, as a 1982 PC speaker had.
   // Each sound is a list of [frequency in Hz, length in ms] notes played one
@@ -3309,6 +3609,8 @@
     // v0.3.0: 'xN' records the new switches that are off, in bits 1 and 2.
     const quiet = (st.sfx.shooterFire !== true ? 1 : 0) | (st.sfx.powerUp === false ? 2 : 0);
     if (quiet !== 0) text += '.x' + quiet;
+    // v0.5.0: a last 'L0' for LIGHTING OFF; ON is the earlier text exactly.
+    if (st.lighting === false) text += '.L0';
     return text;
   }
 
@@ -3326,6 +3628,9 @@
     const st = defaultSettings();
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
+    // The lighting part comes last, after the initials at parts[6].
+    const dark = parts.length > 7 && parts[parts.length - 1] === 'L0';
+    if (dark) parts.pop();
     if (parts.length < 7 || parts.length > 9 || parts[0] !== 'v1') return st;
     // The optional scroll and switch parts appear in that order.
     const step = parts[7] === '1';
@@ -3349,6 +3654,7 @@
     st.sfx.powerUp = (quiet & 2) === 0;
     st.name = name;
     st.scroll = step ? 1 : 0;
+    st.lighting = !dark;
     return st;
   }
 
@@ -3604,6 +3910,7 @@
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
     const touch = { guardTicks: 0 };
+    const mouse = createMouse();
     const nav = win.navigator || {};
     const phone = nav.maxTouchPoints > 0 || 'ontouchstart' in win;
     let notice = phone && !/Chrome\/|CriOS/.test(nav.userAgent || '');
@@ -3620,8 +3927,12 @@
     let shown = null;
     const scroll = createScroll();
     const glides = createGlideCache();
+    // What has been in sight on this level, for the lighting of the desktop layout.
+    const sight = createSight();
     let glideOn = false;
     let glideRest = false;
+    // Set while a window resize redraws: the canvas is not yet the new view's.
+    let resizing = false;
 
     function ratio() {
       return win.devicePixelRatio > 0 ? win.devicePixelRatio : 1;
@@ -3629,6 +3940,12 @@
 
     function inPlay() {
       return flow.mode === 'playing' || flow.mode === 'paused';
+    }
+
+    // The lighting memory to draw with, or undefined: the touch layout and
+    // LIGHTING OFF draw everything.
+    function light() {
+      return !phone && inPlay() && flow.settings.lighting !== false ? updateSight(sight, flow.game) : undefined;
     }
 
     // The glide of the view (v0.2.1): on unless SCROLL is STEP, and only
@@ -3678,7 +3995,7 @@
       const left = sinceTick();
       if (!scrollActive(scroll, key, g.tick, left, view.scale)) return false;
       const top = flow.scores.length > 0 ? flow.scores[0] : null;
-      const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
+      const out = glideFrame(glides, g, { phone, cols: view.cols, rows: view.rows, hi: top === null ? 0 : top.score, aim: view.aim, light: view.light }, view.scale, scrollOffset(scroll, key, g.tick, left, view.scale), shown);
       if (phone) {
         const layers = phoneOverlays(flow, view);
         const dirty = composePhone(out.frame, layers, view.scale, true);
@@ -3697,6 +4014,109 @@
       glideRest = off.x === 0 && off.y === 0;
       if (glideRest) frame.data.set(out.frame.data);
       return true;
+    }
+
+    // v0.5.0 item 20: what the mouse asks of a menu, taken on a tick. moves
+    // are the rows a moved pointer came over, each with the numbers of key
+    // presses and clicks that still waited then: it follows those and goes
+    // ahead of later ones. clicks wait in order, pointer is the last place
+    // seen in the window, and drawnAt is the time of the frame that first drew
+    // the screen shown, null until then.
+    let moves = [];
+    const clicks = [];
+    let pointer = null;
+    let drawnAt = null;
+    // How long a screen that a click leaves ignores clicks, in milliseconds.
+    const QUIET_MS = 500;
+
+    // The menu row at cell (cx, cy) of the screen shown, or null.
+    function menuRowAt(cx, cy) {
+      let row = -1;
+      let rows = 0;
+      let left = 0;
+      let right = -1;
+      if (flow.mode === 'title') {
+        [row, rows, left, right] = [cy - TITLE_MENU.y, TITLE_ITEMS, TITLE_MENU.x, TITLE_MENU.right];
+      } else if (flow.mode === 'paused') {
+        const box = pauseBox(shown);
+        [row, rows, left, right] = [cy - box.y0 - 3, PAUSE_ITEMS, box.x0 + 1, box.x0 + box.w - 2];
+      } else if (flow.mode === 'settings') {
+        [row, rows, left, right] = [cy - SETTINGS_MENU.y, SETTINGS_ITEMS, SETTINGS_MENU.x, SETTINGS_MENU.right];
+      }
+      return row >= 0 && row < rows && cx >= left && cx <= right ? row : null;
+    }
+
+    // Whether the pointer of a mouse event is somewhere new in the window: a
+    // canvas that moves or changes under a still pointer is not a move.
+    function pointerMoved(event) {
+      const rect = canvas.getBoundingClientRect();
+      const at = { x: event.offsetX + rect.left, y: event.offsetY + rect.top };
+      const moved = pointer === null || at.x !== pointer.x || at.y !== pointer.y;
+      pointer = at;
+      return moved;
+    }
+
+    // A click on a menu screen, made at time `at`: a row, or anywhere on a
+    // screen that only goes on.
+    function menuClick(cx, cy, at) {
+      if (flow.mode === 'scores' || flow.mode === 'about' || flow.mode === 'gameover') {
+        if (drawnAt !== null && at - drawnAt >= QUIET_MS) clicks.push({ mode: flow.mode, row: null });
+        return;
+      }
+      const row = menuRowAt(cx, cy);
+      if (row !== null) clicks.push({ mode: flow.mode, row: row });
+    }
+
+    // The pointer moved over a menu row.
+    function pointTo(row) {
+      const move = { mode: flow.mode, row: row, keys: keys.pressed.length, clicks: clicks.length };
+      const last = moves[moves.length - 1];
+      if (last && last.keys === move.keys && last.clicks === move.clicks) moves.pop();
+      moves.push(move);
+    }
+
+    function highlight(move) {
+      if (move.mode === flow.mode) flow.cursor = move.row;
+    }
+
+    // The moves that nothing waits ahead of take the highlight, and are done.
+    function settleMoves() {
+      const later = [];
+      for (const move of moves) {
+        if (move.keys > 0 || move.clicks > 0) later.push(move);
+        else highlight(move);
+      }
+      moves = later;
+    }
+
+    // One tick's share of the mouse, before the step: the moves made before the
+    // key press or click that the step uses take the highlight first, and the
+    // oldest click acts as Enter on its row. A waiting key press goes first.
+    function takeMenuMouse(input, pressed) {
+      if (pressed) {
+        const later = [];
+        for (const move of moves) {
+          if (move.keys > 0) {
+            move.keys--;
+            later.push(move);
+          } else {
+            highlight(move);
+            // A move made after a waiting click is taken again after it,
+            // unless an arrow made later has moved on from it.
+            if (move.clicks > 0 && input.menuY === 0) later.push(move);
+          }
+        }
+        moves = later;
+        return;
+      }
+      settleMoves();
+      if (clicks.length === 0) return;
+      for (const move of moves) move.clicks--;
+      const click = clicks.shift();
+      if (click.mode !== flow.mode) return;
+      if (click.row !== null) flow.cursor = click.row;
+      input.enter = true;
+      input.click = true;
     }
 
     let lastMenu = null;
@@ -3791,6 +4211,8 @@
       const auto = fitScale(win.innerWidth, win.innerHeight, dpr);
       const view = playView(win.innerWidth, win.innerHeight, dpr, flow.settings.zoom);
       flow.autoZoom = auto;
+      view.aim = markerAim();
+      view.light = light();
       if (drawGlide(view)) return;
       const scale = inPlay() ? view.scale : auto;
       if (phone) {
@@ -3853,11 +4275,30 @@
 
     function tick() {
       const mode = flow.mode;
+      const game = flow.game;
       const keyboard = keys.pressed.length || keys.typed.length;
+      const pressed = keys.pressed.length > 0;
       const level = flow.game && flow.game.level;
       const input = sampleInput(keys, touch, mode === 'playing' && flow.game.player.moveWait === 0);
       if ((!keyboard || mode === 'playing') && touch.actions.length) applyTap(input, touch.actions.shift());
+      if (mouse.shown || mouse.held || mouse.click) takeAim();
+      sampleMouse(mouse, input, keys);
+      takeMenuMouse(input, pressed);
       flowStep(flow, input);
+      // A click or a move waits only for the screen it was made on.
+      if (mode !== flow.mode) {
+        clicks.length = 0;
+        moves = [];
+        drawnAt = null;
+      }
+      settleMoves();
+      // The touch SETTINGS screen has no LIGHTING row: its cursor steps over it.
+      if (phone && flow.mode === 'settings' && flow.cursor === LIGHTING_ROW) flow.cursor += input.menuY;
+      // Every tick adds to what has been seen, also while lighting is off.
+      if (!phone && inPlay()) updateSight(sight, flow.game);
+      if (flow.game !== game) mouse.aim = null;
+      // A click waits only for the board it was made on.
+      if (flow.mode !== 'playing' || flow.game !== game || flow.game.level !== level || flow.events.includes('lifeLost')) mouse.clicks.length = 0;
       if (mode !== flow.mode) {
         touch.reset();
         // Ignore follow-up fire taps for half a second on each end screen.
@@ -3870,7 +4311,8 @@
       if (flow.mode === 'entry' && (mode !== 'entry' || keyboard)) {
         touch.slots = flow.entry.padEnd(RULES.nameLength, '_').split('');
       }
-      if (mode === 'playing' && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
+      // A game ends by the last life or by END GAME on the pause menu.
+      if ((mode === 'playing' || mode === 'paused') && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
       noteView();
       const name = soundFor(flow.events, flow.settings);
       if (name !== null) speaker.play(name, flow.settings.volume);
@@ -3879,6 +4321,7 @@
 
     function onFrame(now) {
       if (advanceLoop(loop, now, tick) > 0 || glideOn || gliding()) draw(false);
+      if (drawnAt === null) drawnAt = now;
       win.requestAnimationFrame(onFrame);
     }
 
@@ -3938,6 +4381,102 @@
       return 'blank';
     }
 
+    // The pointer of a mouse event: its offset on the canvas, and where the
+    // canvas was then.
+    function pointerAt(event) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: event.offsetX, y: event.offsetY, left: rect.left, top: rect.top };
+    }
+
+    // The direction the pointer picks now, kept as the last aimed one. On the
+    // player's own cell, and outside play, the last one stays.
+    function takeAim() {
+      if (flow.mode !== 'playing' || mouse.at === null || resizing) return;
+      const view = playView(win.innerWidth, win.innerHeight, ratio(), flow.settings.zoom);
+      const unit = ratio() / view.scale;
+      // The pointer keeps its place in the window when the canvas moves under it.
+      const rect = canvas.getBoundingClientRect();
+      const dir = aimAt(flow.game, view.cols, view.rows, (mouse.at.x + mouse.at.left - rect.left) * unit, (mouse.at.y + mouse.at.top - rect.top) * unit);
+      if (dir !== null) mouse.aim = dir;
+    }
+
+    // The direction of the marker, or undefined while it is hidden.
+    function markerAim() {
+      if (!mouse.shown || flow.mode !== 'playing') return undefined;
+      takeAim();
+      return mouse.aim === null ? flow.game.player.facing : mouse.aim;
+    }
+
+    // A movement key or Space hides the marker until the mouse moves again.
+    // Only the press does: the repeat of a key that is held does not.
+    function hideMarker(event) {
+      if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
+      const name = keyName(event);
+      if (name !== 'Space' && !Object.prototype.hasOwnProperty.call(KEY_VECTORS, name)) return;
+      if (keys.held[name] !== true) mouse.shown = false;
+    }
+
+    // The desktop layout's P=PAUSE in the top row.
+    function onPauseHint(cx, cy) {
+      if (cy !== 0) return false;
+      return hudLayout(flow.game, { cols: shown.cols, rows: shown.rows }).some(function (s) {
+        return s.key === 'pause' && cx >= s.x && cx < s.x + s.str.length;
+      });
+    }
+
+    function onPointerMove(event) {
+      if (!fromMouse(event)) return;
+      // A release the page never saw (a browser menu, another window).
+      if (Number.isInteger(event.buttons) && (event.buttons & 1) === 0) {
+        completeClick(mouse);
+        mouse.held = false;
+      }
+      if (pointerMoved(event)) {
+        const cell = cellAt(event.offsetX, event.offsetY);
+        const row = cell === null ? null : menuRowAt(cell.cx, cell.cy);
+        // Off the rows the highlight stays where it was.
+        if (row !== null) pointTo(row);
+      }
+      if (mouse.at === null || mouse.at.x !== event.offsetX || mouse.at.y !== event.offsetY) {
+        mouse.at = pointerAt(event);
+        mouse.shown = true;
+        takeAim();
+      }
+      // A primary press made while another button is held arrives as a move.
+      if (event.button === 0 && (event.buttons & 1) === 1) onPointerDown(event);
+    }
+
+    // A press of the primary button on the playing screen fires, except on
+    // P=PAUSE, which the click that follows handles.
+    function onPointerDown(event) {
+      if (!fromMouse(event) || event.button !== 0) return;
+      speaker.wake();
+      pointerMoved(event);
+      mouse.at = pointerAt(event);
+      const cell = cellAt(event.offsetX, event.offsetY);
+      mouse.fired = flow.mode === 'playing' && cell !== null && !onPauseHint(cell.cx, cell.cy);
+      if (!mouse.fired) return;
+      completeClick(mouse);
+      mouse.held = true;
+      mouse.click = true;
+      takeAim();
+      mouse.pressAim = mouse.aim;
+      // Keep the moves and the release coming while the pointer is off the canvas.
+      if (typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId);
+    }
+
+    function onPointerUp(event) {
+      if (!fromMouse(event) || event.button !== 0) return;
+      completeClick(mouse);
+      mouse.held = false;
+    }
+
+    function onPointerCancel(event) {
+      if (!event || event.pointerType !== 'mouse') return;
+      mouse.held = false;
+      dropClicks(mouse);
+    }
+
     function dismissNotice() {
       notice = false;
       touch.reset();
@@ -3954,6 +4493,8 @@
 
     function onClick(event) {
       if (!event || fromTouch(event)) return;
+      const fired = mouse.fired;
+      mouse.fired = false;
       speaker.wake();
       const cell = cellAt(event.offsetX, event.offsetY);
       if (!cell) return;
@@ -3961,22 +4502,31 @@
       const { cx, cy } = cell;
       const link = linkAt(cx, cy);
       if (link) openLink(link);
+      // Item 20: a mouse works the menus of the desktop layout. A link only
+      // opens, and a press that fired in play is not a menu click.
+      else if (!phone && !fired && (!event.pointerType || event.pointerType === 'mouse')) {
+        // An event's time is on the frames' clock; without one, the last frame's.
+        menuClick(cx, cy, Number.isFinite(event.timeStamp) ? event.timeStamp : loop.last);
+      }
       if (!inPlay() || cy !== 0) return;
       if (phone) {
         const cols = Math.floor(shown.cols / 2);
         if (cx >= cols - 5 && cx < cols && phoneHud(flow.game, cols).pause) keys.pressed.push('Pause');
         return;
       }
-      const hud = hudLayout(flow.game, { cols: shown.cols, rows: shown.rows });
-      for (let i = 0; i < hud.length; i++) {
-        if (hud[i].key === 'pause' && cx >= hud[i].x && cx < hud[i].x + hud[i].str.length) keys.pressed.push('Pause');
-      }
+      // A press that fired does not also pause where it was released.
+      if (!fired && onPauseHint(cx, cy)) keys.pressed.push('Pause');
     }
 
     bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);
     draw(true);
-    win.addEventListener('resize', function () { touch.reset(); draw(true); });
+    win.addEventListener('resize', function () {
+      touch.reset();
+      resizing = true;
+      draw(true);
+      resizing = false;
+    });
     win.addEventListener('keydown', function (event) {
       speaker.wake();
       touch.active = false;
@@ -3989,6 +4539,7 @@
         if (event.preventDefault) event.preventDefault();
         return;
       }
+      hideMarker(event);
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
     });
     win.addEventListener('keyup', function (event) {
@@ -3999,6 +4550,10 @@
       touch.reset();
       dismissedKey = null;
       releaseAll(keys);
+      mouse.held = false;
+      dropClicks(mouse);
+      clicks.length = 0;
+      moves = [];
       if (pauseFlow(flow)) {
         finishScroll(scroll);
         scroll.key = null;
@@ -4006,6 +4561,13 @@
       }
     });
     if (typeof canvas.addEventListener === 'function') canvas.addEventListener('click', onClick);
+    // Mouse aim belongs to the desktop layout.
+    if (!phone && typeof canvas.addEventListener === 'function') {
+      canvas.addEventListener('pointerdown', onPointerDown);
+      canvas.addEventListener('pointermove', onPointerMove);
+      win.addEventListener('pointerup', onPointerUp);
+      win.addEventListener('pointercancel', onPointerCancel);
+    }
     if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(onFrame);
     return { flow: flow, keys: keys, loop: loop };
   }
@@ -4042,10 +4604,12 @@
     newGame: newGame, step: step, advanceShots: advanceShots, resolveShotHits: resolveShotHits,
     placeHives: placeHives, moveHunters: moveHunters, resolveContact: resolveContact,
     spawnHunters: spawnHunters, beginLevel: beginLevel, nextLevel: nextLevel,
+    sightFrom: sightFrom, createSight: createSight, updateSight: updateSight,
     defaultSettings: defaultSettings, scoreRank: scoreRank, addScore: addScore,
     createFlow: createFlow, flowStep: flowStep, pauseFlow: pauseFlow,
     keyName: keyName, createKeys: createKeys, pressKey: pressKey, releaseKey: releaseKey,
     releaseAll: releaseAll, clearPresses: clearPresses, sampleInput: sampleInput,
+    aimAt: aimAt, createMouse: createMouse, sampleMouse: sampleMouse,
     SOUNDS: SOUNDS, soundFor: soundFor,
     encodeSettings: encodeSettings, decodeSettings: decodeSettings,
     encodeScores: encodeScores, decodeScores: decodeScores,

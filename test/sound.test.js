@@ -269,8 +269,8 @@ test('item 16: through the flow, switching HUNTER FIRES on in the settings is he
   api.flowStep(f, { menuY: 1 });
   api.flowStep(f, { enter: true });
   assert.equal(f.mode, 'settings');
-  for (let i = 0; i < 16; i++) api.flowStep(f, { menuY: 1 });
-  assert.equal(f.cursor, 16);
+  for (let i = 0; i < 17; i++) api.flowStep(f, { menuY: 1 }); // v0.5.0 item 10
+  assert.equal(f.cursor, 17);
   api.flowStep(f, { enter: true });
   assert.equal(f.settings.sfx.shooterFire, false);
   assert.equal(api.soundFor(f.events, f.settings), null);
@@ -332,9 +332,9 @@ test('item 16, F23: in the settings flow the POWER-UP sample respects an active 
   const speaker = api.createSpeaker(a.win);
   const f = api.createFlow(3);
   for (const input of [{ menuY: 1 }, { menuY: 1 }, { enter: true }]) api.flowStep(f, input);
-  for (let i = 0; i < 17; i++) api.flowStep(f, { menuY: 1 });
+  for (let i = 0; i < 18; i++) api.flowStep(f, { menuY: 1 }); // v0.5.0 item 10
   assert.equal(f.mode, 'settings');
-  assert.equal(f.cursor, 17);
+  assert.equal(f.cursor, 18);
   api.flowStep(f, { enter: true });
   assert.equal(f.settings.sfx.powerUp, false);
   assert.equal(api.soundFor(f.events, f.settings), null);

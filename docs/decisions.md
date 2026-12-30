@@ -414,8 +414,178 @@ Owner iPhone playtest of S3 at 162e111: iPhone 17 Pro Max, Chrome for iOS, lands
 Definition of done for S3: items 15, 16, 17 as in revisions 3 and 4; the two LOW findings of review r16 fixed or dispositioned; records honest (README: text outside the maze is 2x on touch devices; the maze and characters keep their size, a later version may enlarge them).
 ```
 
+## D-15 — 2026-12-29 — Kipes v0.5.0 confirmed brief, revision 1
+
+The owner confirmed the brief below on 2026-12-29 and confirmed all the recommended intake answers. It covers both stages: S1, mouse aim (issue #13), and S2, line-of-sight lighting (issue #14).
+
+```text
+# Kipes v0.5.0 objective brief, revision 1 (confirmed by the owner 2026-12-29, "Confirm")
+
+2026-12-29. Source: project-config.md (Objective and draft definition of done) and the owner's chat answers of the
+same day (intake rounds 1 and 2: every recommendation accepted).
+
+## Objective and deliverable
+Release v0.5.0 of Kipes with two desktop additions, mouse aim (issue #13) and line-of-sight lighting (issue #14).
+Play on touch devices does not change. Deliverable: code changes. Open-ended: no. Measurement: none.
+
+## Definition of done
+
+### A. Mouse aim (stage S1)
+1. While playing with the desktop layout, the angle on screen from the player to the pointer picks one of the eight
+   directions. A click fires that way. A held button fires as a held `Space` does. Movement stays on the arrow keys
+   and `Q` `E` `Z` `C`. Aiming does not turn the player. Evidence: Node tests of all eight directions, held fire.
+2. `Space` fires in the direction last moved. Keyboard-only play is as in v0.4.0. Evidence: the unchanged game state
+   digests and tests.
+3. With the pointer on the player's own cell, the last aimed direction is used, or the facing direction if there is
+   none. Evidence: Node test.
+4. Marker: a middle dot in dark grey on the cell next to the player in the chosen direction, drawn only on empty
+   floor. It shows after the mouse moves; a movement key or `Space` hides it until the mouse moves again. Evidence:
+   Node tests, owner inspection.
+5. Any click on the game screen while playing fires, except on `P=PAUSE` or a link, which only do their own job.
+   Menu clicks work as in v0.4.0. Evidence: Node tests.
+6. Shots keep eight directions, speeds and shot slots. The wave gun aims the same way. Evidence: Node tests.
+
+### B. Line-of-sight lighting (stage S2)
+7. In sight: the room the player is in plus straight lines through open doorways, not a radius. Evidence: Node tests,
+   reviewer attack.
+8. Out of sight, hunters and their projectiles are not drawn. Walls, hives and drops already seen are drawn in dark
+   grey. Parts of the maze not yet seen are blank until first seen. A hidden hunter's projectile appears when it
+   reaches a visible cell and otherwise behaves as in v0.4.0. Evidence: Node tests, reviewer attack.
+9. Sound is unchanged; it may give away a hidden hunter.
+10. SETTINGS has a `LIGHTING ON/OFF` row just after `SCROLL`, later rows moved down one, on by default. The choice is
+    saved with the other settings; saved settings from v0.2.0 to v0.4.0 still load. Evidence: Node tests.
+
+### C. Balance, touch and records (every stage)
+11. Hunter pace, spawn rates and every other v0.3.0 value stay as they are. A value changes only after an owner
+    playtest, as a new brief revision.
+12. Touch devices: neither feature is active; phone play is as in v0.4.0. A touchscreen laptop follows the layout the
+    game picks today: with the desktop layout both features are on and only a mouse aims; a finger never aims.
+    Evidence: existing touch tests, new test for finger versus mouse, owner phone check.
+13. The v0.3.0 item 19 rules stay: one classic script `src/game.js` that runs from `file://`; no dependency, build
+    step or network request; `putImageData` only, whole pixel scale, no smoothing, no `drawImage`, no text drawing,
+    no CSS effect; logic separate from drawing and input, on a fixed tick with the seeded generator; new glyphs are
+    embedded bitmap data made in this repository. `test/static.test.js` passes with its ban lists not shortened.
+    Digests in `test/characterization.test.js` do not change for keyboard-only input.
+14. `node --test` passes (819 tests at the base). No test is deleted or weakened; each changed test is named in the
+    builder report with the item that changed it.
+15. Records: `docs/fidelity.md` gets "v0.5.0 rules" and "v0.5.0 reconciliation"; `docs/decisions.md` records this
+    brief as D-15 and clears the stale v0.4.0 line under Pending; `README.md` describes both features; `VERSION` is
+    '0.5.0'.
+16. Owner playtest: desktop with a mouse in one browser, at least two difficulty levels, lighting on and off, and one
+    check on the owner's phone that touch play is unchanged. The record names device, browser and levels.
+17. A final hand-off lists the commit to tag, files changed and owner steps: push, pull request to main, merge,
+    annotated tag `v0.5.0` ("Kipes v0.5.0"), GitHub release, closing #13 and #14.
+
+## Scope and exclusions
+In: `src/game.js`, `index.html`, tests, `README.md`, the three files in `docs/`.
+Excluded: #5 shared high scores, #7 touch access to settings and sound off, #8 phone view sizing, #9 zoom score
+multiplier, #11 attract mode; any change to touch input, the maze generator, sound, scoring or game values. If an item
+cannot be done without touching an excluded area, stop and ask.
+
+## Constraints and autonomy
+The reference game's trademarked title appears in no file, UI, test, comment or commit message (D-1). Never push,
+publish, tag or install. Fix defects found in review without asking. Ask before changing scope or any number in the
+PROJECT block, adding a dependency, or settling a player-visible rule this brief leaves open, including a glyph,
+colour or layout not named here. If the SETTINGS screen has no free row for item 10, the builder stops.
+
+## Risk, limits, process
+Tier LOW for both stages. Priorities: (1) keyboard-only and touch play unchanged; (2) runs from a local file without
+dependencies; (3) lighting hides and shows exactly what items 7 and 8 say; (4) aim direction and click handling;
+(5) records.
+Stages: S1 is A, then S2 is B; C holds in both. Each is built, reviewed and playtested by the owner before the next
+starts. At most two fix rounds per stage. Plan-first yes, bundled review no, mechanical confirmation yes, low
+findings fix.
+
+## Branch
+`feat/v0.5.0-desktop-aim-light`, from `ae97aa73f30389b06178c95449a1de4f0928b47f` (tag v0.4.0).
+
+## Assumption
+Whether sight is worked out on the game tick or when drawing is the builder's choice, within item 13.
+```
+
+## D-16 — 2026-12-29 — Kipes v0.5.0 brief revision 2
+
+After playing `382e222`, the owner confirmed the revision below on 2026-12-29 ("yes to all"). It supersedes the parts of D-15 it names: item 4's marker glyph and colour, and items 2, 4, 12 and 13 as replaced or narrowed; it adds items 18 and 19. Through item 18 it also widens item 1's list of movement keys. Everything else in D-15 stays in force. Its last two points are the owner's decisions of 2026-12-29 after the S1 review: the version number and the README lighting text belong to S2, and the mouse choices stay as built.
+
+```text
+# Kipes v0.5.0 objective brief, revision 2 (confirmed by the owner 2026-12-29, "yes to all")
+
+Revision 1 (brief-v0.5.0-r1.md) stays in force except as changed here. Source: the owner's S1 playtest of 382e222.
+All changes belong to stage S1.
+
+- Item 4, replaced glyph and colour: the marker is a character that points the aimed way: `|` for N and S, `-` for E
+  and W, `/` for NE and SW, `\` for NW and SE, in light grey. Placement and show/hide rules are unchanged.
+- New item 18, WASD: `W` `A` `S` `D` move and navigate menus, as the arrow keys do; two held give a diagonal (for
+  example `W`+`A` is up and left). `Q` `E` `Z` `C` stay as diagonals and the arrow keys keep working. The README and
+  the in-game help lead with WASD. Initials entry still types these letters.
+- New item 19, wall sliding: a diagonal step that today's rule refuses continues along whichever part is free, up,
+  down, left or right. If both sides are free and only the diagonal cell is blocked, the player goes sideways. If both
+  sides are blocked, the player stops. `Space` then fires the way the player actually moved. Hunters and shots do not
+  change. Sliding applies to touch movement too.
+- Item 12, narrowed: touch play does not change except for item 19. Touch input itself is unchanged.
+- Items 2 and 13, narrowed: keyboard-only play differs from v0.4.0 by items 18 and 19. A game state digest may change
+  only where item 19 changes the path, and each changed digest is explained.
+- The version number and the README lighting text belong to S2 (owner, 2026-12-29).
+- The mouse choices stay as built (owner, 2026-12-29): Space with the button held fires the Space way; primary button
+  only; the last aim lasts the whole game; a press that fired does not pause when dragged to P=PAUSE; a mouse move on
+  a menu can prime the marker.
+```
+
+## D-17 — 2026-12-29 — Kipes v0.5.0 brief revisions 3 and 4
+
+The owner confirmed revision 3 below on 2026-12-29 ("yes to all"), after the second S1 playtest, and accepted the answers that make up revision 4 the same day ("all others yes", then "a" for the close-range view). Revision 3 supersedes the part of D-15 item 5 that kept menu clicks as in v0.4.0, and adds items 20 and 21. Revision 4 supersedes D-15 item 7 and the placement of item 10's row. Everything else in D-15 and D-16 stays in force. Stage S2 builds all of them.
+
+```text
+# Kipes v0.5.0 objective brief, revision 3 (confirmed by the owner 2026-12-29, "yes to all")
+
+Revisions 1 and 2 stay in force except as changed here. Both additions are built in stage S2. Desktop layout only;
+touch menus are unchanged.
+
+- New item 20, mouse in menus: pointing at a menu item highlights it and clicking activates it (title, pause,
+  SETTINGS). A row with values (SETTINGS rows, the title difficulty row) steps to its next value on a click. On the
+  scores, about and game-over screens a click goes on, as Enter does; clicks in the first half second of those screens
+  are ignored. A click in a menu never fires a shot, also the click that starts or resumes a game. Links and P=PAUSE
+  work as before. Keyboard operation is unchanged.
+- Item 5, replaced part: "menu clicks work as in v0.4.0" no longer applies.
+- New item 21, held keys and initials: a key held when a game ends, by the last life or by END GAME, types nothing
+  into the initials until it is released and pressed again. This covers every letter and digit.
+```
+
+```text
+# Kipes v0.5.0 objective brief, revision 4 (owner answers of 2026-12-29)
+
+Revisions 1 to 3 stay in force except as changed here. Stage S2. The owner accepted the recommendations of the ten
+questions of the plan sheet S2/sheet-kipes-S2-B-BUILD-r7.md, with question 2 extended.
+
+- Item 7, replaced. A cell is in sight when either (a) the straight line from the middle of the player's cell to the
+  middle of that cell crosses no wall (a line through the exact corner of a wall is blocked, as a diagonal step is;
+  no distance limit; hunters and hives do not block), or (b) it is within 3 cells of the player in every direction
+  (at most 3 columns and at most 3 rows away), walls or not. The owner chose (a) of the sheet and added (b).
+- Walls (sheet question 3): a wall is in sight when any of the eight cells beside it is floor in sight, or when it is
+  in the range of (b).
+- What is seen by (b) is seen like anything else: it stays dim afterwards, and hunters there are drawn.
+- SETTINGS (question 1, A): LIGHTING on row 8, under SCROLL. The SOUND EFFECTS heading moves beside the first effect
+  (column 58, cyan). Rows 9-22 stay.
+- The player's shots and waves are always drawn (4).
+- Hives and drops seen before show their current state in dark grey: a destroyed hive or expired drop disappears, a
+  hive keeps its damage shade without the spawn flash, a drop that appears out of sight is not drawn until seen (5).
+- Only cells in sight by the rule count as seen, also while lighting is off (6).
+- The touch SETTINGS screen has no LIGHTING row (7). The HUD hive arrows are unchanged (8).
+- A mouse click on a value row at its last value wraps to the first; keys and Enter are unchanged (9).
+- Menu pointing: the highlight follows only a pointer that moves, silently, and stays when the pointer leaves the
+  rows; a click sounds as Enter does. Rows are hit as the sheet states: title columns 29-53, pause inside the box,
+  SETTINGS columns 20-55 (10).
+- A new level or game forgets what was seen; a lost life keeps it (sheet invariant L5).
+```
+
+The owner's S1 decisions not recorded in D-16:
+
+- **F4** (2026-12-29, after review kipes-S1-R-CODE-r2): `VERSION` '0.5.0' and the README lighting text move to stage S2.
+- **The help-row check** (2026-12-29, after review kipes-S1-R-CODE-r5, incomplete): the owner accepted the one unchecked item, the reviewer's own help-row assertion. The shipped help tests pass and the playtest shows the rows.
+- **S1 playtest of `382e222`** (2026-12-29): desktop, Firefox, EASY and NORMAL. It led to brief revision 2 (D-16).
+- **S1 playtest of `64de662`** (2026-12-29): WASD, sliding and the marker pass; the help lines were not seen and were explained. The owner found that menu items could not be clicked, which led to revision 3. The check of a release outside the window was not reported and is left for the S2 playtest.
+
 ## Pending
 
-- Hold v0.4.0 for review of the S3 fixes and the owner’s iPhone retest (item 13).
 - None for OG-1; see D-3.
 - None for D-9 or D-11: the owner accepted the open rules and played in Chrome and Safari (D-13).

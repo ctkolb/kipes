@@ -193,7 +193,8 @@ test('D-9: letters, digits and Backspace are kept as typed characters for the in
   const s = api.sampleInput(k);
   assert.deepEqual(s.typed, ['A', 'X', '7', 'Backspace', 'Q', 'P'], 'upper case, in order');
   assert.deepEqual(api.sampleInput(k).typed, [], 'reported once');
-  for (const key of ['a', 'x', '7', 'Backspace']) {
+  // v0.5.0 item 18 (D-16): a is a movement key now, so b stands for the unmapped letter.
+  for (const key of ['b', 'x', '7', 'Backspace']) {
     assert.equal(api.pressKey(api.createKeys(), ev(key)), false, key + ' is typed but not a mapped key');
   }
   const many = api.createKeys();
@@ -305,7 +306,7 @@ test('S7-IN1: a mis-cased or odd key value is rejected without throwing; keyName
   assert.equal(api.keyName(ev('+')), 'ZoomIn');
   assert.equal(api.keyName(ev('=')), 'ZoomIn');
   assert.equal(api.keyName(ev('-')), 'ZoomOut');
-  for (const bad of [undefined, null, 5, '', 'escape', 'ArrowUpp', 'qq', 'a', '1']) {
+  for (const bad of [undefined, null, 5, '', 'escape', 'ArrowUpp', 'qq', 'b', '1']) { // b, not a: v0.5.0 item 18
     assert.equal(api.keyName(ev(bad)), null, String(bad));
   }
   assert.equal(api.keyName({}), null);
@@ -375,7 +376,8 @@ test('D-9: clearPresses drops what waits and stops a held arrow from repeating, 
   need();
   assert.equal(typeof api.clearPresses, 'function');
   const k = api.createKeys();
-  for (const key of ['ArrowDown', ' ', 'Enter', 'p', 'a', '+']) api.pressKey(k, ev(key));
+  // x, not a: since v0.5.0 item 18 a held a would move.
+  for (const key of ['ArrowDown', ' ', 'Enter', 'p', 'x', '+']) api.pressKey(k, ev(key));
   api.clearPresses(k);
   assert.equal(k.edge, false);
   assert.deepEqual(api.sampleInput(k), sample({ dy: 1, fire: true }), 'still held, nothing waiting');
