@@ -568,7 +568,7 @@ test('2: the other key of the same name does not free the key that left the remi
     // Released and pressed again it works.
     p.events.keyup(first);
     send(p, first);
-    assert.deepEqual(p.keys.pressed.length, 1, why + ': a new press');
+    assert.equal(Object.keys(p.keys.held).length, 1, why + ': a new press');
   }
 });
 
