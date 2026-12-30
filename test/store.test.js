@@ -51,7 +51,7 @@ function fakeStorageWindow(opts) {
 
 test('D-9 store: default settings are NORMAL, automatic font size, sound on at volume 3 and every effect on', () => {
   const st = api.defaultSettings();
-  assert.deepEqual(Object.keys(st).sort(), ['lighting', 'name', 'scroll', 'sfx', 'skill', 'sound', 'volume', 'zoom']); // v0.2.1: SCROLL joins the settings; v0.5.0 item 10: LIGHTING
+  assert.deepEqual(Object.keys(st).sort(), ['lighting', 'name', 'scroll', 'seen', 'sfx', 'skill', 'sound', 'volume', 'zoom']); // v0.2.1: SCROLL joins the settings; v0.5.0 item 10: LIGHTING; v0.6.0 item 4: seen
   assert.deepEqual([st.skill, st.zoom, st.sound, st.volume, st.name, st.scroll], [1, 0, true, 3, '', 0]);
   assert.deepEqual(Object.keys(st.sfx), api.SFX);
   assert.ok(api.SFX.every((name) => st.sfx[name] === true));

@@ -2889,7 +2889,7 @@
   function defaultSettings() {
     const sfx = {};
     for (let i = 0; i < SFX.length; i++) sfx[SFX[i]] = true;
-    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0, lighting: true };
+    return { skill: DEFAULT_SKILL, zoom: 0, sound: true, volume: 3, sfx: sfx, name: '', scroll: 0, lighting: true, seen: false };
   }
 
   // Where a score would enter the table (0 is the top), or -1 when it would
@@ -2916,7 +2916,7 @@
 
   // -- flow: title, settings, scores, about, playing, paused, entry, game over --
 
-  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover']);
+  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover', 'intro', 'reminder']);
   const TITLE_ITEMS = TITLE_LABELS.length;
   const PAUSE_ITEMS = 3;
   const SETTINGS_FIXED = 6;
@@ -2931,7 +2931,10 @@
   // to; entry is the initials typed so far; rank is the table row the last
   // game took, or -1; events names what the last step did, for the sounds;
   // autoZoom is the pixel scale that automatic zoom stands for (the page
-  // sets it).
+  // sets it). v0.6.0 (D-18): a page also sets firstPlay, { reminder }, to have
+  // a player who has not seen the instructions shown them before the first
+  // game; reminder says whether the reminder follows. A flow without it starts
+  // games at once.
   function createFlow(seed) {
     return {
       mode: 'title',
@@ -3088,7 +3091,8 @@
   // next one. paused: a three-row menu (resume, settings, end game); pause or
   // escape resumes. entry: typed letters and digits make the initials, enter
   // records the score, escape skips. gameover: enter returns to the title
-  // and drops the game. mute flips the master sound switch anywhere but in
+  // and drops the game. intro (the instructions before a first game) and
+  // reminder: enter goes on, and nothing else does anything. mute flips the master sound switch anywhere but in
   // entry; zoom changes the playing view while playing or paused.
   function flowStep(flow, input) {
     const inp = readFlowInput(input);
@@ -3099,7 +3103,10 @@
       moveCursor(flow, inp.menuY, TITLE_ITEMS);
       if (flow.cursor === 1 && inp.menuX !== 0) changeSkill(flow, inp.menuX, false);
       if (inp.enter) {
-        if (flow.cursor === 0) {
+        if (flow.cursor === 0 && flow.firstPlay && !flow.settings.seen) {
+          flow.mode = 'intro';
+          flow.events.push('menu');
+        } else if (flow.cursor === 0) {
           startGame(flow);
         } else if (flow.cursor === 1) {
           changeSkill(flow, 1, true);
@@ -3113,6 +3120,18 @@
           flow.events.push('menu');
         }
       }
+    } else if (flow.mode === 'intro') {
+      if (inp.enter) {
+        flow.settings.seen = true;
+        if (flow.firstPlay && flow.firstPlay.reminder) {
+          flow.mode = 'reminder';
+          flow.events.push('menu');
+        } else {
+          startGame(flow);
+        }
+      }
+    } else if (flow.mode === 'reminder') {
+      if (inp.enter) startGame(flow);
     } else if (flow.mode === 'settings') {
       moveCursor(flow, inp.menuY, SETTINGS_ITEMS);
       const last = flow.cursor === SETTINGS_ITEMS - 1;
@@ -3611,6 +3630,8 @@
     if (quiet !== 0) text += '.x' + quiet;
     // v0.5.0: a last 'L0' for LIGHTING OFF; ON is the earlier text exactly.
     if (st.lighting === false) text += '.L0';
+    // v0.6.0: a last 'H1' once the instructions have been seen.
+    if (st.seen === true) text += '.H1';
     return text;
   }
 
@@ -3628,7 +3649,10 @@
     const st = defaultSettings();
     if (typeof str !== 'string') return st;
     const parts = str.split('.');
-    // The lighting part comes last, after the initials at parts[6].
+    // The optional parts at the end come after the initials at parts[6]:
+    // the lighting part, then the seen part.
+    const seen = parts.length > 7 && parts[parts.length - 1] === 'H1';
+    if (seen) parts.pop();
     const dark = parts.length > 7 && parts[parts.length - 1] === 'L0';
     if (dark) parts.pop();
     if (parts.length < 7 || parts.length > 9 || parts[0] !== 'v1') return st;
@@ -3655,6 +3679,7 @@
     st.name = name;
     st.scroll = step ? 1 : 0;
     st.lighting = !dark;
+    st.seen = seen;
     return st;
   }
 
