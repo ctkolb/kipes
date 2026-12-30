@@ -93,7 +93,11 @@ test('21: a key held through a lost focus stays silent, and a release the page n
   down(p, 'b', 'KeyB');
   p.events.blur();
   p.tick();
-  ENDS['END GAME']({ ...p, events: p.events });
+  assert.equal(p.flow.mode, 'paused', 'the blur paused the game');
+  for (const key of ['ArrowUp', 'Enter']) {
+    down(p, key, key);
+    up(p, key, key);
+  }
   assert.equal(p.flow.mode, 'entry');
   down(p, 'b', 'KeyB', true);
   assert.equal(p.flow.entry, '');

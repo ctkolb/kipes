@@ -3231,9 +3231,16 @@
   // The keys held now, the presses that wait (in the order made), whether
   // an Enter is among them, the characters typed since the last sample, the
   // repeating keys that may still repeat (those that went down after the
-  // last screen key), and the movement letters whose repeat types nothing.
+  // last screen key), the letter and digit keys that are down (mapped or
+  // not), and those among them whose repeat types nothing.
   function createKeys() {
-    return { held: {}, edge: false, pressed: [], typed: [], fresh: {}, silent: {} };
+    return { held: {}, edge: false, pressed: [], typed: [], fresh: {}, typing: {}, silent: {} };
+  }
+
+  // Which physical key typed: its code, which stays the same when Shift
+  // changes the character, or else the character in upper case.
+  function typingKey(event) {
+    return typeof event.code === 'string' && event.code !== '' ? event.code : typedChar(event);
   }
 
   // The character a key types into the initials, or null: a letter (made
@@ -3255,15 +3262,17 @@
   // never builds a backlog, and only until Enter, pause or escape goes down:
   // an arrow held for the game does not run through the menu that follows.
   // Letters, digits and Backspace are also kept as typed characters, mapped
-  // or not, except the repeat of a silenced movement letter.
+  // or not, except the repeat of a silenced key.
   function pressKey(keys, event) {
     if (typeof event !== 'object' || event === null) return false;
     if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return false;
     const name = keyName(event);
+    const id = typingKey(event);
     // A new press ends the silence, also after a release the page never saw.
-    if (event.repeat !== true) delete keys.silent[name];
+    if (event.repeat !== true) delete keys.silent[id];
     const ch = typedChar(event);
-    if (ch !== null && keys.silent[name] !== true && keys.typed.length < TYPED_MAX) keys.typed.push(ch);
+    if (ch !== null && ch !== 'Backspace') keys.typing[id] = true;
+    if (ch !== null && keys.silent[id] !== true && keys.typed.length < TYPED_MAX) keys.typed.push(ch);
     if (name === null) return false;
     const down = keys.held[name] === true;
     const waits = keys.pressed.indexOf(name) >= 0;
@@ -3283,11 +3292,13 @@
 
   // A key went up. Returns true when the key is mapped.
   function releaseKey(keys, event) {
+    const id = typingKey(event);
+    delete keys.typing[id];
+    delete keys.silent[id];
     const name = keyName(event);
     if (name === null) return false;
     delete keys.held[name];
     delete keys.fresh[name];
-    delete keys.silent[name];
     return true;
   }
 
@@ -3299,13 +3310,11 @@
 
   // Forget the presses that wait to be sampled; held keys stay held, but a
   // held arrow or zoom key repeats no more until it is pressed again. A held
-  // movement letter also types nothing until then, even across a lost focus.
+  // letter or digit also types nothing until then, even across a lost focus.
   // The page calls this when a game ends, so a press made in the game does
   // not act on the screen that follows.
   function clearPresses(keys) {
-    for (const letter of Object.keys(LETTER_ARROWS)) {
-      if (keys.held[letter] === true) keys.silent[letter] = true;
-    }
+    Object.assign(keys.silent, keys.typing);
     keys.edge = false;
     keys.pressed = [];
     keys.typed = [];
@@ -4175,7 +4184,8 @@
       if (flow.mode === 'entry' && (mode !== 'entry' || keyboard)) {
         touch.slots = flow.entry.padEnd(RULES.nameLength, '_').split('');
       }
-      if (mode === 'playing' && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
+      // A game ends by the last life or by END GAME on the pause menu.
+      if ((mode === 'playing' || mode === 'paused') && (flow.mode === 'entry' || flow.mode === 'gameover')) clearPresses(keys);
       noteView();
       const name = soundFor(flow.events, flow.settings);
       if (name !== null) speaker.play(name, flow.settings.volume);
