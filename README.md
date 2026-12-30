@@ -14,7 +14,7 @@ Choose **ABOUT** at the end of the title menu to read what inspired Kipes. Click
 
 ### On a phone or tablet
 
-Where the main pointer is a finger (phones and tablets, not touchscreen laptops), every page load starts on a screen that says desktop play is recommended: the game is best with a keyboard and a mouse. Outside Chrome the same screen also says **UNTESTED BROWSER - USE CHROME**. It does not block: a tap, a click or a new key press goes on to the title, and phone play is as before. Nothing about it is saved.
+Where the main pointer is a finger (phones and tablets, not touchscreen laptops), every page load starts on a screen that says desktop play is recommended: the game is best with a keyboard and a mouse. Outside Chrome the same screen also says **UNTESTED BROWSER - USE CHROME**. It does not block: a tap, a click or a new key press goes on to the title, and phone play is as before. The screen ignores input for its first half second: a click or tap begun in that time does not count, and a key used on the screen does nothing more until it is released. Nothing about it is saved.
 
 ### How to play, on first play
 

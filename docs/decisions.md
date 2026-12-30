@@ -710,6 +710,17 @@ pressed while one is held does not leave a first-play screen, and releasing one 
 pressed again. To be recorded as AL-9.
 ```
 
+### D-18 clarification 1 — 2026-12-30 — the half second also covers the phone screen
+
+Not a change to the brief: it records what the intake answer of 2026-12-29 covers.
+
+```text
+## Clarification 1 (2026-12-30; not a change)
+The owner's intake answer of 2026-12-29 ("Accept all five", question 5: "What moves past the instructions, the reminder and the
+phone screen?" answered "a click, tap or new key press. Input in the first half second is ignored") covers the phone screen too.
+Revision 1 wrote it only under items 1-3.
+```
+
 ## Pending
 
 - None for OG-1; see D-3.

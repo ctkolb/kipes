@@ -3610,7 +3610,7 @@
   // fired, whether the marker shows, and the last direction aimed at in this
   // game.
   function createMouse() {
-    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null, pressedAt: null, pressedOnGuide: false };
+    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null, pressedAt: null, pressedOnGuide: false, pressedMode: null };
   }
 
   // A press released before any tick took it becomes a waiting click, with
@@ -4117,8 +4117,9 @@
     let dismissedKey = null;
     // v0.6.0: a new player is shown the instructions; the touch layout has no reminder.
     flow.firstPlay = { reminder: !phone };
-    // The keys used on the first-play screens that are still down, and the
-    // mapped keys down in play or in a menu, each by its physical key.
+    // Keys still down that are used up (on the phone screen or a first-play
+    // screen, or as the Enter that opened SOUND EFFECTS), and the mapped keys
+    // down in play or in a menu, each by its physical key.
     const spent = new Set();
     const downKeys = new Set();
     const loop = createLoop();
@@ -4235,7 +4236,7 @@
     let pointer = null;
     let drawnAt = null;
     // How long a screen that a click leaves ignores clicks, in milliseconds.
-    // v0.6.0: the first-play screens ignore every input that long.
+    // v0.6.0: the phone screen and the first-play screens ignore every input that long.
     const QUIET_MS = 500;
 
     // A screen that any click, tap or new key press leaves.
@@ -4520,6 +4521,10 @@
         clicks.length = 0;
         moves = [];
         drawnAt = null;
+        // The Enter that opened SOUND EFFECTS changes no switch, also after a lost focus.
+        if (flow.mode === 'effects') {
+          for (const id of ['Enter', 'NumpadEnter']) if (downKeys.has(id)) spent.add(id);
+        }
         // Nothing made before a first-play screen appeared acts on it.
         if (onGuide()) clearPresses(keys);
         else if (mode === 'intro' || mode === 'reminder' || mode === 'howto') {
@@ -4733,11 +4738,17 @@
       mouse.pressedAt = null;
       const begunOnGuide = mouse.pressedOnGuide;
       mouse.pressedOnGuide = false;
-      // A press begun on a first-play screen acts on no screen after it.
-      if (begunOnGuide && !onGuide()) return;
+      const pressedMode = mouse.pressedMode;
+      mouse.pressedMode = null;
+      // A press begun on the phone screen or a first-play screen acts on no screen after it.
+      if (begunOnGuide && !advice && !onGuide()) return;
+      // Nor does a press begun elsewhere act on SOUND EFFECTS.
+      if (flow.mode === 'effects' && pressedMode !== null && pressedMode !== 'effects') return;
       speaker.wake();
       const cell = cellAt(event.offsetX, event.offsetY);
       if (!cell) return;
+      // The phone screen's half second counts from when the button went down.
+      if (advice && !rested(pressedAt === null ? timeOf(event) : pressedAt)) return;
       if (notice || advice) return dismissNotice();
       // A press from before the quiet time ended does not count.
       if (onGuide()) return goOn(pressedAt === null ? timeOf(event) : pressedAt);
@@ -4759,12 +4770,12 @@
       if (!fired && onPauseHint(cx, cy)) keys.pressed.push('Pause');
     }
 
-    // A touch that starts too soon on a first-play screen is dropped, and so
-    // is one on the initials and game-over screens, so follow-up fire taps do
-    // not pass them. The time runs from the first draw, not in ticks, which a
-    // late frame runs before the screen shows.
+    // A touch that starts too soon on the phone screen or a first-play screen
+    // is dropped, and so is one on the initials and game-over screens, so
+    // follow-up fire taps do not pass them. The time runs from the first draw,
+    // not in ticks, which a late frame runs before the screen shows.
     touch.quiet = function (event) {
-      return (onGuide() || flow.mode === 'entry' || flow.mode === 'gameover') && !rested(timeOf(event));
+      return (advice || onGuide() || flow.mode === 'entry' || flow.mode === 'gameover') && !rested(timeOf(event));
     };
     bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);
@@ -4779,11 +4790,13 @@
       speaker.wake();
       touch.active = false;
       const key = event.code || event.key;
-      // A key held while the page loads, or a browser shortcut, does not
-      // leave the phone screen.
+      // A key held while the page loads, one that goes down in the first half
+      // second, or a browser shortcut does not leave the phone screen. A key
+      // seen there stays used until it goes up.
       if (advice) {
+        spent.add(physicalKey(event));
         if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
-        if (event.repeat === true) {
+        if (event.repeat === true || !rested(timeOf(event))) {
           if (event.preventDefault) event.preventDefault();
           return;
         }
@@ -4854,7 +4867,8 @@
       canvas.addEventListener('mousedown', function (event) {
         if (event.button !== 0) return;
         mouse.pressedAt = timeOf(event);
-        mouse.pressedOnGuide = onGuide();
+        mouse.pressedOnGuide = advice || onGuide();
+        mouse.pressedMode = flow.mode;
       });
     }
     // Mouse aim belongs to the desktop layout.
