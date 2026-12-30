@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const api = require('../src/game.js');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 function checkText(b, x, y, str, colour) {
   for (const [i, ch] of [...str].entries()) {
     assert.deepEqual(api.get(b, x + i, y), { code: ch.charCodeAt(0), attr: colour }, ch + ' at ' + (x + i) + ',' + y);
@@ -85,7 +88,7 @@ test('Only clicks inside the visible link open its exact destination once at eac
     requestAnimationFrame(fn) { events.frame = fn; },
     open(...args) { opens.push(args); return null; },
   };
-  const { flow, keys } = api.boot(win, { seed: 42 });
+  const { flow, keys } = returning(api.boot(win, { seed: 42 }));
   const snapshot = () => JSON.stringify([flow, keys, storage, win.document.cookie]);
   let now = 0;
   events.frame(now);

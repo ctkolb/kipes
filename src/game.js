@@ -141,6 +141,7 @@
   drawn(0x20, 0, '.......');
   drawn('-'.charCodeAt(0), 7, '.#####./.#####.');
   drawn('.'.charCodeAt(0), 11, '..###../..###..');
+  drawn(','.charCodeAt(0), 11, '..###../..###../...##../..##...');
   drawn(':'.charCodeAt(0), 5, '..###../..###../......./......./......./..###../..###..');
   drawn('='.charCodeAt(0), 5, '.#####./.#####./......./......./.#####./.#####.');
   drawn('+'.charCodeAt(0), 5, '...##.../...##.../.######./.######./...##.../...##...');
@@ -638,6 +639,79 @@
     return b;
   }
 
+  // ---- the first-play screens (v0.6.0, D-18) ----
+  // Each line keeps its column of the brief; the lines are centred together
+  // as one block.
+  const INSTRUCTIONS = Object.freeze([
+    '                           HOW TO PLAY',
+    '',
+    '  DESTROY EVERY HIVE. DO NOT LET A HUNTER OR ITS SHOTS TOUCH YOU.',
+    '',
+    '  MOVE    W A S D  OR  THE ARROW KEYS',
+    '          TWO KEYS TOGETHER MOVE DIAGONALLY',
+    '  AIM     POINT WITH THE MOUSE',
+    '  FIRE    CLICK OR HOLD THE MOUSE BUTTON',
+    '          SPACE FIRES THE WAY YOU LAST MOVED',
+    '  PAUSE   P  OR  ESC',
+    '',
+    '  YOU SEE ONLY WHAT IS IN SIGHT. HUNTERS OUT OF SIGHT ARE HIDDEN.',
+    '  WALLS AND HIVES YOU HAVE SEEN STAY ON SCREEN IN GREY.',
+    '',
+    '                       CLICK OR PRESS A KEY',
+  ]);
+  const TOUCH_INSTRUCTIONS = Object.freeze([
+    '              HOW TO PLAY',
+    ' DESTROY EVERY HIVE.',
+    ' AVOID HUNTERS AND THEIR SHOTS.',
+    '',
+    ' MOVE   DRAG AND HOLD. LIFT TO STOP.',
+    ' STEP   FLICK TO MOVE ONE CELL.',
+    ' FIRE   TAP THE MAZE. WHILE MOVING,',
+    '        TAP WITH A SECOND FINGER.',
+    ' PAUSE  TAP THE STATUS BAR.',
+    '',
+    '            TAP TO CONTINUE',
+  ]);
+  const REMINDER = Object.freeze([
+    '       HOW TO PLAY IS IN SETTINGS.',
+    '       OPEN IT THERE AT ANY TIME.',
+    '',
+    '          CLICK OR PRESS A KEY',
+  ]);
+
+  // Black, light grey text, light cyan control names and, on the last line,
+  // white on blue. A titled screen has a yellow first line.
+  function blockScreen(cols, rows, lines, titled) {
+    const b = createBuffer(cols, rows);
+    let left = cols;
+    let right = 0;
+    for (const line of lines) {
+      if (line === '') continue;
+      left = Math.min(left, line.search(/\S/));
+      right = Math.max(right, line.length);
+    }
+    const x = Math.floor((cols - (right - left)) / 2) - left;
+    const y = Math.floor((rows - lines.length) / 2);
+    lines.forEach(function (line, i) {
+      if (line === '') return;
+      const str = line.trim();
+      const col = x + line.indexOf(str);
+      text(b, col, y + i, str, i === lines.length - 1 ? attr(15, 1) : titled && i === 0 ? attr(14, 0) : attr(7, 0));
+      const name = /^(MOVE|STEP|AIM|FIRE|PAUSE)  /.exec(str);
+      if (name) text(b, col, y + i, name[1], attr(11, 0));
+    });
+    return b;
+  }
+
+  // The instructions, on the 80 by 25 menu grid or on the touch layout's 40 by 12.
+  function instructionsScreen(touch) {
+    return touch ? blockScreen(40, 12, TOUCH_INSTRUCTIONS, true) : blockScreen(COLS, ROWS, INSTRUCTIONS, true);
+  }
+
+  function reminderScreen() {
+    return blockScreen(COLS, ROWS, REMINDER, false);
+  }
+
   const SFX_LABELS = Object.freeze({
     fire: 'SHOT FIRED', kill: 'HUNTER DESTROYED', hiveHit: 'HIVE HIT', hiveDown: 'HIVE DESTROYED',
     spawn: 'HUNTER SPAWNS', alert: 'HUNTER ALERT', lifeLost: 'LIFE LOST', levelClear: 'LEVEL CLEAR',
@@ -763,6 +837,7 @@
   }
 
   function phoneMenu(flow, view, touch, notice) {
+    if (flow.mode === 'intro') return instructionsScreen(true);
     const b = createBuffer(40, 12);
     const g = flow.game;
     const back = touch.active ? 'TAP TO RETURN' : 'ENTER TO RETURN';
@@ -1399,6 +1474,8 @@
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
     if (flow.mode === 'scores') return scoresScreen(scores);
     if (flow.mode === 'about') return aboutScreen();
+    if (flow.mode === 'intro') return instructionsScreen(false);
+    if (flow.mode === 'reminder') return reminderScreen();
     if (flow.mode === 'playing') return playingScreen(flow.game, play);
     if (flow.mode === 'paused') return pausedScreen(flow.game, play, flow.cursor);
     if (flow.mode === 'entry') return gameOverScreen({ score: flow.game.score, level: flow.game.level.number, skill: flow.game.skill, scores: scores, entry: flow.entry });
@@ -3440,7 +3517,7 @@
   // fired, whether the marker shows, and the last direction aimed at in this
   // game.
   function createMouse() {
-    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null };
+    return { at: null, held: false, click: false, pressAim: null, clicks: [], fired: false, shown: false, aim: null, pressedAt: null };
   }
 
   // A press released before any tick took it becomes a waiting click, with
@@ -3498,7 +3575,7 @@
     function handle(event) {
       if (event.cancelable) event.preventDefault();
       if (event.type === 'touchstart') {
-        if (touch.guardTicks > 0) return;
+        if (touch.guardTicks > 0 || (touch.quiet && touch.quiet(event))) return;
         wake();
       }
       const rect = canvas.getBoundingClientRect();
@@ -3940,6 +4017,10 @@
     const phone = nav.maxTouchPoints > 0 || 'ontouchstart' in win;
     let notice = phone && !/Chrome\/|CriOS/.test(nav.userAgent || '');
     let dismissedKey = null;
+    // v0.6.0: a new player is shown the instructions; the touch layout has no reminder.
+    flow.firstPlay = { reminder: !phone };
+    // The keys used on the first-play screens that are still down.
+    const spent = new Set();
     const loop = createLoop();
     const store = createStore(win);
     const speaker = createSpeaker(win);
@@ -4052,7 +4133,28 @@
     let pointer = null;
     let drawnAt = null;
     // How long a screen that a click leaves ignores clicks, in milliseconds.
+    // v0.6.0: the first-play screens ignore every input that long.
     const QUIET_MS = 500;
+
+    // A screen that any click, tap or new key press leaves.
+    function onGuide() {
+      return flow.mode === 'intro' || flow.mode === 'reminder';
+    }
+
+    // An event's time is on the frames' clock; without one, the last frame's.
+    function timeOf(event) {
+      return Number.isFinite(event.timeStamp) ? event.timeStamp : loop.last;
+    }
+
+    // Whether the screen shown had been drawn for QUIET_MS at time `at`.
+    function rested(at) {
+      return drawnAt !== null && at - drawnAt >= QUIET_MS;
+    }
+
+    // Leaves a first-play screen for input made at time `at`.
+    function goOn(at) {
+      if (rested(at)) clicks.push({ mode: flow.mode, row: null });
+    }
 
     // The menu row at cell (cx, cy) of the screen shown, or null.
     function menuRowAt(cx, cy) {
@@ -4085,7 +4187,7 @@
     // screen that only goes on.
     function menuClick(cx, cy, at) {
       if (flow.mode === 'scores' || flow.mode === 'about' || flow.mode === 'gameover') {
-        if (drawnAt !== null && at - drawnAt >= QUIET_MS) clicks.push({ mode: flow.mode, row: null });
+        goOn(at);
         return;
       }
       const row = menuRowAt(cx, cy);
@@ -4315,6 +4417,8 @@
         clicks.length = 0;
         moves = [];
         drawnAt = null;
+        // Nothing made before a first-play screen appeared acts on it.
+        if (onGuide()) clearPresses(keys);
       }
       settleMoves();
       // The touch SETTINGS screen has no LIGHTING row: its cursor steps over it.
@@ -4379,6 +4483,7 @@
       if (!cell) return null;
       const { cx, cy } = cell;
       if (notice) return 'notice';
+      if (onGuide()) return 'go';
       if (flow.mode === 'playing') return cy === 0 ? 'hud' : 'field';
       const link = linkAt(cx, cy, true);
       if (link) return link;
@@ -4511,6 +4616,7 @@
     function activate(target) {
       touch.active = true;
       if (target === 'notice') dismissNotice();
+      else if (target === 'go') clicks.push({ mode: flow.mode, row: null });
       else if (target === PROFILE_LINK || target === ACODER_LINK) openLink(target);
       else if (target === 'field') touch.shots++;
       else if (target !== 'blank') touch.actions.push(target);
@@ -4520,18 +4626,22 @@
       if (!event || fromTouch(event)) return;
       const fired = mouse.fired;
       mouse.fired = false;
+      // When the button went down, if the page saw it.
+      const pressedAt = mouse.pressedAt;
+      mouse.pressedAt = null;
       speaker.wake();
       const cell = cellAt(event.offsetX, event.offsetY);
       if (!cell) return;
       if (notice) return dismissNotice();
+      // A press from before the quiet time ended does not count.
+      if (onGuide()) return goOn(pressedAt === null ? timeOf(event) : pressedAt);
       const { cx, cy } = cell;
       const link = linkAt(cx, cy);
       if (link) openLink(link);
       // Item 20: a mouse works the menus of the desktop layout. A link only
       // opens, and a press that fired in play is not a menu click.
       else if (!phone && !fired && (!event.pointerType || event.pointerType === 'mouse')) {
-        // An event's time is on the frames' clock; without one, the last frame's.
-        menuClick(cx, cy, Number.isFinite(event.timeStamp) ? event.timeStamp : loop.last);
+        menuClick(cx, cy, timeOf(event));
       }
       if (!inPlay() || cy !== 0) return;
       if (phone) {
@@ -4543,6 +4653,10 @@
       if (!fired && onPauseHint(cx, cy)) keys.pressed.push('Pause');
     }
 
+    // A touch that starts too soon on a first-play screen is dropped.
+    touch.quiet = function (event) {
+      return onGuide() && !rested(timeOf(event));
+    };
     bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);
     draw(true);
@@ -4564,11 +4678,29 @@
         if (event.preventDefault) event.preventDefault();
         return;
       }
+      // A key used on a first-play screen stays used until it goes up.
+      if (event.repeat === true && spent.has(key)) {
+        if (event.preventDefault) event.preventDefault();
+        return;
+      }
+      if (onGuide()) return guideKey(event, key);
+      spent.delete(key);
       hideMarker(event);
       if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
     });
+    // Any new key press leaves a first-play screen. A shortcut is left to the
+    // browser, and a repeat or a key already held is not new.
+    function guideKey(event, key) {
+      if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
+      const name = keyName(event);
+      if (name !== null && event.preventDefault) event.preventDefault();
+      if (event.repeat === true || (name !== null && keys.held[name] === true)) return;
+      spent.add(key);
+      goOn(timeOf(event));
+    }
     win.addEventListener('keyup', function (event) {
       if ((event.code || event.key) === dismissedKey) dismissedKey = null;
+      spent.delete(event.code || event.key);
       releaseKey(keys, event);
     });
     win.addEventListener('blur', function () {
@@ -4585,7 +4717,14 @@
         draw(false);
       }
     });
-    if (typeof canvas.addEventListener === 'function') canvas.addEventListener('click', onClick);
+    if (typeof canvas.addEventListener === 'function') {
+      canvas.addEventListener('click', onClick);
+      // When the primary button went down, on either layout: a click counts
+      // from there on a first-play screen.
+      canvas.addEventListener('mousedown', function (event) {
+        if (event.button === 0) mouse.pressedAt = timeOf(event);
+      });
+    }
     // Mouse aim belongs to the desktop layout.
     if (!phone && typeof canvas.addEventListener === 'function') {
       canvas.addEventListener('pointerdown', onPointerDown);

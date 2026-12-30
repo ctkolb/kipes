@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 
 // Shared page fixture. Keep a live reference to the actual rendered pixels.
-function page(options = {}, storage = {}) {
+// v0.6.0 item 1: the player of these tests has seen the instructions, unless options.firstPlay asks
+// for the page as a new player finds it.
+function page({ firstPlay = false, ...options } = {}, storage = {}) {
   const events = {}, listeners = {}, opens = [], writes = [];
   const canvas = {
     style: {},
@@ -24,6 +26,7 @@ function page(options = {}, storage = {}) {
     ...options,
   };
   const live = api.boot(win, { seed: 42 });
+  if (!firstPlay) live.flow.firstPlay = null;
   let ticks = 0;
   events.frame(0);
   function tick() { events.frame(Math.ceil(++ticks * 1000 / 30)); }

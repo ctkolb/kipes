@@ -174,7 +174,7 @@ test('2: input in the first half second of each new screen is ignored', () => {
   assert.equal(p.flow.mode, 'intro', 'a key at 467 ms');
   p.key('Enter');
   assert.equal(p.flow.mode, 'reminder', 'a key at 500 ms');
-  p.rest(HALF - 2);
+  p.rest(HALF - 1);
   p.click(40, 12);
   p.tick();
   assert.equal(p.flow.mode, 'reminder', 'a click at 467 ms');
@@ -272,7 +272,12 @@ test('2: a key with Ctrl, Meta or Alt is left to the browser; M and Escape go on
 });
 
 test('2: a click goes on anywhere, without firing; a press from before the half second does not count', () => {
-  const press = (p, type, extra) => p.events[type]({ type, offsetX: 10, offsetY: 10, pointerType: 'mouse', pointerId: 1, button: 0, buttons: 1, preventDefault() {}, ...extra });
+  // A browser reports a press as a pointerdown and then a mousedown.
+  const press = (p, type, extra) => {
+    const send = (name) => p.events[name]({ type: name, offsetX: 10, offsetY: 10, pointerType: 'mouse', pointerId: 1, button: 0, buttons: 1, preventDefault() {}, ...extra });
+    send(type);
+    if (type === 'pointerdown') send('mousedown');
+  };
   const release = (p) => {
     press(p, 'pointerup', { buttons: 0 });
     press(p, 'click', { buttons: 0 });
@@ -374,7 +379,12 @@ test('2: a tap that starts in the first half second is ignored, and a click or k
 
   const r = phone();
   start(r);
+  r.events.mousedown({ button: 0 });
   r.rest(HALF);
+  r.click(20, 5);
+  r.tick();
+  assert.equal(r.flow.mode, 'intro', 'pressed early with a mouse on the touch layout');
+  r.events.mousedown({ button: 0 });
   r.click(20, 5);
   r.tick();
   assert.equal(r.flow.mode, 'playing');

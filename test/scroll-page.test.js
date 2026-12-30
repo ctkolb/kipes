@@ -9,6 +9,9 @@ const assert = require('node:assert/strict');
 
 const api = require('../src/game.js');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 const R = api.RULES;
 const TOP = R.playfieldY;
 const FRAME_MS = 1000 / 60;
@@ -90,7 +93,7 @@ function openLevel(w, h, wallX, wallY) {
 
 function start(p, opts) {
   const o = opts || {};
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   // v0.5.0 item 10: lighting is on by default; these tests compare the glide with the unlit picture.
   h.flow.settings.lighting = false;
   if (o.settings) Object.assign(h.flow.settings, o.settings);

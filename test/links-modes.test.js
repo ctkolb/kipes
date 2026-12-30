@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const api = require('../src/game.js');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 test('Clicks on the link cells of every other screen open nothing', () => {
   const events = {};
   const opens = [];
@@ -15,7 +18,7 @@ test('Clicks on the link cells of every other screen open nothing', () => {
     ImageData: class {}, addEventListener: listen,
     open(...args) { opens.push(args); return null; },
   };
-  const { flow, keys } = api.boot(win, { seed: 42 });
+  const { flow, keys } = returning(api.boot(win, { seed: 42 }));
   const steps = {
     settings: [{ menuY: 1 }, { menuY: 1 }, { enter: true }],
     scores: [{ escape: true }, { menuY: 1 }, { enter: true }],

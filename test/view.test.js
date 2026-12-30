@@ -9,6 +9,9 @@ const assert = require('node:assert/strict');
 
 const api = require('../src/game.js');
 
+// v0.6.0 item 1: the player of these tests has seen the instructions.
+const returning = (h) => { h.flow.firstPlay = null; return h; };
+
 const R = api.RULES;
 const TOP = R.playfieldY;
 
@@ -729,7 +732,7 @@ function page(w, h, saved) {
 
 test('D-9 page: the menus are 80x25 at the largest scale that fits; the playing view fills the window', () => {
   const p = page(1920, 1080);
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   assert.deepEqual([p.canvas.width, p.canvas.height], [1280, 800], 'title: 80x25 cells at scale 2');
   p.tick(1);
   p.key('Enter');
@@ -746,7 +749,7 @@ test('D-9 page: the menus are 80x25 at the largest scale that fits; the playing 
 
 test('D-9 page: + and - change the font size while playing, the canvas follows, and the size is saved', () => {
   const p = page(1280, 800);
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   p.tick(1);
   p.key('Enter');
   assert.deepEqual([p.canvas.width, p.canvas.height], [1280, 800]);
@@ -770,7 +773,7 @@ test('D-9 page: + and - change the font size while playing, the canvas follows, 
 
 test('D-9 page: a saved font size is used from the first game on', () => {
   const p = page(1280, 800, { settings: 'v1.1.1.1.3.2047.' });
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   assert.equal(h.flow.settings.zoom, 1);
   assert.deepEqual([p.canvas.width, p.canvas.height], [1280, 800], 'the title is still 80x25 at scale 2');
   p.tick(1);
@@ -782,7 +785,7 @@ test('D-9 page: a saved font size is used from the first game on', () => {
 
 test('D-9 page: while playing, a tick repaints only the rectangle that changed', () => {
   const p = page(1280, 800);
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   p.tick(1);
   p.key('Enter');
   h.flow.game.tick = 1000;
@@ -798,7 +801,7 @@ test('D-9 page: while playing, a tick repaints only the rectangle that changed',
 
 test('D-9 page: a click on the HUD pause hint pauses, a second click resumes, and a click elsewhere does nothing', () => {
   const p = page(1280, 800);
-  const h = api.boot(p.win, { seed: 2 });
+  const h = returning(api.boot(p.win, { seed: 2 }));
   p.tick(1);
   assert.equal(typeof p.canvasListeners.click, 'function');
   p.canvasListeners.click({ offsetX: 1200, offsetY: 10 });
