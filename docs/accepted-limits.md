@@ -26,3 +26,7 @@ Approved by the owner on 2026-12-11 (option 1 of the F2 choice).
 **AL-5 (2026-12-18, D-14, S2).** Chrome-based mobile browsers that send `Chrome/` (Edge, Samsung Internet and others) get no notice. The owner accepted this limit of the user-agent check.
 
 **AL-6 (2026-12-18, D-14, S2).** A touchscreen laptop on a browser without `Chrome/` or `CriOS` gets the notice. The owner accepted using touch capability without classifying devices. **S3, 2026-12-19.** Any touch-capable device, including a touchscreen laptop or desktop used with keyboard and mouse, gets doubled text outside the maze, a two-row HUD and one fewer visible maze row at the same view size. The browser check controls only the notice.
+
+**AL-7 (2026-12-29, D-18, S1).** The first-play screens have fixed grids at whole-pixel scale; in a window too narrow for them (below about 640 CSS pixels at device pixel ratio 1) long lines run past the edges, as the existing menus do. Accepted by the owner ("Accept both"), finding F4 of review `kipes-S1-R-CODE-r2`.
+
+**AL-8 (2026-12-29, D-18, S1).** After the instructions are passed, v0.5.0 and earlier reading the same browser storage see the new saved part as unrecognised and use default settings; scores are unaffected and v0.6.0 still loads the settings. Accepted by the owner ("Accept both"), finding F6 of review `kipes-S1-R-CODE-r2`.

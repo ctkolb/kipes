@@ -14,7 +14,7 @@ Choose **ABOUT** at the end of the title menu to read what inspired Kipes. Click
 
 ### How to play, on first play
 
-The first time you choose **START GAME**, a **HOW TO PLAY** screen comes before the game: the goal, the controls and, on a computer, what you can see. After it a short reminder says where to find it again. A click, a tap or a new key press goes on. Each screen ignores input for its first half second, and a key held from before does not count. Touch-capable devices get the touch controls instead, and no reminder. Open it again at any time with **HOW TO PLAY** in SETTINGS. That the screen was seen is saved with your settings; if nothing can be saved, it shows once each time the page is loaded.
+The first time you choose **START GAME**, a **HOW TO PLAY** screen comes before the game: the goal, the controls and, on a computer, what you can see. After it a short reminder says where to find it again. A click, a tap or a new key press goes on. Each screen ignores input for its first half second, and a key held from before does not count. Touch-capable devices get the touch controls instead, and no reminder. Open it again at any time with **HOW TO PLAY** in SETTINGS. On a touch-only device SETTINGS needs a keyboard to choose a row, so without one the screen cannot be opened again there. That the screen was seen is saved with your settings; if nothing can be saved, it shows once each time the page is loaded.
 
 Destroy every hive to clear the level. Later levels add hives and increase hunter pressure. A hunter that touches you or a projectile that reaches you costs a life.
 
