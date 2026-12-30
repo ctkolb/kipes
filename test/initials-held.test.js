@@ -105,3 +105,23 @@ test('21: a key held through a lost focus stays silent, and a release the page n
   down(p, 'b', 'KeyB');
   assert.equal(p.flow.entry, 'B');
 });
+
+test('21: a key first pressed with Ctrl, Alt or Shift down is held all the same', () => {
+  const cases = [
+    ['b', 'KeyB', { ctrlKey: true }, 'b'],
+    ['∫', 'KeyB', { altKey: true }, 'b'],
+    ['&', 'Digit7', { shiftKey: true }, '7'],
+  ];
+  for (const [first, code, modifier, plain] of cases) {
+    const p = playing();
+    p.events.keydown({ key: first, code, preventDefault() {}, ...modifier });
+    p.tick();
+    ENDS['the last life'](p);
+    assert.equal(p.flow.mode, 'entry');
+    down(p, plain, code, true);
+    assert.equal(p.flow.entry, '', first + ' still held');
+    up(p, plain, code);
+    down(p, plain, code);
+    assert.equal(p.flow.entry, plain.toUpperCase());
+  }
+});
