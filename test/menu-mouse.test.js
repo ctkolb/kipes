@@ -292,3 +292,108 @@ test('20, 12: only a mouse works the menus, and the touch layout is as before', 
   assert.deepEqual([phone.flow.mode, phone.flow.cursor], ['title', 0]);
   assert.ok(Buffer.from(phone.canvas.data).equals(before));
 });
+
+test('20: a later move owns the highlight after a click or a key that still waits', () => {
+  const p = onTitle(2);
+  p.click(30, 8);
+  p.move(30, 7);
+  p.tick();
+  assert.equal(p.flow.settings.lighting, false, 'the click acts on the row clicked');
+  assert.equal(p.flow.cursor, 4, 'the later move');
+  p.tick();
+  assert.equal(p.flow.cursor, 4, 'a still pointer keeps it');
+
+  const q = surface();
+  q.events.keydown({ key: 'ArrowDown' });
+  q.move(31, TITLE_Y + 3);
+  q.events.keydown({ key: 'ArrowUp' });
+  q.tick();
+  assert.equal(q.flow.cursor, 3, 'after the arrow made before the move');
+  q.tick();
+  assert.equal(q.flow.cursor, 2, 'and before the arrow made after it');
+});
+
+test('20: a key acts on the row highlighted when it was made, not on a later move', () => {
+  const at = pauseRows();
+  function paused() {
+    const p = onTitle(0);
+    p.flow.game.hunters = [];
+    p.key('p');
+    return p;
+  }
+  const p = paused();
+  p.events.keydown({ key: 'Enter' });
+  p.move(at.x + 8, at.y + 2);
+  p.tick();
+  assert.equal(p.flow.mode, 'playing', 'Enter on RESUME');
+
+  const q = paused();
+  q.move(at.x + 8, at.y + 1);
+  q.events.keydown({ key: 'Enter' });
+  q.move(at.x + 8, at.y + 2);
+  q.tick();
+  assert.deepEqual([q.flow.mode, q.flow.back], ['settings', 'paused'], 'a move between two ticks still counts');
+});
+
+test('20: a move made after a click keeps the highlight past a key that goes first', () => {
+  const p = onTitle(2);
+  p.click(30, 8);
+  p.move(30, 7);
+  p.events.keydown({ key: 'm' });
+  p.tick();
+  assert.deepEqual([p.flow.settings.sound, p.flow.cursor], [false, 4]);
+  p.tick();
+  assert.deepEqual([p.flow.settings.lighting, p.flow.cursor], [false, 4]);
+
+  // An arrow made after the move moves on from it.
+  const q = surface();
+  q.click(31, TITLE_Y + 1);
+  q.move(31, TITLE_Y + 2);
+  q.events.keydown({ key: 'ArrowDown' });
+  q.events.keydown({ key: 'Enter' });
+  q.tick();
+  assert.equal(q.flow.cursor, 3);
+  q.tick();
+  assert.equal(q.flow.mode, 'scores');
+});
+
+test('20: a waiting move is dropped with the screen it was made on, and by a lost focus', () => {
+  const p = surface();
+  p.move(31, TITLE_Y + 2);
+  p.events.keydown({ key: 'Enter' });
+  p.move(31, TITLE_Y + 4);
+  p.tick();
+  assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', 0]);
+  p.tick();
+  assert.equal(p.flow.cursor, 0);
+
+  const q = surface();
+  q.events.keydown({ key: 'ArrowDown' });
+  q.move(31, TITLE_Y + 3);
+  q.events.blur();
+  q.tick();
+  q.tick();
+  assert.equal(q.flow.cursor, 0);
+});
+
+test('20: the half second runs from the first draw, also in a catch-up frame', () => {
+  const p = surface();
+  const at = (timeStamp) => p.click(5, 5, { timeStamp });
+  for (const key of ['ArrowUp', 'Enter']) {
+    p.events.keydown({ key });
+    p.events.keyup({ key });
+  }
+  p.events.frame(34);
+  // ABOUT is entered on the first of five ticks, all drawn together at 201.
+  p.events.frame(201);
+  assert.equal(p.flow.mode, 'about');
+  for (let frame = 7; frame <= 18; frame++) p.events.frame(Math.ceil(frame * 1000 / 30));
+  for (const early of [601, 700]) {
+    at(early);
+    p.events.frame(early + 33);
+    assert.equal(p.flow.mode, 'about', 'a click at ' + early);
+  }
+  at(701);
+  p.events.frame(767);
+  assert.equal(p.flow.mode, 'title', 'half a second after the draw');
+});
