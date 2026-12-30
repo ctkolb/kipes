@@ -756,7 +756,9 @@
     for (let i = 0; i < SFX.length; i++) {
       row(SETTINGS_FIXED + i, 9 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
     }
-    row(SETTINGS_ITEMS - 1, 22, 'BACK', null);
+    // v0.6.0: HOW TO PLAY takes BACK's line and BACK moves down one.
+    row(HOW_ROW, 22, 'HOW TO PLAY', null);
+    row(SETTINGS_ITEMS - 1, 23, 'BACK', null);
     centreText(b, 24, 'W/S OR UP/DOWN SELECT   A/D OR LEFT/RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
     return b;
   }
@@ -802,7 +804,7 @@
       labels.push(SFX_LABELS[key]);
       values.push(st.sfx[key] ? 'ON' : 'OFF');
     }
-    labels.push('BACK');
+    labels.push('HOW TO PLAY', 'BACK');
     centreText(b, 0, 'SETTINGS', 14);
     const start = Math.max(0, Math.min(labels.length - 10, cursor - 4));
     for (let y = 1; y <= 10; y++) {
@@ -837,7 +839,7 @@
   }
 
   function phoneMenu(flow, view, touch, notice) {
-    if (flow.mode === 'intro') return instructionsScreen(true);
+    if (flow.mode === 'intro' || flow.mode === 'howto') return instructionsScreen(true);
     const b = createBuffer(40, 12);
     const g = flow.game;
     const back = touch.active ? 'TAP TO RETURN' : 'ENTER TO RETURN';
@@ -1474,7 +1476,7 @@
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
     if (flow.mode === 'scores') return scoresScreen(scores);
     if (flow.mode === 'about') return aboutScreen();
-    if (flow.mode === 'intro') return instructionsScreen(false);
+    if (flow.mode === 'intro' || flow.mode === 'howto') return instructionsScreen(false);
     if (flow.mode === 'reminder') return reminderScreen();
     if (flow.mode === 'playing') return playingScreen(flow.game, play);
     if (flow.mode === 'paused') return pausedScreen(flow.game, play, flow.cursor);
@@ -2993,13 +2995,15 @@
 
   // -- flow: title, settings, scores, about, playing, paused, entry, game over --
 
-  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover', 'intro', 'reminder']);
+  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover', 'intro', 'reminder', 'howto']);
   const TITLE_ITEMS = TITLE_LABELS.length;
   const PAUSE_ITEMS = 3;
   const SETTINGS_FIXED = 6;
   // The last of the fixed rows. The desktop layout alone shows it.
   const LIGHTING_ROW = 5;
-  const SETTINGS_ITEMS = SETTINGS_FIXED + SFX.length + 1;
+  // v0.6.0: the row that opens the instructions, just above BACK.
+  const HOW_ROW = SETTINGS_FIXED + SFX.length;
+  const SETTINGS_ITEMS = HOW_ROW + 2;
 
   // A flow is plain data. mode is one of FLOW_MODES. game is null until a
   // game starts. rng makes the seed of each new game, so one seed fixes a
@@ -3112,7 +3116,7 @@
     } else if (row === LIGHTING_ROW) {
       st.lighting = !st.lighting;
       flow.events.push('menu');
-    } else if (row < SETTINGS_FIXED + SFX.length) {
+    } else if (row < HOW_ROW) {
       const name = SFX[row - SETTINGS_FIXED];
       st.sfx[name] = !st.sfx[name];
       if (st.sfx[name]) flow.events.push(name);
@@ -3169,7 +3173,8 @@
   // escape resumes. entry: typed letters and digits make the initials, enter
   // records the score, escape skips. gameover: enter returns to the title
   // and drops the game. intro (the instructions before a first game) and
-  // reminder: enter goes on, and nothing else does anything. mute flips the master sound switch anywhere but in
+  // reminder: enter goes on, and nothing else does anything. howto is the
+  // instructions opened from SETTINGS: enter returns there. mute flips the master sound switch anywhere but in
   // entry; zoom changes the playing view while playing or paused.
   function flowStep(flow, input) {
     const inp = readFlowInput(input);
@@ -3209,12 +3214,23 @@
       }
     } else if (flow.mode === 'reminder') {
       if (inp.enter) startGame(flow);
+    } else if (flow.mode === 'howto') {
+      // The instructions from SETTINGS: no reminder, and back to their row.
+      if (inp.enter) {
+        flow.settings.seen = true;
+        flow.mode = 'settings';
+        flow.cursor = HOW_ROW;
+        flow.events.push('menu');
+      }
     } else if (flow.mode === 'settings') {
       moveCursor(flow, inp.menuY, SETTINGS_ITEMS);
       const last = flow.cursor === SETTINGS_ITEMS - 1;
       if (inp.escape || (inp.enter && last)) {
         flow.mode = flow.back === 'paused' ? 'paused' : 'title';
         flow.cursor = flow.mode === 'paused' ? 1 : 2;
+        flow.events.push('menu');
+      } else if (inp.enter && flow.cursor === HOW_ROW) {
+        flow.mode = 'howto';
         flow.events.push('menu');
       } else if (inp.menuX !== 0) {
         changeSetting(flow, flow.cursor, inp.menuX);
@@ -4138,7 +4154,7 @@
 
     // A screen that any click, tap or new key press leaves.
     function onGuide() {
-      return flow.mode === 'intro' || flow.mode === 'reminder';
+      return flow.mode === 'intro' || flow.mode === 'reminder' || flow.mode === 'howto';
     }
 
     // An event's time is on the frames' clock; without one, the last frame's.

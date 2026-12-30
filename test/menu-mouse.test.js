@@ -138,7 +138,7 @@ test('20: the pause menu is pointed at and clicked inside its box', () => {
 test('20: SETTINGS rows are pointed at from column 20 to 55 and clicked', () => {
   const p = onTitle(2);
   assert.equal(p.flow.mode, 'settings');
-  for (let row = 19; row >= 0; row--) {
+  for (let row = 20; row >= 0; row--) { // v0.6.0 item 3: one more row
     for (const x of [20, 55]) {
       p.move(x, SETTINGS_Y + row);
       p.tick();
@@ -146,7 +146,7 @@ test('20: SETTINGS rows are pointed at from column 20 to 55 and clicked', () => 
     }
   }
   shows(p);
-  for (const [x, y] of [[19, 5], [56, 5], [58, 9], [30, 2], [30, 23]]) {
+  for (const [x, y] of [[19, 5], [56, 5], [58, 9], [30, 2], [30, 24]]) {
     p.choose(x, y);
     assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', 0], 'outside: ' + x + ',' + y);
   }
@@ -158,7 +158,7 @@ test('20: SETTINGS rows are pointed at from column 20 to 55 and clicked', () => 
   assert.equal(p.flow.settings.sfx.fire, false);
   p.choose(30, 9);
   assert.deepEqual(p.flow.events, ['fire']);
-  p.choose(30, 22);
+  p.choose(30, 23); // v0.6.0 item 3: BACK is on row 23
   assert.deepEqual([p.flow.mode, p.flow.cursor], ['title', 2]);
 });
 

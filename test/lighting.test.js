@@ -485,15 +485,16 @@ test('10, 12: the touch SETTINGS screen keeps its rows: no LIGHTING, and the cur
   p.key('ArrowDown'); p.key('ArrowDown'); p.key('Enter');
   const seen = [];
   const pictures = [];
-  for (let i = 0; i < 19; i++) {
+  // v0.6.0 item 3: HOW TO PLAY adds a twentieth row.
+  for (let i = 0; i < 20; i++) {
     seen.push(p.flow.cursor);
     pictures.push(Buffer.from(p.canvas.data).toString('base64'));
     p.key('ArrowDown');
   }
-  assert.deepEqual(seen, [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
-  assert.equal(p.flow.cursor, 0, 'nineteen rows as before');
-  assert.equal(new Set(pictures).size, 19, 'each press moves the highlight');
-  for (let i = 18; i >= 0; i--) {
+  assert.deepEqual(seen, [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  assert.equal(p.flow.cursor, 0, 'twenty rows');
+  assert.equal(new Set(pictures).size, 20, 'each press moves the highlight');
+  for (let i = 19; i >= 0; i--) {
     p.key('ArrowUp');
     assert.equal(p.flow.cursor, seen[i]);
   }
