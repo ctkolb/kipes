@@ -3668,7 +3668,7 @@
     function handle(event) {
       if (event.cancelable) event.preventDefault();
       if (event.type === 'touchstart') {
-        if (touch.guardTicks > 0 || (touch.quiet && touch.quiet(event))) return;
+        if (touch.quiet && touch.quiet(event)) return;
         wake();
       }
       const rect = canvas.getBoundingClientRect();
@@ -4105,7 +4105,7 @@
     const options = opts || {};
     const flow = createFlow(Number.isInteger(options.seed) ? options.seed : Date.now());
     const keys = createKeys();
-    const touch = { guardTicks: 0 };
+    const touch = {};
     const mouse = createMouse();
     const nav = win.navigator || {};
     const phone = nav.maxTouchPoints > 0 || 'ontouchstart' in win;
@@ -4536,15 +4536,7 @@
       if (flow.game !== game) mouse.aim = null;
       // A click waits only for the board it was made on.
       if (flow.mode !== 'playing' || flow.game !== game || flow.game.level !== level || flow.events.includes('lifeLost')) mouse.clicks.length = 0;
-      if (mode !== flow.mode) {
-        touch.reset();
-        // Ignore follow-up fire taps for half a second on each end screen.
-        touch.guardTicks = flow.mode === 'entry' || flow.mode === 'gameover' ? RULES.tickHz / 2 : 0;
-      } else if (mode === 'playing' && (level !== flow.game.level || flow.events.includes('lifeLost'))) {
-        touch.reset();
-      } else if (touch.guardTicks > 0) {
-        touch.guardTicks--;
-      }
+      if (mode !== flow.mode || (mode === 'playing' && (level !== flow.game.level || flow.events.includes('lifeLost')))) touch.reset();
       if (flow.mode === 'entry' && (mode !== 'entry' || keyboard)) {
         touch.slots = flow.entry.padEnd(RULES.nameLength, '_').split('');
       }
@@ -4767,9 +4759,12 @@
       if (!fired && onPauseHint(cx, cy)) keys.pressed.push('Pause');
     }
 
-    // A touch that starts too soon on a first-play screen is dropped.
+    // A touch that starts too soon on a first-play screen is dropped, and so
+    // is one on the initials and game-over screens, so follow-up fire taps do
+    // not pass them. The time runs from the first draw, not in ticks, which a
+    // late frame runs before the screen shows.
     touch.quiet = function (event) {
-      return onGuide() && !rested(timeOf(event));
+      return (onGuide() || flow.mode === 'entry' || flow.mode === 'gameover') && !rested(timeOf(event));
     };
     bindTouch(canvas, touch, targetAt, activate, speaker.wake);
     host.appendChild(canvas);

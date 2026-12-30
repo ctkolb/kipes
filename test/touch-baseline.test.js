@@ -30,13 +30,15 @@ function page({ firstPlay = false, ...options } = {}, storage = {}) {
   let ticks = 0;
   events.frame(0);
   function tick() { events.frame(Math.ceil(++ticks * 1000 / 30)); }
+  // The time of the last tick's frame, for events that carry one.
+  const now = () => Math.ceil(ticks * 1000 / 30);
   function key(key) { events.keydown({ key }); events.keyup({ key }); tick(); }
   function click(x, y, extra) { events.click({ offsetX: x * 8, offsetY: y * 16, ...extra }); }
   function bytes() { return JSON.stringify([storage, win.document.cookie, writes]); }
   function picture(buffer, scale = 1) {
     assert.ok(Buffer.from(canvas.data).equals(Buffer.from(api.rasterize(buffer, scale).data)), live.flow.mode);
   }
-  return { ...live, events, listeners, opens, writes, storage, win, canvas, tick, key, click, bytes, picture };
+  return { ...live, events, listeners, opens, writes, storage, win, canvas, tick, now, key, click, bytes, picture };
 }
 
 module.exports = page;

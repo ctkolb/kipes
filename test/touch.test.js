@@ -12,9 +12,11 @@ function surface(options, storage) {
     p.events[type]({ type, changedTouches, timeStamp, cancelable: true, preventDefault() { prevented++; } });
     assert.equal(prevented, 1);
   }
+  // v0.6.0 item 7: a tap carries the frame clock's time, as a browser's does.
   function tap(x, y, id = 1, duration = 100) {
-    send('touchstart', 0, [id, x, y]);
-    send('touchend', duration, [id, x, y]);
+    const at = p.now();
+    send('touchstart', at, [id, x, y]);
+    send('touchend', at + duration, [id, x, y]);
   }
   function cell(x, y, scale = 1) {
     tap((x + 0.5) * 8 * scale, (y + 0.5) * 16 * scale);
