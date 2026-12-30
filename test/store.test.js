@@ -309,8 +309,8 @@ test('SCL-5 store: the page loads a saved STEP, and a SCROLL change made in the 
   g.key('ArrowDown');
   g.key('Enter');
   assert.equal(k.flow.mode, 'settings');
-  for (let i = 0; i < 4; i++) g.key('ArrowDown');
-  assert.equal(k.flow.cursor, 4);
+  for (let i = 0; i < 6; i++) g.key('ArrowDown'); // v0.6.0 amendment 1
+  assert.equal(k.flow.cursor, 6);
   g.key('ArrowRight');
   assert.equal(k.flow.settings.scroll, 1);
   assert.equal(g.box.get('mazearcade_settings'), 'v1.1.0.1.3.2047..1');
@@ -462,8 +462,10 @@ test('item 17: the page loads legacy settings and scores, persists POWER-UP off,
     assert.equal(f.writes.length, 0);
     for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) f.key(key);
     assert.equal(h.flow.mode, 'settings');
-    for (let i = 0; i < 18; i++) f.key('ArrowDown'); // v0.5.0 item 10: one row further down
-    assert.equal(h.flow.cursor, 18);
+    for (let i = 0; i < 5; i++) f.key('ArrowDown'); // v0.6.0 amendment 1
+    f.key('Enter');
+    for (let i = 0; i < 12; i++) f.key('ArrowDown');
+    assert.equal(h.flow.cursor, 12);
     f.key('Enter');
     assert.equal(st.sfx.powerUp, false);
     assert.equal(f.box.get('mazearcade_settings'), saved + '.x2');
@@ -485,8 +487,10 @@ test('item 17: the page saves HUNTER FIRES off with the xN ending and the v0.2.1
   f.key('ArrowDown');
   f.key('Enter');
   assert.equal(h.flow.mode, 'settings');
-  for (let i = 0; i < 17; i++) f.key('ArrowDown'); // v0.5.0 item 10
-  assert.equal(h.flow.cursor, 17);
+  for (let i = 0; i < 5; i++) f.key('ArrowDown'); // v0.6.0 amendment 1
+  f.key('Enter');
+  for (let i = 0; i < 11; i++) f.key('ArrowDown');
+  assert.equal(h.flow.cursor, 11);
   f.key('Enter');
   assert.equal(h.flow.settings.sfx.shooterFire, false);
   assert.equal(f.box.get('mazearcade_settings'), 'v1.2.4.0.5.2046.CTK.x1');

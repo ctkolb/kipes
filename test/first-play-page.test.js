@@ -513,7 +513,7 @@ test('2: a held M does not mute in the game, and a held key is also spent on the
   assert.equal(q.flow.game.shots.length, 0);
 
   const r = desktop();
-  for (const key of ['ArrowDown', 'ArrowDown', 'Enter', 'ArrowUp', 'ArrowUp']) r.key(key);
+  for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) r.key(key); // v0.6.0 amendment 1: HOW TO PLAY is first
   r.down('ArrowDown');
   r.tick();
   r.down('ArrowUp');
@@ -637,9 +637,9 @@ function mouseAt(p, x, y) {
 
 test('2: a press begun on the instructions from SETTINGS does nothing when released after a key left them', () => {
   const p = desktop();
-  for (const key of ['ArrowDown', 'ArrowDown', 'Enter', 'ArrowUp', 'ArrowUp', 'Enter']) p.key(key);
+  for (const key of ['ArrowDown', 'ArrowDown', 'Enter', 'Enter']) p.key(key);
   assert.equal(p.flow.mode, 'howto');
-  const onSound = mouseAt(p, 30 * 8 + 4, 5 * 16 + 4);
+  const onSound = mouseAt(p, 30 * 8 + 4, 8 * 16 + 4);
   onSound.press();
   p.rest(HALF);
   p.key('Enter');

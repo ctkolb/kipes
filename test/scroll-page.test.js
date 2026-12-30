@@ -505,7 +505,7 @@ test('SCL-3, SCL-5 page: switching SCROLL from STEP back to SMOOTH after one ste
     p.press('ArrowDown');
     p.press('Enter');
     assert.equal(h.flow.mode, 'settings');
-    for (let i = 0; i < 4; i++) p.press('ArrowDown');
+    for (let i = 0; i < 6; i++) p.press('ArrowDown'); // v0.6.0 amendment 1
     p.press('ArrowRight');
     assert.equal(h.flow.settings.scroll, want);
     p.press('Escape');

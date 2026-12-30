@@ -70,12 +70,18 @@ if (require.main === module) {
   test('15: hybrid keyboard settings scroll to BACK without enabling touch changes', () => {
     const p = phone();
     p.key('ArrowDown'); p.key('ArrowDown'); p.key('Enter');
-    label(p, 2, 1, 'DIFFICULTY', 15);
+    label(p, 2, 1, 'HOW TO PLAY', 15); // v0.6.0 amendment 1
     const before = p.bytes();
     p.cell(10, 4, 2);
     assert.equal(p.bytes(), before);
     p.key('ArrowUp');
+    label(p, 2, 8, 'BACK', 15);
+    // The sound switches are the list that scrolls.
+    for (let i = 0; i < 2; i++) p.key('ArrowUp');
+    p.key('Enter');
+    p.key('ArrowUp');
     label(p, 2, 10, 'BACK', 15);
+    p.key('Escape');
     p.key('Escape');
     assert.equal(p.flow.mode, 'title');
   });

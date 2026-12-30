@@ -719,9 +719,26 @@
     powerUp: 'POWER-UP',
   });
 
-  // Where the mouse hits the settings rows: from the pointer column to the end
-  // of the values, the first row on line y (one line a row).
-  const SETTINGS_MENU = { x: 20, y: 3, right: 55 };
+  // Where the mouse hits the rows of the SETTINGS and SOUND EFFECTS screens:
+  // from the pointer column to the end of the values, on the line each row is
+  // drawn on. v0.6.0 (amendment 1): the lines between have no row.
+  const SETTINGS_MENU = { x: 20, right: 55, lines: Object.freeze([4, 6, 7, 8, 9, 10, 11, 12, 14]) };
+  // The thirteen switches in SFX order, then BACK.
+  const EFFECTS_MENU = { x: 20, right: 55, lines: Object.freeze([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18]) };
+
+  // One menu row; a row without a value has null.
+  function settingRow(b, on, y, label, value) {
+    if (on) put(b, 20, y, 0x10, attr(14, 0));
+    text(b, 22, y, label, attr(on ? 15 : 7, 0));
+    if (value === null) return;
+    if (on) put(b, 44, y, 0x11, attr(14, 0));
+    text(b, 46, y, value, attr(on ? 15 : (value === 'OFF' ? 8 : 10), 0));
+    if (on) put(b, 47 + value.length, y, 0x10, attr(14, 0));
+  }
+
+  function settingsFooter(b) {
+    centreText(b, 24, 'W/S OR UP/DOWN SELECT   A/D OR LEFT/RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
+  }
 
   // The settings screen for settings `st` with row `cursor` highlighted.
   // view is the size of the playing view at the current font size, shown
@@ -732,34 +749,36 @@
     if (!Number.isInteger(cursor) || cursor < 0 || cursor >= SETTINGS_ITEMS) throw new RangeError('cursor must be a settings row');
     const b = framed();
     centreText(b, 2, 'S E T T I N G S', attr(14, 0));
-    function row(i, y, label, value) {
-      const on = i === cursor;
-      if (on) put(b, 20, y, 0x10, attr(14, 0));
-      text(b, 22, y, label, attr(on ? 15 : 7, 0));
-      if (value === null) return;
-      if (on) put(b, 44, y, 0x11, attr(14, 0));
-      text(b, 46, y, value, attr(on ? 15 : (value === 'OFF' ? 8 : 10), 0));
-      if (on) put(b, 47 + value.length, y, 0x10, attr(14, 0));
+    function row(i, label, value) {
+      settingRow(b, i === cursor, SETTINGS_MENU.lines[i], label, value);
     }
-    row(0, 3, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
-    if (inGame === true) text(b, 58, 3, 'FROM THE NEXT GAME', attr(8, 0));
-    row(1, 4, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
+    row(HOW_ROW, 'HOW TO PLAY', null);
+    row(SKILL_ROW, 'DIFFICULTY', SKILLS[skillIndex(st.skill)].name);
+    if (inGame === true) text(b, 58, SETTINGS_MENU.lines[SKILL_ROW], 'FROM THE NEXT GAME', attr(8, 0));
+    row(ZOOM_ROW, 'FONT SIZE', st.zoom > 0 ? st.zoom + 'X' : 'AUTO');
     if (typeof view === 'object' && view !== null && Number.isInteger(view.cols) && Number.isInteger(view.rows)) {
-      text(b, 58, 4, 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
+      text(b, 58, SETTINGS_MENU.lines[ZOOM_ROW], 'VIEW ' + view.cols + ' BY ' + view.rows, attr(8, 0));
     }
-    row(2, 5, 'SOUND', st.sound ? 'ON' : 'OFF');
-    row(3, 6, 'VOLUME', String(st.volume));
-    row(4, 7, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
-    row(LIGHTING_ROW, 8, 'LIGHTING', st.lighting === false ? 'OFF' : 'ON');
-    // v0.5.0: the heading sits beside the first effect, which took no new line.
-    text(b, 58, 9, 'SOUND EFFECTS', attr(11, 0));
-    for (let i = 0; i < SFX.length; i++) {
-      row(SETTINGS_FIXED + i, 9 + i, SFX_LABELS[SFX[i]], st.sfx[SFX[i]] ? 'ON' : 'OFF');
-    }
-    // v0.6.0: HOW TO PLAY takes BACK's line and BACK moves down one.
-    row(HOW_ROW, 22, 'HOW TO PLAY', null);
-    row(SETTINGS_ITEMS - 1, 23, 'BACK', null);
-    centreText(b, 24, 'W/S OR UP/DOWN SELECT   A/D OR LEFT/RIGHT CHANGE   ESC GOES BACK', attr(8, 0));
+    row(SOUND_ROW, 'SOUND', st.sound ? 'ON' : 'OFF');
+    row(VOLUME_ROW, 'VOLUME', String(st.volume));
+    row(EFFECTS_ROW, 'SOUND EFFECTS', null);
+    row(SCROLL_ROW, 'SCROLL', SCROLLS[st.scroll === 1 ? 1 : 0]);
+    row(LIGHTING_ROW, 'LIGHTING', st.lighting === false ? 'OFF' : 'ON');
+    row(BACK_ROW, 'BACK', null);
+    settingsFooter(b);
+    return b;
+  }
+
+  // The switch of each sound effect, with row `cursor` highlighted; the last
+  // row is BACK.
+  function effectsScreen(st, cursor) {
+    const b = framed();
+    centreText(b, 2, 'S O U N D   E F F E C T S', attr(14, 0));
+    SFX.forEach(function (key, i) {
+      settingRow(b, i === cursor, EFFECTS_MENU.lines[i], SFX_LABELS[key], st.sfx[key] ? 'ON' : 'OFF');
+    });
+    settingRow(b, cursor === SFX.length, EFFECTS_MENU.lines[SFX.length], 'BACK', null);
+    settingsFooter(b);
     return b;
   }
 
@@ -793,21 +812,12 @@
     text(b, PHONE_PROFILE.x, PHONE_PROFILE.y, PROFILE_LINK.label, 11);
   }
 
-  function phoneSettings(b, flow, view) {
-    const st = flow.settings;
-    // v0.5.0: the touch screen has no LIGHTING row, so later rows are one up.
-    const cursor = flow.cursor > LIGHTING_ROW ? flow.cursor - 1 : flow.cursor;
-    const labels = ['DIFFICULTY', 'FONT SIZE', 'SOUND', 'VOLUME', 'SCROLL'];
-    const values = [SKILLS[st.skill].name, st.zoom ? st.zoom + 'X' : 'AUTO',
-      st.sound ? 'ON' : 'OFF', String(st.volume), SCROLLS[st.scroll]];
-    for (const key of SFX) {
-      labels.push(SFX_LABELS[key]);
-      values.push(st.sfx[key] ? 'ON' : 'OFF');
-    }
-    labels.push('HOW TO PLAY', 'BACK');
-    centreText(b, 0, 'SETTINGS', 14);
+  // A touch menu list: ten rows that scroll to keep the cursor in sight,
+  // under a title and over a hint.
+  function phoneList(b, title, labels, values, cursor, hint) {
+    centreText(b, 0, title, 14);
     const start = Math.max(0, Math.min(labels.length - 10, cursor - 4));
-    for (let y = 1; y <= 10; y++) {
+    for (let y = 1; y <= 10 && start + y - 1 < labels.length; y++) {
       const i = start + y - 1;
       const on = i === cursor;
       if (on) put(b, 0, y, 0x10, 14);
@@ -820,10 +830,28 @@
       }
       text(b, 24, y, value, on ? 15 : value === 'OFF' ? 8 : 10);
     }
-    let hint = 'UP DOWN SELECT  LEFT RIGHT CHANGE  ESC';
-    if (flow.cursor === 0 && flow.back === 'paused') hint = 'NEXT GAME';
-    if (flow.cursor === 1) hint = 'VIEW ' + view.cols + ' BY ' + view.rows;
     centreText(b, 11, hint, 8);
+  }
+
+  const PHONE_HINT = 'UP DOWN SELECT  LEFT RIGHT CHANGE  ESC';
+
+  function phoneSettings(b, flow, view) {
+    const st = flow.settings;
+    // v0.5.0: the touch screen has no LIGHTING row, so later rows are one up.
+    const cursor = flow.cursor > LIGHTING_ROW ? flow.cursor - 1 : flow.cursor;
+    const labels = ['HOW TO PLAY', 'DIFFICULTY', 'FONT SIZE', 'SOUND', 'VOLUME', 'SOUND EFFECTS', 'SCROLL', 'BACK'];
+    const values = [null, SKILLS[st.skill].name, st.zoom ? st.zoom + 'X' : 'AUTO',
+      st.sound ? 'ON' : 'OFF', String(st.volume), null, SCROLLS[st.scroll], null];
+    let hint = PHONE_HINT;
+    if (flow.cursor === SKILL_ROW && flow.back === 'paused') hint = 'NEXT GAME';
+    if (flow.cursor === ZOOM_ROW) hint = 'VIEW ' + view.cols + ' BY ' + view.rows;
+    phoneList(b, 'SETTINGS', labels, values, cursor, hint);
+  }
+
+  function phoneEffects(b, flow) {
+    const labels = SFX.map(function (key) { return SFX_LABELS[key]; }).concat('BACK');
+    const values = SFX.map(function (key) { return flow.settings.sfx[key] ? 'ON' : 'OFF'; }).concat(null);
+    phoneList(b, 'SOUND EFFECTS', labels, values, flow.cursor, PHONE_HINT);
   }
 
   function phoneScore(b, y, i, e, selected) {
@@ -845,6 +873,7 @@
     const back = touch.active ? 'TAP TO RETURN' : 'ENTER TO RETURN';
     if (flow.mode === 'title') phoneTitle(b, flow, notice);
     else if (flow.mode === 'settings') phoneSettings(b, flow, view);
+    else if (flow.mode === 'effects') phoneEffects(b, flow);
     else if (flow.mode === 'about') {
       centreText(b, 1, 'A B O U T', 14);
       centreText(b, 3, 'KIPES IS INSPIRED OUT OF NOSTALGIA', 7);
@@ -1474,6 +1503,7 @@
     const play = { cols: view === undefined ? undefined : view.cols, rows: view === undefined ? undefined : view.rows, hi: top === null ? 0 : top.score, aim: view === undefined ? undefined : view.aim, light: view === undefined ? undefined : view.light };
     if (flow.mode === 'title') return titleScreen({ cursor: flow.cursor, skill: st.skill, top: top });
     if (flow.mode === 'settings') return settingsScreen(st, flow.cursor, view, flow.back === 'paused');
+    if (flow.mode === 'effects') return effectsScreen(st, flow.cursor);
     if (flow.mode === 'scores') return scoresScreen(scores);
     if (flow.mode === 'about') return aboutScreen();
     if (flow.mode === 'intro' || flow.mode === 'howto') return instructionsScreen(false);
@@ -2995,15 +3025,21 @@
 
   // -- flow: title, settings, scores, about, playing, paused, entry, game over --
 
-  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover', 'intro', 'reminder', 'howto']);
+  const FLOW_MODES = Object.freeze(['title', 'settings', 'scores', 'about', 'playing', 'paused', 'entry', 'gameover', 'intro', 'reminder', 'howto', 'effects']);
   const TITLE_ITEMS = TITLE_LABELS.length;
   const PAUSE_ITEMS = 3;
-  const SETTINGS_FIXED = 6;
-  // The last of the fixed rows. The desktop layout alone shows it.
-  const LIGHTING_ROW = 5;
-  // v0.6.0: the row that opens the instructions, just above BACK.
-  const HOW_ROW = SETTINGS_FIXED + SFX.length;
-  const SETTINGS_ITEMS = HOW_ROW + 2;
+  // The SETTINGS rows in the order drawn (v0.6.0, amendment 1). The desktop
+  // layout alone shows LIGHTING.
+  const HOW_ROW = 0;
+  const SKILL_ROW = 1;
+  const ZOOM_ROW = 2;
+  const SOUND_ROW = 3;
+  const VOLUME_ROW = 4;
+  const EFFECTS_ROW = 5;
+  const SCROLL_ROW = 6;
+  const LIGHTING_ROW = 7;
+  const BACK_ROW = 8;
+  const SETTINGS_ITEMS = BACK_ROW + 1;
 
   // A flow is plain data. mode is one of FLOW_MODES. game is null until a
   // game starts. rng makes the seed of each new game, so one seed fixes a
@@ -3090,37 +3126,41 @@
 
   // Changes row `row` of the settings screen by delta (-1 or 1; Enter counts
   // as 1). With wrap, a mouse click, a value at its last goes to its first.
-  // Switching a sound effect on plays it once as a sample.
+  // A row without a value stays as it is.
   function changeSetting(flow, row, delta, wrap) {
     const st = flow.settings;
-    if (row === 0) {
+    if (row === SKILL_ROW) {
       changeSkill(flow, delta, wrap);
-    } else if (row === 1) {
+    } else if (row === ZOOM_ROW) {
       const next = wrap && st.zoom === ZOOM_MAX ? 0 : clampInt(st.zoom + delta, 0, ZOOM_MAX);
       if (next !== st.zoom) {
         st.zoom = next;
         flow.events.push('menu');
       }
-    } else if (row === 2) {
+    } else if (row === SOUND_ROW) {
       st.sound = !st.sound;
       flow.events.push('menu');
-    } else if (row === 3) {
+    } else if (row === VOLUME_ROW) {
       const next = wrap && st.volume === VOLUME_MAX ? 1 : clampInt(st.volume + delta, 1, VOLUME_MAX);
       if (next !== st.volume) {
         st.volume = next;
         flow.events.push('menu');
       }
-    } else if (row === 4) {
+    } else if (row === SCROLL_ROW) {
       st.scroll = st.scroll === 1 ? 0 : 1;
       flow.events.push('menu');
     } else if (row === LIGHTING_ROW) {
       st.lighting = !st.lighting;
       flow.events.push('menu');
-    } else if (row < HOW_ROW) {
-      const name = SFX[row - SETTINGS_FIXED];
-      st.sfx[name] = !st.sfx[name];
-      if (st.sfx[name]) flow.events.push(name);
     }
+  }
+
+  // Switches the sound effect of row `row` of the SOUND EFFECTS screen.
+  // Switching it on plays it once as a sample.
+  function toggleEffect(flow, row) {
+    const name = SFX[row];
+    flow.settings.sfx[name] = !flow.settings.sfx[name];
+    if (flow.settings.sfx[name]) flow.events.push(name);
   }
 
   function startGame(flow) {
@@ -3165,7 +3205,9 @@
   // RangeError before anything changes. flow.events is replaced each step.
   // title: a five-row menu (start, difficulty, settings, high scores, about); enter
   // on the first row starts a new game (no tick runs). settings: one row per
-  // setting; left, right and enter change the row, escape goes back.
+  // setting; left, right and enter change the row, escape goes back; enter
+  // opens HOW TO PLAY and SOUND EFFECTS. effects: one switch per sound effect
+  // and BACK; enter on BACK or escape returns to settings.
   // scores and about: enter or escape returns to the title. playing: pause or escape
   // pauses (no tick runs); otherwise exactly one step of the game, enter
   // ignored; then game over ends the game and a cleared level starts the
@@ -3224,18 +3266,31 @@
       }
     } else if (flow.mode === 'settings') {
       moveCursor(flow, inp.menuY, SETTINGS_ITEMS);
-      const last = flow.cursor === SETTINGS_ITEMS - 1;
-      if (inp.escape || (inp.enter && last)) {
+      if (inp.escape || (inp.enter && flow.cursor === BACK_ROW)) {
         flow.mode = flow.back === 'paused' ? 'paused' : 'title';
         flow.cursor = flow.mode === 'paused' ? 1 : 2;
         flow.events.push('menu');
       } else if (inp.enter && flow.cursor === HOW_ROW) {
         flow.mode = 'howto';
         flow.events.push('menu');
+      } else if (inp.enter && flow.cursor === EFFECTS_ROW) {
+        flow.mode = 'effects';
+        flow.cursor = 0;
+        flow.events.push('menu');
       } else if (inp.menuX !== 0) {
         changeSetting(flow, flow.cursor, inp.menuX);
       } else if (inp.enter) {
         changeSetting(flow, flow.cursor, 1, inp.click);
+      }
+    } else if (flow.mode === 'effects') {
+      moveCursor(flow, inp.menuY, SFX.length + 1);
+      const last = flow.cursor === SFX.length;
+      if (inp.escape || (inp.enter && last)) {
+        flow.mode = 'settings';
+        flow.cursor = EFFECTS_ROW;
+        flow.events.push('menu');
+      } else if (!last && (inp.enter || inp.menuX !== 0)) {
+        toggleEffect(flow, flow.cursor);
       }
     } else if (flow.mode === 'scores' || flow.mode === 'about') {
       if (inp.enter || inp.escape) {
@@ -4188,8 +4243,9 @@
       } else if (flow.mode === 'paused') {
         const box = pauseBox(shown);
         [row, rows, left, right] = [cy - box.y0 - 3, PAUSE_ITEMS, box.x0 + 1, box.x0 + box.w - 2];
-      } else if (flow.mode === 'settings') {
-        [row, rows, left, right] = [cy - SETTINGS_MENU.y, SETTINGS_ITEMS, SETTINGS_MENU.x, SETTINGS_MENU.right];
+      } else if (flow.mode === 'settings' || flow.mode === 'effects') {
+        const menu = flow.mode === 'settings' ? SETTINGS_MENU : EFFECTS_MENU;
+        [row, rows, left, right] = [menu.lines.indexOf(cy), menu.lines.length, menu.x, menu.right];
       }
       return row >= 0 && row < rows && cx >= left && cx <= right ? row : null;
     }

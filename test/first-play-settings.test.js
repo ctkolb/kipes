@@ -11,8 +11,9 @@ const page = require('./touch-baseline.test.js');
 const touchPage = require('./touch.test.js');
 
 const HALF = api.RULES.tickHz / 2;
-const HOW_ROW = 6 + api.SFX.length;
-const BACK_ROW = HOW_ROW + 1;
+// v0.6.0 amendment 1: HOW TO PLAY is the first row and BACK the ninth.
+const HOW_ROW = 0;
+const BACK_ROW = 8;
 
 const rowText = (b, y) => String.fromCharCode(...b.codes.slice(y * b.cols, (y + 1) * b.cols));
 const json = (v) => JSON.stringify(v);
@@ -20,7 +21,7 @@ const json = (v) => JSON.stringify(v);
 function settingsFlow(via) {
   const f = api.createFlow(5);
   f.firstPlay = { reminder: true };
-  const press = (input, times) => { for (let i = 0; i < (times || 1); i++) api.flowStep(f, input); return f; };
+  const press = (input, times) => { for (let i = 0; i < (times === undefined ? 1 : times); i++) api.flowStep(f, input); return f; };
   if (via === 'paused') {
     f.settings.seen = true;
     press({ enter: true });
@@ -35,16 +36,15 @@ function settingsFlow(via) {
   return { f, press };
 }
 
-test('3: HOW TO PLAY is on row 22 and BACK on row 23, both selectable, after the sound effects', () => {
+test('3: HOW TO PLAY is on row 4 and BACK on row 14, both selectable', () => {
   const b = api.settingsScreen(api.defaultSettings(), HOW_ROW);
-  assert.match(rowText(b, 21), /POWER-UP/);
-  assert.equal(rowText(b, 22).indexOf('HOW TO PLAY'), 22);
-  assert.equal(api.get(b, 20, 22).code, 0x10);
-  assert.equal(api.get(b, 22, 22).attr, api.attr(15, 0));
-  assert.equal(rowText(b, 23).indexOf('BACK'), 22);
+  assert.equal(rowText(b, 4).indexOf('HOW TO PLAY'), 22);
+  assert.equal(api.get(b, 20, 4).code, 0x10);
+  assert.equal(api.get(b, 22, 4).attr, api.attr(15, 0));
+  assert.equal(rowText(b, 14).indexOf('BACK'), 22);
   const back = api.settingsScreen(api.defaultSettings(), BACK_ROW);
-  assert.equal(api.get(back, 20, 23).code, 0x10);
-  assert.equal(api.get(back, 22, 22).attr, api.attr(7, 0));
+  assert.equal(api.get(back, 20, 14).code, 0x10);
+  assert.equal(api.get(back, 22, 4).attr, api.attr(7, 0));
 });
 
 test('3: from the main menu and from pause, the row opens the instructions and leaving returns to it', () => {
@@ -85,31 +85,31 @@ test('4: a new player who read them from SETTINGS is not shown them again', () =
 
 const shows = (p, mode) => p.picture(api.screenFor(p.flow, { cols: 80, rows: 25 }), 1) || assert.equal(p.flow.mode, mode);
 
-test('3, 2: a mouse click opens the instructions from row 22; after half a second a click returns there', () => {
+test('3, 2: a mouse click opens the instructions from row 4; after half a second a click returns there', () => {
   const p = page({ firstPlay: true });
   const rest = (n) => { for (let i = 0; i < n; i++) p.tick(); };
   const click = (x, y) => { p.click(x, y); p.tick(); };
   click(31, 13);
   assert.equal(p.flow.mode, 'settings');
-  click(25, 22);
+  click(25, 4);
   assert.equal(p.flow.mode, 'howto');
   const help = api.createFlow(1);
   help.mode = 'intro';
   p.picture(api.screenFor(help), 1);
-  click(25, 22);
+  click(25, 4);
   assert.equal(p.flow.mode, 'howto', 'a double click does not skip it');
   rest(HALF);
   click(40, 12);
   assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', HOW_ROW]);
   shows(p, 'settings');
   assert.equal(p.storage.mazearcade_settings, 'v1.1.0.1.3.2047..H1');
-  click(25, 23);
-  assert.equal(p.flow.mode, 'title', 'BACK is on row 23');
+  click(25, 14);
+  assert.equal(p.flow.mode, 'title', 'BACK is on row 14');
 });
 
 test('3: a key held or pressed on the instructions from SETTINGS does nothing on the settings screen', () => {
   const p = page({ firstPlay: true });
-  for (const key of ['ArrowDown', 'ArrowDown', 'Enter', 'ArrowUp', 'ArrowUp', 'Enter']) p.key(key);
+  for (const key of ['ArrowDown', 'ArrowDown', 'Enter', 'Enter']) p.key(key);
   assert.equal(p.flow.mode, 'howto');
   for (let i = 0; i < HALF; i++) p.tick();
   p.events.keydown({ key: 'ArrowUp', preventDefault() {} });
@@ -119,12 +119,12 @@ test('3: a key held or pressed on the instructions from SETTINGS does nothing on
   assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', HOW_ROW]);
   p.events.keyup({ key: 'ArrowUp' });
   p.key('ArrowUp');
-  assert.equal(p.flow.cursor, HOW_ROW - 1);
+  assert.equal(p.flow.cursor, BACK_ROW);
 });
 
 // ---- touch page ----
 
-test('3: on the touch SETTINGS screen the row sits just above BACK and opens the touch instructions', () => {
+test('3: on the touch SETTINGS screen the row is first and opens the touch instructions', () => {
   const p = touchPage({ firstPlay: true, navigator: { maxTouchPoints: 1, userAgent: 'Chrome/140' } });
   let n = 0;
   const tick = () => { p.events.frame(Math.ceil(++n * 1000 / 30)); };
@@ -149,13 +149,13 @@ test('3: on the touch SETTINGS screen the row sits just above BACK and opens the
         Buffer.from(want.subarray(at, at + str.length * 16 * 4))), str + ' line ' + line);
     }
   };
-  for (const name of ['ArrowDown', 'ArrowDown', 'Enter', 'ArrowUp', 'ArrowUp']) key(name);
+  for (const name of ['ArrowDown', 'ArrowDown', 'Enter']) key(name);
   assert.equal(p.flow.cursor, HOW_ROW);
-  rowShows(9, 'HOW TO PLAY', 15);
-  rowShows(10, 'BACK', 7);
+  rowShows(1, 'HOW TO PLAY', 15);
+  rowShows(2, 'DIFFICULTY', 7);
   key('ArrowDown');
-  rowShows(9, 'HOW TO PLAY', 7);
-  rowShows(10, 'BACK', 15);
+  rowShows(1, 'HOW TO PLAY', 7);
+  rowShows(2, 'DIFFICULTY', 15);
   key('ArrowUp');
   key('Enter');
   assert.equal(p.flow.mode, 'howto');
@@ -168,7 +168,7 @@ test('3: on the touch SETTINGS screen the row sits just above BACK and opens the
   p.send('touchend', now + 100, [1, 300, 200]);
   tick();
   assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', HOW_ROW]);
-  rowShows(9, 'HOW TO PLAY', 15);
+  rowShows(1, 'HOW TO PLAY', 15);
   // The same picture a new player's first START GAME draws.
   const q = touchPage({ firstPlay: true, navigator: { maxTouchPoints: 1, userAgent: 'Chrome/140' } });
   q.key('Enter');
