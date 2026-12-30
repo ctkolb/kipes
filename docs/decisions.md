@@ -531,6 +531,60 @@ All changes belong to stage S1.
   a menu can prime the marker.
 ```
 
+## D-17 — 2026-12-29 — Kipes v0.5.0 brief revisions 3 and 4
+
+The owner confirmed revision 3 below on 2026-12-29 ("yes to all"), after the second S1 playtest, and accepted the answers that make up revision 4 the same day ("all others yes", then "a" for the close-range view). Revision 3 supersedes the part of D-15 item 5 that kept menu clicks as in v0.4.0, and adds items 20 and 21. Revision 4 supersedes D-15 item 7 and the placement of item 10's row. Everything else in D-15 and D-16 stays in force. Stage S2 builds all of them.
+
+```text
+# Kipes v0.5.0 objective brief, revision 3 (confirmed by the owner 2026-12-29, "yes to all")
+
+Revisions 1 and 2 stay in force except as changed here. Both additions are built in stage S2. Desktop layout only;
+touch menus are unchanged.
+
+- New item 20, mouse in menus: pointing at a menu item highlights it and clicking activates it (title, pause,
+  SETTINGS). A row with values (SETTINGS rows, the title difficulty row) steps to its next value on a click. On the
+  scores, about and game-over screens a click goes on, as Enter does; clicks in the first half second of those screens
+  are ignored. A click in a menu never fires a shot, also the click that starts or resumes a game. Links and P=PAUSE
+  work as before. Keyboard operation is unchanged.
+- Item 5, replaced part: "menu clicks work as in v0.4.0" no longer applies.
+- New item 21, held keys and initials: a key held when a game ends, by the last life or by END GAME, types nothing
+  into the initials until it is released and pressed again. This covers every letter and digit.
+```
+
+```text
+# Kipes v0.5.0 objective brief, revision 4 (owner answers of 2026-12-29)
+
+Revisions 1 to 3 stay in force except as changed here. Stage S2. The owner accepted the recommendations of the ten
+questions of the plan sheet S2/sheet-kipes-S2-B-BUILD-r7.md, with question 2 extended.
+
+- Item 7, replaced. A cell is in sight when either (a) the straight line from the middle of the player's cell to the
+  middle of that cell crosses no wall (a line through the exact corner of a wall is blocked, as a diagonal step is;
+  no distance limit; hunters and hives do not block), or (b) it is within 3 cells of the player in every direction
+  (at most 3 columns and at most 3 rows away), walls or not. The owner chose (a) of the sheet and added (b).
+- Walls (sheet question 3): a wall is in sight when any of the eight cells beside it is floor in sight, or when it is
+  in the range of (b).
+- What is seen by (b) is seen like anything else: it stays dim afterwards, and hunters there are drawn.
+- SETTINGS (question 1, A): LIGHTING on row 8, under SCROLL. The SOUND EFFECTS heading moves beside the first effect
+  (column 58, cyan). Rows 9-22 stay.
+- The player's shots and waves are always drawn (4).
+- Hives and drops seen before show their current state in dark grey: a destroyed hive or expired drop disappears, a
+  hive keeps its damage shade without the spawn flash, a drop that appears out of sight is not drawn until seen (5).
+- Only cells in sight by the rule count as seen, also while lighting is off (6).
+- The touch SETTINGS screen has no LIGHTING row (7). The HUD hive arrows are unchanged (8).
+- A mouse click on a value row at its last value wraps to the first; keys and Enter are unchanged (9).
+- Menu pointing: the highlight follows only a pointer that moves, silently, and stays when the pointer leaves the
+  rows; a click sounds as Enter does. Rows are hit as the sheet states: title columns 29-53, pause inside the box,
+  SETTINGS columns 20-55 (10).
+- A new level or game forgets what was seen; a lost life keeps it (sheet invariant L5).
+```
+
+The owner's S1 decisions not recorded in D-16:
+
+- **F4** (2026-12-29, after review kipes-S1-R-CODE-r2): `VERSION` '0.5.0' and the README lighting text move to stage S2.
+- **The help-row check** (2026-12-29, after review kipes-S1-R-CODE-r5, incomplete): the owner accepted the one unchecked item, the reviewer's own help-row assertion. The shipped help tests pass and the playtest shows the rows.
+- **S1 playtest of `382e222`** (2026-12-29): desktop, Firefox, EASY and NORMAL. It led to brief revision 2 (D-16).
+- **S1 playtest of `64de662`** (2026-12-29): WASD, sliding and the marker pass; the help lines were not seen and were explained. The owner found that menu items could not be clicked, which led to revision 3. The check of a release outside the window was not reported and is left for the S2 playtest.
+
 ## Pending
 
 - None for OG-1; see D-3.

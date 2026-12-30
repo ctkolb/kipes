@@ -39,7 +39,7 @@ test('15: README describes lighting and the menu mouse, and VERSION is 0.5.0', (
   const readme = read('README.md');
   const lighting = readme.split('### Lighting')[1];
   assert.ok(lighting, 'a Lighting section');
-  for (const phrase of ['3 columns', '3 rows', 'dark grey', 'LIGHTING', 'sound']) assert.ok(lighting.split('\n### ')[0].includes(phrase), 'lighting: ' + phrase);
+  for (const phrase of ['3 columns', '3 rows', 'dark grey', 'LIGHTING', 'Sound is unchanged']) assert.ok(lighting.split('\n### ')[0].includes(phrase), 'lighting: ' + phrase);
   const menus = readme.split('### The mouse in menus')[1];
   assert.ok(menus, 'a menu mouse section');
   for (const phrase of ['highlight', 'click', 'half second', 'wraps']) assert.ok(menus.split('\n### ')[0].includes(phrase), 'menus: ' + phrase);

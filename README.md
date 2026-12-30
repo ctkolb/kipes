@@ -4,7 +4,7 @@ Kipes started as a test project for [acoder](https://github.com/ctkolb/acoder/).
 
 A text-mode maze shooter for the browser: a scrolling maze of rooms drawn in character cells with a DOS 16-color palette, one HTML page, no server, no build step, no dependencies.
 
-Version 0.4.0 adds phone controls to Kipes. The v0.3.0 game rules still apply. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
+Version 0.5.0 adds mouse aim, line-of-sight lighting and the mouse in menus to Kipes on computers, with `W` `A` `S` `D` keys and sliding along walls. Version 0.4.0 added phone controls. The v0.3.0 game rules still apply. Walking and shooting across the maze are faster, hunter pace and spawning vary by difficulty, and some hunters fire projectiles. A power-up gives you a temporary wave gun. Entry D-12 in `docs/decisions.md` records the first values and the owner's playtests.
 
 ## Play
 
@@ -26,7 +26,7 @@ Destroy every hive to clear the level. Later levels add hives and increase hunte
 | `W` `A` `S` `D` or the arrow keys | Move in four directions; two held give a diagonal (`W`+`A` is up and left). In menus: select and change. |
 | `Home` `PgUp` `End` `PgDn` or `Q` `E` `Z` `C` | Move diagonally |
 | `Space` | Fire in the direction you last moved |
-| Mouse | Click or hold to fire toward the pointer |
+| Mouse | Click or hold to fire toward the pointer. In menus: point and click. |
 | `P` or `Esc` | Pause and resume. The pause menu has RESUME, SETTINGS and END GAME. |
 | `+` and `-` | Larger or smaller font while playing |
 | `M` | Sound on or off |
@@ -41,6 +41,14 @@ On a computer without a touch screen, the mouse aims while you move with the key
 A light grey character on the empty floor beside you points the aimed way: `|` north or south, `-` east or west, `/` north-east or south-west, `\` north-west or south-east. It appears when you move the mouse and hides when you press a movement key or `Space`. A click on the game screen fires, except on `P=PAUSE`, which only pauses. Only the left (primary) button fires. The wave gun aims the same way.
 
 A touch-capable device, including a touchscreen laptop or desktop, gets the touch layout described below and has no mouse aim.
+
+### The mouse in menus
+
+On a computer without a touch screen, pointing at a row of the title, pause or SETTINGS menu moves the highlight there, and a click does what `Enter` does on it. A click on a setting steps to its next value and wraps from the last to the first; the keys stop at the last value of difficulty, font size and volume. On the high-score, about and game-over screens a click goes on; clicks in the first half second of those screens are ignored, so firing does not skip them. A click in a menu never fires, also the one that starts or resumes a game. The initials screen is for the keyboard.
+
+### Lighting
+
+On a computer without a touch screen you see only what is in sight. That is every cell a straight line from you reaches without crossing a wall, however far, and every cell within 3 columns and 3 rows of you, through walls. Hunters and their projectiles are drawn only in sight. Walls, hives and power-ups you have seen stay on screen in dark grey; a hive there shows its current damage, and a destroyed hive or an expired power-up disappears. The rest of the maze is blank until you see it. Your own shots and waves always show. A new level or game starts unseen; losing a life keeps what you have seen. Sound is unchanged, so you may hear a hunter you cannot see. Switch it off with **LIGHTING** under Settings. The touch layout has no lighting.
 
 ### Play by touch
 
@@ -62,6 +70,7 @@ Chrome on Android and iOS is the target for phone review and playtesting. Other 
 - The wave front spans up to three light-cyan cells across its direction of travel. A disc and a ring swap places between the centre and the sides every tick, and only cells that can hit are drawn.
 - You are the solid white face. Hives are the magenta blocks; they fade as you hit them and flash white just before a hunter comes out.
 - Hunters are the outlined faces. A green one is calm and has not noticed you. A red one is hunting you. A blue one is scared and running away: that happens to hunters near one you destroy. They all grin when they catch you.
+- With lighting on, dark grey walls, hives and power-ups are out of sight (see Lighting above).
 - The maze is larger than the screen, and the view follows you. The maze slides under you in small steps (see Scroll under Settings below); the top row, the new-level banner and your face stay where they are.
 
 ### Settings
@@ -71,6 +80,7 @@ SETTINGS on the title screen, or in the pause menu:
 - **Difficulty**: EASY, NORMAL or HARD (also on the title screen). It changes your lives, how tough and how many the hives are, how fast and how many the hunters are, how far away they notice you, and what everything scores. HARD has no arrows to the nearest hive. A change made during a game applies from the next game.
 - **Font size**: AUTO, or 1X to 8X. A smaller font shows more of the maze at once; a larger font shows less. AUTO is the largest size at which 80 by 25 characters fit the window.
 - **Scroll**: SMOOTH (the default) or STEP. SMOOTH glides the maze in whole pixels for the duration of the step. STEP moves the view by whole cells. Walls, hives, hunters, shots, projectiles, power-ups and waves move with the maze. A new level, life lost, font size change or window resize shows the new view at once. Pausing or ending the game finishes a glide at once.
+- **Lighting**: ON (the default) or OFF, just under Scroll. OFF draws the whole view. Not on the touch layout.
 - **Sound** and **volume**, and a separate switch for each of thirteen sound effects. **HUNTER FIRES** controls the shooter cue. **POWER-UP** controls the cues for a drop appearing, being taken and running out.
 
 ### Scores and saved data
@@ -81,7 +91,7 @@ The rename to Kipes keeps the internal identifiers (including `MazeArcade`) and 
 
 The leaderboard and the settings are saved in the browser as cookies (`mazearcade_scores`, `mazearcade_settings`) and, under the same names, in local storage. The second copy is there because some browsers, Chrome among them, keep no cookies for a page opened from disk. Nothing is sent anywhere. Clearing the site data of the page resets both.
 
-Settings and scores from v0.2.0 and v0.2.1 still load, with both new sound switches on. With both switches on, saved settings keep the v0.2.1 format. Switching either off adds an ending that v0.2.1 treats as an unrecognised settings value and loads defaults.
+Settings and scores from v0.2.0 and v0.2.1 still load, with both new sound switches on. With both switches on, saved settings keep the v0.2.1 format. Switching either off adds an ending that v0.2.1 treats as an unrecognised settings value and loads defaults. Settings from v0.3.0 and v0.4.0 load with lighting on. Switching lighting off adds an ending that versions before 0.5.0 treat the same way.
 
 Sound starts after your first key press or click, because browsers do not let a page make sound before that.
 
