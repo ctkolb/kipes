@@ -31,7 +31,7 @@ test('item 20: the README describes the changed play, both new sound switches an
     'helmeted hunter', 'red diamond projectile', 'a shooter 25',
     '8% on EASY, 4% on NORMAL and 2% on HARD', '20 seconds', 'last three seconds',
     '15 seconds of wave fire', 'three cells wide', 'remaining seconds appear after HIVES',
-    '**HUNTER FIRES**', '**POWER-UP**', 'thirteen sound effects', 'AL-1 through AL-9', // v0.6.0 item 8
+    '**HUNTER FIRES**', '**POWER-UP**', 'thirteen sound effects', 'AL-1 through AL-12', // v0.6.0 item 8
   ]) assert.ok(doc.includes(phrase), 'README explains ' + phrase);
 });
 

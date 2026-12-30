@@ -721,6 +721,8 @@ phone screen?" answered "a click, tap or new key press. Input in the first half 
 Revision 1 wrote it only under items 1-3.
 ```
 
+**S2 playtest and limits (owner, 2026-12-30).** Desktop macOS Firefox and iPhone 17 Pro Max Firefox passed; difficulty not stated; Chrome on a phone not tried. The owner accepted AL-10 to AL-12 (`docs/accepted-limits.md`).
+
 ## Pending
 
 - None for OG-1; see D-3.

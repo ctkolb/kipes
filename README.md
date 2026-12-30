@@ -124,4 +124,4 @@ Tests run headless: game logic uses a seeded random generator and a fixed tick, 
 - `src/game.js`: game logic, text-mode renderer (including the glide), input, sound, saved data, fixed-tick loop and page wiring in one classic script.
 - `test/`: Node tests.
 - `docs/fidelity.md`: controls, rules and values, with test references and a record of what was and was not checked.
-- `docs/decisions.md`: dated owner decisions. `docs/accepted-limits.md`: accepted limits AL-1 through AL-9.
+- `docs/decisions.md`: dated owner decisions. `docs/accepted-limits.md`: accepted limits AL-1 through AL-12.
