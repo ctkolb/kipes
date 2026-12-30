@@ -4016,14 +4016,18 @@
       return true;
     }
 
-    // v0.5.0 item 20: what the mouse asks of a menu, taken on a tick. pointed
-    // is the row a moved pointer is over, clicks wait in order, pointer is the
-    // last place seen in the window, and clicks on a screen just entered are
-    // ignored for `quiet` ticks.
-    let pointed = null;
+    // v0.5.0 item 20: what the mouse asks of a menu, taken on a tick. moves
+    // are the rows a moved pointer came over, each with the numbers of key
+    // presses and clicks that still waited then: it follows those and goes
+    // ahead of later ones. clicks wait in order, pointer is the last place
+    // seen in the window, and drawnAt is the time of the frame that first drew
+    // the screen shown, null until then.
+    let moves = [];
     const clicks = [];
     let pointer = null;
-    let quiet = 0;
+    let drawnAt = null;
+    // How long a screen that a click leaves ignores clicks, in milliseconds.
+    const QUIET_MS = 500;
 
     // The menu row at cell (cx, cy) of the screen shown, or null.
     function menuRowAt(cx, cy) {
@@ -4052,22 +4056,62 @@
       return moved;
     }
 
-    // A click on a menu screen: a row, or anywhere on a screen that only goes on.
-    function menuClick(cx, cy) {
+    // A click on a menu screen, made at time `at`: a row, or anywhere on a
+    // screen that only goes on.
+    function menuClick(cx, cy, at) {
       if (flow.mode === 'scores' || flow.mode === 'about' || flow.mode === 'gameover') {
-        if (quiet === 0) clicks.push({ mode: flow.mode, row: null });
+        if (drawnAt !== null && at - drawnAt >= QUIET_MS) clicks.push({ mode: flow.mode, row: null });
         return;
       }
       const row = menuRowAt(cx, cy);
       if (row !== null) clicks.push({ mode: flow.mode, row: row });
     }
 
-    // One tick's share of the mouse: the highlight follows the pointer, and the
+    // The pointer moved over a menu row.
+    function pointTo(row) {
+      const move = { mode: flow.mode, row: row, keys: keys.pressed.length, clicks: clicks.length };
+      const last = moves[moves.length - 1];
+      if (last && last.keys === move.keys && last.clicks === move.clicks) moves.pop();
+      moves.push(move);
+    }
+
+    function highlight(move) {
+      if (move.mode === flow.mode) flow.cursor = move.row;
+    }
+
+    // The moves that nothing waits ahead of take the highlight, and are done.
+    function settleMoves() {
+      const later = [];
+      for (const move of moves) {
+        if (move.keys > 0 || move.clicks > 0) later.push(move);
+        else highlight(move);
+      }
+      moves = later;
+    }
+
+    // One tick's share of the mouse, before the step: the moves made before the
+    // key press or click that the step uses take the highlight first, and the
     // oldest click acts as Enter on its row. A waiting key press goes first.
     function takeMenuMouse(input, pressed) {
-      if (pointed !== null && pointed.mode === flow.mode) flow.cursor = pointed.row;
-      pointed = null;
-      if (pressed || clicks.length === 0) return;
+      if (pressed) {
+        const later = [];
+        for (const move of moves) {
+          if (move.keys > 0) {
+            move.keys--;
+            later.push(move);
+          } else {
+            highlight(move);
+            // A move made after a waiting click is taken again after it,
+            // unless an arrow made later has moved on from it.
+            if (move.clicks > 0 && input.menuY === 0) later.push(move);
+          }
+        }
+        moves = later;
+        return;
+      }
+      settleMoves();
+      if (clicks.length === 0) return;
+      for (const move of moves) move.clicks--;
       const click = clicks.shift();
       if (click.mode !== flow.mode) return;
       if (click.row !== null) flow.cursor = click.row;
@@ -4241,11 +4285,13 @@
       sampleMouse(mouse, input, keys);
       takeMenuMouse(input, pressed);
       flowStep(flow, input);
-      // A click or a row waits only for the screen it was made on.
+      // A click or a move waits only for the screen it was made on.
       if (mode !== flow.mode) {
         clicks.length = 0;
-        quiet = flow.mode === 'scores' || flow.mode === 'about' || flow.mode === 'gameover' ? RULES.tickHz / 2 : 0;
-      } else if (quiet > 0) quiet--;
+        moves = [];
+        drawnAt = null;
+      }
+      settleMoves();
       // The touch SETTINGS screen has no LIGHTING row: its cursor steps over it.
       if (phone && flow.mode === 'settings' && flow.cursor === LIGHTING_ROW) flow.cursor += input.menuY;
       // Every tick adds to what has been seen, also while lighting is off.
@@ -4275,6 +4321,7 @@
 
     function onFrame(now) {
       if (advanceLoop(loop, now, tick) > 0 || glideOn || gliding()) draw(false);
+      if (drawnAt === null) drawnAt = now;
       win.requestAnimationFrame(onFrame);
     }
 
@@ -4388,7 +4435,7 @@
         const cell = cellAt(event.offsetX, event.offsetY);
         const row = cell === null ? null : menuRowAt(cell.cx, cell.cy);
         // Off the rows the highlight stays where it was.
-        if (row !== null) pointed = { mode: flow.mode, row: row };
+        if (row !== null) pointTo(row);
       }
       if (mouse.at === null || mouse.at.x !== event.offsetX || mouse.at.y !== event.offsetY) {
         mouse.at = pointerAt(event);
@@ -4457,7 +4504,10 @@
       if (link) openLink(link);
       // Item 20: a mouse works the menus of the desktop layout. A link only
       // opens, and a press that fired in play is not a menu click.
-      else if (!phone && !fired && (!event.pointerType || event.pointerType === 'mouse')) menuClick(cx, cy);
+      else if (!phone && !fired && (!event.pointerType || event.pointerType === 'mouse')) {
+        // An event's time is on the frames' clock; without one, the last frame's.
+        menuClick(cx, cy, Number.isFinite(event.timeStamp) ? event.timeStamp : loop.last);
+      }
       if (!inPlay() || cy !== 0) return;
       if (phone) {
         const cols = Math.floor(shown.cols / 2);
@@ -4503,7 +4553,7 @@
       mouse.held = false;
       dropClicks(mouse);
       clicks.length = 0;
-      pointed = null;
+      moves = [];
       if (pauseFlow(flow)) {
         finishScroll(scroll);
         scroll.key = null;
