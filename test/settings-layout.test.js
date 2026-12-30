@@ -248,3 +248,51 @@ test('A3: the touch SETTINGS screen has the same order without empty rows, and i
   assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', EFFECTS]);
   phoneShows(p, rows, 5, 'SETTINGS');
 });
+
+// ---- review fix: kipes-S2-R-CODE-r8 F3 ----
+
+// A desktop page on SETTINGS with the SOUND EFFECTS row highlighted.
+function onEffectsRow() {
+  const p = page();
+  for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) p.key(key);
+  for (let i = 0; i < EFFECTS; i++) p.key('ArrowDown');
+  assert.deepEqual([p.flow.mode, p.flow.cursor], ['settings', EFFECTS]);
+  return p;
+}
+
+test('A2: the Enter that opens SOUND EFFECTS, held across blur, changes no switch until pressed again', () => {
+  for (const code of ['Enter', 'NumpadEnter', undefined]) {
+    const p = onEffectsRow();
+    const enter = { key: 'Enter', code };
+    p.events.keydown(enter);
+    p.tick();
+    assert.equal(p.flow.mode, 'effects', String(code));
+    const before = p.bytes();
+    p.events.blur();
+    p.events.keydown({ ...enter, repeat: true });
+    p.tick();
+    assert.equal(p.flow.settings.sfx.fire, true, String(code));
+    assert.equal(p.bytes(), before, String(code));
+    p.events.keyup(enter);
+    p.events.keydown(enter);
+    p.tick();
+    assert.equal(p.flow.settings.sfx.fire, false, String(code) + ': a new press changes it');
+  }
+});
+
+test('A2: a click begun in SETTINGS and released on SOUND EFFECTS changes no switch', () => {
+  const p = onEffectsRow();
+  p.events.mousedown({ button: 0 });
+  p.key('Enter');
+  assert.equal(p.flow.mode, 'effects');
+  const before = p.bytes();
+  p.click(30, 4, { pointerType: 'mouse' }); // SHOT FIRED
+  p.tick();
+  assert.equal(p.flow.settings.sfx.fire, true);
+  assert.equal(p.bytes(), before);
+  // The next press and release are an ordinary menu click.
+  p.events.mousedown({ button: 0 });
+  p.click(30, 4, { pointerType: 'mouse' });
+  p.tick();
+  assert.equal(p.flow.settings.sfx.fire, false);
+});

@@ -35,6 +35,12 @@ function shows(p, browserLine) {
   assert.ok(Buffer.from(p.canvas.data).equals(Buffer.from(want.data)), 'the phone screen');
 }
 
+// Clarification 1: input is taken once the screen has been drawn for half a second.
+function waited(p) {
+  for (let i = 0; i < HALF; i++) p.tick();
+  return p;
+}
+
 test('5: a device whose main pointer is a finger loads on the screen, with the brief’s text, layout and colours', () => {
   for (const [userAgent, line] of [['Chrome/140', false], ['Mobile CriOS/140', false], ['Mobile Safari', true], ['', true]]) {
     const p = phone(userAgent);
@@ -61,7 +67,7 @@ test('6: a tap, a click or a key goes on to the plain title, and the screen is n
   const dismissals = [(p) => p.cell(10, 2, 2), (p) => p.cell(22, 11, 2), (p) => p.click(44, 22), (p) => p.key('x'), (p) => p.key('Enter')];
   for (const userAgent of ['Chrome/140', 'Mobile Safari']) {
     for (const [i, dismiss] of dismissals.entries()) {
-      const p = phone(userAgent);
+      const p = waited(phone(userAgent));
       const before = p.bytes();
       dismiss(p);
       p.tick();
@@ -76,7 +82,7 @@ test('6: a tap, a click or a key goes on to the plain title, and the screen is n
 });
 
 test('6: a repeat, a held finger and a touch that moved leave the screen up', () => {
-  const p = phone('Mobile Safari');
+  const p = waited(phone('Mobile Safari'));
   let prevented = 0;
   for (let i = 0; i < 3; i++) p.events.keydown({ key: 'Enter', repeat: true, preventDefault() { prevented++; } });
   p.tick();
@@ -84,18 +90,19 @@ test('6: a repeat, a held finger and a touch that moved leave the screen up', ()
   assert.equal(prevented, 3);
   shows(p, true);
   p.tap(100, 100, 1, 251);
-  p.send('touchstart', 0, [2, 100, 100]);
-  p.send('touchmove', 10, [2, 140, 100]);
-  p.send('touchend', 100, [2, 140, 100]);
-  p.send('touchstart', 0, [3, 100, 100]);
-  p.send('touchcancel', 50, [3, 100, 100]);
+  const at = p.now(); // past the half second, so only the movement and the cancel keep the screen
+  p.send('touchstart', at, [2, 100, 100]);
+  p.send('touchmove', at + 10, [2, 140, 100]);
+  p.send('touchend', at + 100, [2, 140, 100]);
+  p.send('touchstart', at, [3, 100, 100]);
+  p.send('touchcancel', at + 50, [3, 100, 100]);
   p.tick();
   shows(p, true);
   assert.equal(p.flow.mode, 'title');
 });
 
 test('6: the key that left the screen does nothing more until it is released', () => {
-  const p = phone();
+  const p = waited(phone());
   p.events.keydown({ key: 'Enter', preventDefault() {} });
   p.events.keydown({ key: 'Enter', repeat: true, preventDefault() {} });
   p.tick();
@@ -109,6 +116,7 @@ test('5, 6: a first visit on a phone shows this screen on load, then the touch i
   const p = phone('Chrome/140', { firstPlay: true });
   shows(p, false);
   assert.equal(p.flow.mode, 'title');
+  waited(p);
   p.cell(10, 2, 2);
   assert.equal(p.flow.mode, 'title', 'the first tap only dismisses, though it lands on START GAME');
   p.cell(10, 2, 2);
@@ -118,4 +126,99 @@ test('5, 6: a first visit on a phone shows this screen on load, then the touch i
   p.send('touchend', 2100, [1, 200, 200]);
   p.tick();
   assert.equal(p.flow.mode, 'playing', 'no reminder on the touch layout');
+});
+
+// ---- review fixes: kipes-S2-R-CODE-r8 F1 and F2 ----
+
+const finger1 = [1, 160, 80];
+const ENTER = { key: 'Enter', code: 'Enter' };
+
+test('6, clarification 1: a key, click or tap begun in the first half second is ignored', () => {
+  const inputs = [
+    ['key', (p, at) => p.events.keydown({ key: 'x', code: 'KeyX', timeStamp: at })],
+    ['click', (p, at) => {
+      p.events.mousedown({ button: 0, timeStamp: at });
+      p.click(20, 6, { pointerType: 'mouse', timeStamp: at + 101 });
+    }],
+    ['tap', (p, at) => {
+      p.send('touchstart', at, finger1);
+      p.send('touchend', at + 101, finger1);
+    }],
+  ];
+  for (const [kind, act] of inputs) {
+    // The first frame, at time 0, draws the screen.
+    const early = phone('Mobile Safari');
+    const before = early.bytes();
+    act(early, 499); // the click and the tap are released at 600
+    early.events.frame(650);
+    shows(early, true);
+    assert.equal(early.bytes(), before, kind);
+    const ready = phone('Mobile Safari');
+    act(ready, 500);
+    ready.events.frame(650);
+    title(ready);
+  }
+});
+
+test('6, clarification 1: a key pressed too early stays spent until it is released', () => {
+  const p = phone('Chrome/140', { firstPlay: true });
+  let prevented = 0;
+  const enter = (timeStamp, repeat) => p.events.keydown({ ...ENTER, repeat, timeStamp, preventDefault() { prevented++; } });
+  enter(100, false);
+  assert.equal(prevented, 1, 'the early press is not left to the browser');
+  p.events.frame(550);
+  shows(p, false);
+  p.send('touchstart', 600, finger1);
+  p.send('touchend', 650, finger1);
+  title(p);
+  p.events.blur();
+  enter(700, true);
+  p.events.frame(750);
+  assert.equal(p.flow.mode, 'title');
+  p.events.keyup(ENTER);
+  enter(760, false);
+  p.events.frame(800);
+  assert.equal(p.flow.mode, 'intro', 'a new press works');
+});
+
+test('6: the key that left the screen stays spent across blur until it is released', () => {
+  const p = phone('Chrome/140', { firstPlay: true });
+  p.events.frame(600);
+  p.events.keydown({ ...ENTER, timeStamp: 601 });
+  p.events.blur();
+  p.events.keydown({ ...ENTER, repeat: true, timeStamp: 650 });
+  p.events.frame(675);
+  assert.equal(p.flow.mode, 'title');
+  p.events.keyup(ENTER);
+  p.events.keydown({ ...ENTER, timeStamp: 681 });
+  p.events.frame(715);
+  assert.equal(p.flow.mode, 'intro');
+});
+
+test('6: a key already repeating on the screen stays spent when a tap leaves it', () => {
+  const p = phone('Chrome/140', { firstPlay: true });
+  p.events.frame(600);
+  p.events.keydown({ ...ENTER, repeat: true, timeStamp: 601 });
+  p.send('touchstart', 620, finger1);
+  p.send('touchend', 680, finger1);
+  title(p);
+  p.events.keydown({ ...ENTER, repeat: true, timeStamp: 690 });
+  p.events.frame(730);
+  assert.equal(p.flow.mode, 'title');
+});
+
+test('6: a mouse press begun on the screen does nothing when released after a key left it', () => {
+  for (const begun of [100, 601]) {
+    const p = phone();
+    p.events.mousedown({ button: 0, timeStamp: begun });
+    p.events.frame(600);
+    p.events.keydown({ key: 'x', code: 'KeyX', timeStamp: 602 });
+    title(p);
+    p.click(48, 23, { pointerType: 'mouse', timeStamp: 650 }); // the profile link
+    assert.deepEqual(p.opens, [], 'press at ' + begun);
+    // The next press and release are ordinary.
+    p.events.mousedown({ button: 0, timeStamp: 700 });
+    p.click(48, 23, { pointerType: 'mouse', timeStamp: 750 });
+    assert.equal(p.opens.length, 1, 'press at ' + begun);
+  }
 });
