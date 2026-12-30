@@ -111,6 +111,7 @@ test('20: the pause menu is pointed at and clicked inside its box', () => {
   const at = pauseRows();
   function paused() {
     const p = onTitle(0);
+    p.flow.settings.lighting = false;
     p.flow.game.hunters = [];
     p.key('p');
     return p;

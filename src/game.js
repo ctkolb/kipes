@@ -645,6 +645,10 @@
     powerUp: 'POWER-UP',
   });
 
+  // Where the mouse hits the settings rows: from the pointer column to the end
+  // of the values, the first row on line y (one line a row).
+  const SETTINGS_MENU = { x: 20, y: 3, right: 55 };
+
   // The settings screen for settings `st` with row `cursor` highlighted.
   // view is the size of the playing view at the current font size, shown
   // beside the font size when given. inGame adds a note that the difficulty
@@ -2954,10 +2958,11 @@
   // field means no press. A bad field throws a RangeError.
   function readFlowInput(input) {
     const move = readInput(input);
-    const out = { dx: move.dx, dy: move.dy, fire: move.fire, enter: false, pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0, typed: [] };
+    const out = { dx: move.dx, dy: move.dy, fire: move.fire, enter: false, click: false, pause: false, escape: false, mute: false, menuX: 0, menuY: 0, zoom: 0, typed: [] };
     if (move.aim !== undefined) out.aim = move.aim;
     if (input === undefined) return out;
     out.enter = flagOf(input.enter, 'enter');
+    out.click = flagOf(input.click, 'click');
     out.pause = flagOf(input.pause, 'pause');
     out.escape = flagOf(input.escape, 'escape');
     out.mute = flagOf(input.mute, 'mute');
@@ -3000,13 +3005,14 @@
   }
 
   // Changes row `row` of the settings screen by delta (-1 or 1; Enter counts
-  // as 1). Switching a sound effect on plays it once as a sample.
-  function changeSetting(flow, row, delta) {
+  // as 1). With wrap, a mouse click, a value at its last goes to its first.
+  // Switching a sound effect on plays it once as a sample.
+  function changeSetting(flow, row, delta, wrap) {
     const st = flow.settings;
     if (row === 0) {
-      changeSkill(flow, delta, false);
+      changeSkill(flow, delta, wrap);
     } else if (row === 1) {
-      const next = clampInt(st.zoom + delta, 0, ZOOM_MAX);
+      const next = wrap && st.zoom === ZOOM_MAX ? 0 : clampInt(st.zoom + delta, 0, ZOOM_MAX);
       if (next !== st.zoom) {
         st.zoom = next;
         flow.events.push('menu');
@@ -3015,7 +3021,7 @@
       st.sound = !st.sound;
       flow.events.push('menu');
     } else if (row === 3) {
-      const next = clampInt(st.volume + delta, 1, VOLUME_MAX);
+      const next = wrap && st.volume === VOLUME_MAX ? 1 : clampInt(st.volume + delta, 1, VOLUME_MAX);
       if (next !== st.volume) {
         st.volume = next;
         flow.events.push('menu');
@@ -3117,7 +3123,7 @@
       } else if (inp.menuX !== 0) {
         changeSetting(flow, flow.cursor, inp.menuX);
       } else if (inp.enter) {
-        changeSetting(flow, flow.cursor, 1);
+        changeSetting(flow, flow.cursor, 1, inp.click);
       }
     } else if (flow.mode === 'scores' || flow.mode === 'about') {
       if (inp.enter || inp.escape) {
@@ -4001,6 +4007,65 @@
       return true;
     }
 
+    // v0.5.0 item 20: what the mouse asks of a menu, taken on a tick. pointed
+    // is the row a moved pointer is over, clicks wait in order, pointer is the
+    // last place seen in the window, and clicks on a screen just entered are
+    // ignored for `quiet` ticks.
+    let pointed = null;
+    const clicks = [];
+    let pointer = null;
+    let quiet = 0;
+
+    // The menu row at cell (cx, cy) of the screen shown, or null.
+    function menuRowAt(cx, cy) {
+      let row = -1;
+      let rows = 0;
+      let left = 0;
+      let right = -1;
+      if (flow.mode === 'title') {
+        [row, rows, left, right] = [cy - TITLE_MENU.y, TITLE_ITEMS, TITLE_MENU.x, TITLE_MENU.right];
+      } else if (flow.mode === 'paused') {
+        const box = pauseBox(shown);
+        [row, rows, left, right] = [cy - box.y0 - 3, PAUSE_ITEMS, box.x0 + 1, box.x0 + box.w - 2];
+      } else if (flow.mode === 'settings') {
+        [row, rows, left, right] = [cy - SETTINGS_MENU.y, SETTINGS_ITEMS, SETTINGS_MENU.x, SETTINGS_MENU.right];
+      }
+      return row >= 0 && row < rows && cx >= left && cx <= right ? row : null;
+    }
+
+    // Whether the pointer of a mouse event is somewhere new in the window: a
+    // canvas that moves or changes under a still pointer is not a move.
+    function pointerMoved(event) {
+      const rect = canvas.getBoundingClientRect();
+      const at = { x: event.offsetX + rect.left, y: event.offsetY + rect.top };
+      const moved = pointer === null || at.x !== pointer.x || at.y !== pointer.y;
+      pointer = at;
+      return moved;
+    }
+
+    // A click on a menu screen: a row, or anywhere on a screen that only goes on.
+    function menuClick(cx, cy) {
+      if (flow.mode === 'scores' || flow.mode === 'about' || flow.mode === 'gameover') {
+        if (quiet === 0) clicks.push({ mode: flow.mode, row: null });
+        return;
+      }
+      const row = menuRowAt(cx, cy);
+      if (row !== null) clicks.push({ mode: flow.mode, row: row });
+    }
+
+    // One tick's share of the mouse: the highlight follows the pointer, and the
+    // oldest click acts as Enter on its row. A waiting key press goes first.
+    function takeMenuMouse(input, pressed) {
+      if (pointed !== null && pointed.mode === flow.mode) flow.cursor = pointed.row;
+      pointed = null;
+      if (pressed || clicks.length === 0) return;
+      const click = clicks.shift();
+      if (click.mode !== flow.mode) return;
+      if (click.row !== null) flow.cursor = click.row;
+      input.enter = true;
+      input.click = true;
+    }
+
     let lastMenu = null;
     let lastLayers = [];
 
@@ -4159,12 +4224,19 @@
       const mode = flow.mode;
       const game = flow.game;
       const keyboard = keys.pressed.length || keys.typed.length;
+      const pressed = keys.pressed.length > 0;
       const level = flow.game && flow.game.level;
       const input = sampleInput(keys, touch, mode === 'playing' && flow.game.player.moveWait === 0);
       if ((!keyboard || mode === 'playing') && touch.actions.length) applyTap(input, touch.actions.shift());
       if (mouse.shown || mouse.held || mouse.click) takeAim();
       sampleMouse(mouse, input, keys);
+      takeMenuMouse(input, pressed);
       flowStep(flow, input);
+      // A click or a row waits only for the screen it was made on.
+      if (mode !== flow.mode) {
+        clicks.length = 0;
+        quiet = flow.mode === 'scores' || flow.mode === 'about' || flow.mode === 'gameover' ? RULES.tickHz / 2 : 0;
+      } else if (quiet > 0) quiet--;
       // The touch SETTINGS screen has no LIGHTING row: its cursor steps over it.
       if (phone && flow.mode === 'settings' && flow.cursor === LIGHTING_ROW) flow.cursor += input.menuY;
       // Every tick adds to what has been seen, also while lighting is off.
@@ -4303,6 +4375,12 @@
         completeClick(mouse);
         mouse.held = false;
       }
+      if (pointerMoved(event)) {
+        const cell = cellAt(event.offsetX, event.offsetY);
+        const row = cell === null ? null : menuRowAt(cell.cx, cell.cy);
+        // Off the rows the highlight stays where it was.
+        if (row !== null) pointed = { mode: flow.mode, row: row };
+      }
       if (mouse.at === null || mouse.at.x !== event.offsetX || mouse.at.y !== event.offsetY) {
         mouse.at = pointerAt(event);
         mouse.shown = true;
@@ -4317,6 +4395,7 @@
     function onPointerDown(event) {
       if (!fromMouse(event) || event.button !== 0) return;
       speaker.wake();
+      pointerMoved(event);
       mouse.at = pointerAt(event);
       const cell = cellAt(event.offsetX, event.offsetY);
       mouse.fired = flow.mode === 'playing' && cell !== null && !onPauseHint(cell.cx, cell.cy);
@@ -4367,6 +4446,9 @@
       const { cx, cy } = cell;
       const link = linkAt(cx, cy);
       if (link) openLink(link);
+      // Item 20: a mouse works the menus of the desktop layout. A link only
+      // opens, and a press that fired in play is not a menu click.
+      else if (!phone && !fired && (!event.pointerType || event.pointerType === 'mouse')) menuClick(cx, cy);
       if (!inPlay() || cy !== 0) return;
       if (phone) {
         const cols = Math.floor(shown.cols / 2);
@@ -4411,6 +4493,8 @@
       releaseAll(keys);
       mouse.held = false;
       dropClicks(mouse);
+      clicks.length = 0;
+      pointed = null;
       if (pauseFlow(flow)) {
         finishScroll(scroll);
         scroll.key = null;

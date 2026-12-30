@@ -58,7 +58,8 @@ if (require.main === module) {
     flow.settings.lighting = false;
     const check = mode => { assert.equal(flow.mode, mode); picture(api.screenFor(flow)); };
     check('title');
-    click(31, 11); tick(); check('title');
+    // v0.5.0 item 20: a click on a menu row now acts (menu-mouse.test), so this one is above the rows.
+    click(31, 9); tick(); check('title');
     click(60, 22);
     key('ArrowUp'); key('Enter'); check('about');
     click(58, 13);

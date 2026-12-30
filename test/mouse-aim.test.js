@@ -325,7 +325,8 @@ test('5: P=PAUSE only pauses, and a press that fired does not pause where it is 
 test('5: menus and links behave as before, and a press made outside play fires nothing later', () => {
   const p = surface();
   const before = p.bytes();
-  p.press(31 * 8, 11 * 16);
+  // v0.5.0 item 20: a click on a menu row now acts (menu-mouse.test), so this one is above the rows.
+  p.press(31 * 8, 9 * 16);
   p.tick();
   assert.equal(p.flow.mode, 'title');
   p.press(60 * 8, 22 * 16);
