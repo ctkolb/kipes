@@ -4036,8 +4036,10 @@
     let dismissedKey = null;
     // v0.6.0: a new player is shown the instructions; the touch layout has no reminder.
     flow.firstPlay = { reminder: !phone };
-    // The keys used on the first-play screens that are still down.
+    // The keys used on the first-play screens that are still down, and the
+    // mapped keys down in play or in a menu, each by its physical key.
     const spent = new Set();
+    const downKeys = new Set();
     const loop = createLoop();
     const store = createStore(win);
     const speaker = createSpeaker(win);
@@ -4440,7 +4442,7 @@
         if (onGuide()) clearPresses(keys);
         else if (mode === 'intro' || mode === 'reminder' || mode === 'howto') {
           // A key still held when the screens are left does nothing until it is pressed again.
-          for (const name of Object.keys(keys.held)) spent.add(name);
+          for (const id of downKeys) spent.add(id);
           releaseAll(keys);
         }
       }
@@ -4707,36 +4709,46 @@
         return;
       }
       // A key used on a first-play screen, or held when one was left, stays
-      // used until it goes up. A game key is told by its mapped name.
-      const used = keyName(event) || key;
-      if (event.repeat === true && spent.has(used)) {
+      // used until it goes up. It is told by its place on the keyboard, or by
+      // its mapped name when the event has none: two keys can share a name.
+      const id = physicalKey(event);
+      if (event.repeat === true && spent.has(id)) {
         if (event.preventDefault) event.preventDefault();
         return;
       }
-      if (onGuide()) return guideKey(event, used);
-      spent.delete(used);
+      if (onGuide()) return guideKey(event, id);
+      spent.delete(id);
       hideMarker(event);
-      if (pressKey(keys, event) && typeof event.preventDefault === 'function') event.preventDefault();
+      if (!pressKey(keys, event)) return;
+      downKeys.add(id);
+      if (typeof event.preventDefault === 'function') event.preventDefault();
     });
+    function physicalKey(event) {
+      return event.code || keyName(event) || event.key;
+    }
     // Any new key press leaves a first-play screen. A shortcut is left to the
     // browser, and a repeat or a key already held is not new.
-    function guideKey(event, used) {
+    function guideKey(event, id) {
       if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return;
       const name = keyName(event);
       if (name !== null && event.preventDefault) event.preventDefault();
-      if (event.repeat === true || (name !== null && keys.held[name] === true)) return;
-      spent.add(used);
+      if (event.repeat === true) return;
+      spent.add(id);
+      if (name !== null && keys.held[name] === true) return;
       goOn(timeOf(event));
     }
     win.addEventListener('keyup', function (event) {
       if ((event.code || event.key) === dismissedKey) dismissedKey = null;
-      spent.delete(keyName(event) || event.code || event.key);
+      const id = physicalKey(event);
+      spent.delete(id);
+      downKeys.delete(id);
       releaseKey(keys, event);
     });
     win.addEventListener('blur', function () {
       touch.reset();
       dismissedKey = null;
       releaseAll(keys);
+      downKeys.clear();
       mouse.held = false;
       dropClicks(mouse);
       clicks.length = 0;
