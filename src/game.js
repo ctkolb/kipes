@@ -3249,6 +3249,13 @@
     return typeof event.code === 'string' && event.code !== '' ? event.code : typedChar(event);
   }
 
+  // Whether the key can type a letter or a digit: it does now, or it is on a
+  // letter or digit place and may once a modifier is let go.
+  function typingPlace(event) {
+    const ch = typedChar(event);
+    return (ch !== null && ch !== 'Backspace') || /^(Key[A-Z]|Digit[0-9]|Numpad[0-9])$/.test(event.code);
+  }
+
   // The character a key types into the initials, or null: a letter (made
   // upper case), a digit or 'Backspace'.
   function typedChar(event) {
@@ -3271,13 +3278,14 @@
   // or not, except the repeat of a silenced key.
   function pressKey(keys, event) {
     if (typeof event !== 'object' || event === null) return false;
+    // Held is held, whatever modifier is down with it (item 21).
+    if (typingPlace(event)) keys.typing[typingKey(event)] = true;
     if (event.ctrlKey === true || event.metaKey === true || event.altKey === true) return false;
     const name = keyName(event);
     const id = typingKey(event);
     // A new press ends the silence, also after a release the page never saw.
     if (event.repeat !== true) delete keys.silent[id];
     const ch = typedChar(event);
-    if (ch !== null && ch !== 'Backspace') keys.typing[id] = true;
     if (ch !== null && keys.silent[id] !== true && keys.typed.length < TYPED_MAX) keys.typed.push(ch);
     if (name === null) return false;
     const down = keys.held[name] === true;
@@ -3298,6 +3306,7 @@
 
   // A key went up. Returns true when the key is mapped.
   function releaseKey(keys, event) {
+    if (typeof event !== 'object' || event === null) return false;
     const id = typingKey(event);
     delete keys.typing[id];
     delete keys.silent[id];
