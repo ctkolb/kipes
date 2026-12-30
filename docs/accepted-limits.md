@@ -29,4 +29,6 @@ Approved by the owner on 2026-12-11 (option 1 of the F2 choice).
 
 **AL-7 (2026-12-29, D-18, S1).** The first-play screens have fixed grids at whole-pixel scale; in a window too narrow for them (below about 640 CSS pixels at device pixel ratio 1) long lines run past the edges, as the existing menus do. Accepted by the owner ("Accept both"), finding F4 of review `kipes-S1-R-CODE-r2`.
 
-**AL-8 (2026-12-29, D-18, S1).** After the instructions are passed, v0.5.0 and earlier reading the same browser storage see the new saved part as unrecognised and use default settings; scores are unaffected and v0.6.0 still loads the settings. Accepted by the owner ("Accept both"), finding F6 of review `kipes-S1-R-CODE-r2`.
+**AL-8 (2026-12-29, D-18, S1).** After the instructions are passed, v0.5.0 and earlier reading the same browser storage see the new saved part as unrecognised and use default settings; scores are unaffected and v0.6.0 still loads the settings. If that earlier version then saves a setting, it overwrites the stored text (added 2026-12-30). Accepted by the owner ("Accept both"), finding F6 of review `kipes-S1-R-CODE-r2`.
+
+**AL-9 (2026-12-30, D-18 amendment 1, S2).** Where two physical keys share one name (Enter and keypad Enter, and the like), a second key pressed while one is held does not leave a first-play screen, and releasing one of two held twins stops the action until it is pressed again. Accepted by the owner ("Approve all"). The checks are by mapped name: the held-key test in `guideKey` and the release in `releaseKey`, both in `src/game.js`.

@@ -685,6 +685,31 @@ SETTINGS: HOW TO PLAY on row 22, BACK moves to row 23. On the touch SETTINGS scr
 
 **Branch (owner, 2026-12-29).** `feat/v0.6.0-first-play-phone-notice`, from `bf3d169aab9241e32fcf76034589f8da6541f08f`, the merge of PR #15 (tag v0.5.0).
 
+### D-18 amendment 1 — 2026-12-30 — SETTINGS layout and SOUND EFFECTS screen
+
+The owner approved and accepted the amendment below on 2026-12-30 ("Approve all"), after the S1 playtest. It replaces the last paragraph of revision 1's "Screen text and layout" (HOW TO PLAY on row 22, BACK on row 23) and the SETTINGS row places of D-17. It was built in S2. Its last paragraph is an accepted limit, recorded as AL-9.
+
+```text
+## Amendment 1 (owner, 2026-12-30, "Approve all"): SETTINGS layout. Built in S2. Replaces the last paragraph of revision 1.
+From the S1 playtest: BACK sits on the frame line; HOW TO PLAY is hard to find.
+Computer SETTINGS screen (80x25), rows in this order, same columns and colours as now. Title row 2 (unchanged), then:
+  row 4 HOW TO PLAY; row 6 DIFFICULTY; 7 FONT SIZE; 8 SOUND; 9 VOLUME; 10 SOUND EFFECTS (no value);
+  11 SCROLL; 12 LIGHTING; row 14 BACK. The footer and the notes beside DIFFICULTY and FONT SIZE stay. The old
+  "SOUND EFFECTS" side heading and the switches leave this screen. (Row numbers: orchestrator's reading of the approved
+  drawing.)
+- The cursor starts on HOW TO PLAY when SETTINGS is opened from the title or pause menu.
+New SOUND EFFECTS screen, same frame: title "S O U N D   E F F E C T S" (row 2, as the SETTINGS title); the 13 switches in
+  their present order and labels on rows 4 to 16, ON/OFF drawn and changed as now; row 18 BACK; the same footer.
+- Opened by Enter or a click on the SOUND EFFECTS row (left and right do nothing there). Cursor starts on the first switch.
+  BACK or Esc returns to SETTINGS with the SOUND EFFECTS row highlighted. A paused game stays paused.
+- Touch SETTINGS screen: the same order (HOW TO PLAY first, SOUND EFFECTS after VOLUME, BACK last), no blank rows; the
+  touch effects screen is headed "SOUND EFFECTS" and lists the switches and BACK as the touch list does now.
+- Saved settings and their text format do not change.
+Accepted limit (same answer): where two physical keys share one name (Enter and keypad Enter, and the like), a second key
+pressed while one is held does not leave a first-play screen, and releasing one of two held twins stops the action until
+pressed again. To be recorded as AL-9.
+```
+
 ## Pending
 
 - None for OG-1; see D-3.
