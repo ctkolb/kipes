@@ -400,7 +400,7 @@ test('10: LIGHTING is row 8, on by default; SOUND EFFECTS sits beside the first 
   assert.equal(api.get(b, 58, 9).attr, api.attr(11, 0));
   assert.ok(!rowText(b, 8).includes('SOUND EFFECTS'));
   assert.match(rowText(b, 21), /POWER-UP/);
-  assert.match(rowText(b, 22), /BACK/);
+  assert.match(rowText(b, 23), /BACK/); // v0.6.0 item 3
   st.lighting = false;
   const off = api.settingsScreen(st, 0);
   assert.match(rowText(off, 8), /LIGHTING\s+OFF/);
@@ -423,7 +423,7 @@ test('10: left, right and Enter flip LIGHTING with a blip, and the rows around i
   api.flowStep(f, { menuY: 1 });
   api.flowStep(f, { enter: true });
   assert.equal(f.settings.sfx.fire, false, 'the next row is the first effect');
-  for (let i = 0; i < 13; i++) api.flowStep(f, { menuY: 1 });
+  for (let i = 0; i < 14; i++) api.flowStep(f, { menuY: 1 }); // v0.6.0 item 3: one more row
   api.flowStep(f, { enter: true });
   assert.equal(f.mode, 'title', 'BACK is last');
 });

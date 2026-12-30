@@ -522,7 +522,7 @@ test('SCL-5 settings screen: SCROLL shows SMOOTH or STEP right after VOLUME; the
   assert.equal(y('SHOT FIRED'), 9);
   assert.equal(y('MENU AND PAUSE'), 19);
   assert.equal(y('HUNTER FIRES'), 20);
-  assert.equal(y('BACK'), 22);
+  assert.equal(y('BACK'), 23); // v0.6.0 item 3
   st.scroll = 1;
   const on = rowsOf(api.settingsScreen(st, 4));
   assert.match(on[7], /SCROLL\s+\x11 STEP \x10/, 'the highlighted row has arrows');
@@ -533,7 +533,7 @@ test('SCL-5 settings screen: SCROLL shows SMOOTH or STEP right after VOLUME; the
 
 test('D-9 settings screen: the cursor shows on each row, a mid-game note explains the difficulty, and bad arguments throw', () => {
   const st = api.defaultSettings();
-  const rows = 6 + api.SFX.length + 1; // v0.5.0 item 10: LIGHTING is a sixth setting row (was 5)
+  const rows = 6 + api.SFX.length + 2; // v0.5.0 item 10: LIGHTING is a sixth setting row (was 5); v0.6.0 item 3: HOW TO PLAY
   const seen = new Set();
   for (let cursor = 0; cursor < rows; cursor++) {
     const b = api.settingsScreen(st, cursor);

@@ -10,7 +10,9 @@ const api = require('../src/game.js');
 
 const R = api.RULES;
 const SFX_ROW = 6; // v0.5.0 item 10: LIGHTING is the sixth row (was 5)
-const BACK_ROW = SFX_ROW + api.SFX.length;
+// v0.6.0 item 3: HOW TO PLAY is the row above BACK.
+const HOW_ROW = SFX_ROW + api.SFX.length;
+const BACK_ROW = HOW_ROW + 1;
 
 const json = (v) => JSON.stringify(v);
 const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -194,7 +196,7 @@ test('SCL-5 settings: the sound-effect rows and BACK come after SCROLL, and the 
   press(f, { menuY: -1 });
   press(f, { menuY: -1 });
   assert.equal(f.cursor, 4); // v0.5.0 item 10
-  assert.equal(BACK_ROW, 19);
+  assert.equal(BACK_ROW, 20); // v0.6.0 item 3
   press(f, { menuY: -1 }, 5);
   assert.equal(f.cursor, BACK_ROW, 'up from the first row is BACK');
 });
@@ -508,12 +510,13 @@ test('item 16: the settings screen fits 80 by 25 with the new row; every row is 
     assert.equal(at('LIGHTING'), 8);
     const labels = ['SHOT FIRED', 'HUNTER DESTROYED', 'HIVE HIT', 'HIVE DESTROYED', 'HUNTER SPAWNS', 'HUNTER ALERT', 'LIFE LOST', 'LEVEL CLEAR', 'GAME OVER', 'HIGH SCORE', 'MENU AND PAUSE', 'HUNTER FIRES', 'POWER-UP'];
     assert.deepEqual(labels.map(at), labels.map((_, i) => 9 + i), 'rows 9 to 21 in the order of SFX');
-    assert.equal(at('BACK'), 22);
+    assert.equal(at('HOW TO PLAY'), 22); // v0.6.0 item 3
+    assert.equal(at('BACK'), 23);
     assert.equal(at('W/S OR UP/DOWN SELECT'), 24);
     const pointers = [];
     for (let y = 0; y < 25; y++) if (api.get(b, 20, y).code === 0x10) pointers.push(y);
     assert.equal(pointers.length, 1);
-    assert.equal(pointers[0], cursor < 19 ? cursor + 3 : 22, 'the pointer is on the row of the cursor');
+    assert.equal(pointers[0], cursor + 3, 'the pointer is on the row of the cursor');
     for (let y = 3; y <= 22; y++) {
       const inside = rows[y].slice(2, 78);
       assert.ok(inside.length === 76, 'row ' + y + ' is inside the frame');
@@ -559,7 +562,7 @@ test('item 16: the new row switches like the others, from the title and from the
     press(f, { menuX: 1 });
     assert.equal(f.settings.sfx.powerUp, true);
     assert.deepEqual(f.events, ['powerUp']);
-    press(f, { menuY: 1 });
+    press(f, { menuY: 1 }, 2); // v0.6.0 item 3: HOW TO PLAY is between
     assert.equal(f.cursor, BACK_ROW);
     press(f, { enter: true });
     assert.equal(f.mode, via === 'title' ? 'title' : 'paused');
