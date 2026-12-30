@@ -530,6 +530,102 @@ test('2: a held M does not mute in the game, and a held key is also spent on the
   assert.equal(r.flow.cursor, cursor, 'the arrow held from before does not move the highlight');
 });
 
+// Every mapped name that two physical keys share, as a browser reports the two keys (the number pad
+// with Num Lock off sends the arrow names).
+const SHARED = [
+  [{ key: '=', code: 'Equal' }, { key: '+', code: 'NumpadAdd' }],
+  [{ key: '-', code: 'Minus' }, { key: '-', code: 'NumpadSubtract' }],
+  [{ key: 'Enter', code: 'Enter' }, { key: 'Enter', code: 'NumpadEnter' }],
+  ...[['ArrowUp', 8], ['ArrowDown', 2], ['ArrowLeft', 4], ['ArrowRight', 6], ['Home', 7], ['PageUp', 9], ['End', 1], ['PageDown', 3]]
+    .map(([key, n]) => [{ key, code: key }, { key, code: 'Numpad' + n }]),
+].flatMap(([a, b]) => [[a, b], [b, a]]);
+
+const send = (p, key, repeat = false) => p.events.keydown({ ...key, repeat, preventDefault() {} });
+
+// The repeat of `key`, which is still held, leaves no key held, no press waiting and the game as it was.
+function noEffect(p, key, why) {
+  const before = JSON.stringify([p.flow.mode, p.flow.settings, p.flow.game.player]);
+  send(p, key, true);
+  assert.deepEqual(p.keys.held, {}, why);
+  assert.deepEqual(p.keys.pressed, [], why);
+  p.tick();
+  assert.equal(JSON.stringify([p.flow.mode, p.flow.settings, p.flow.game.player]), before, why);
+}
+
+test('2: the other key of the same name does not free the key that left the reminder', () => {
+  for (const [first, second] of SHARED) {
+    const why = first.code + ', then ' + second.code;
+    const p = atIntro();
+    p.key('x');
+    p.rest(HALF);
+    send(p, first);
+    p.tick();
+    assert.equal(p.flow.mode, 'playing', why);
+    send(p, second);
+    p.events.keyup(second);
+    p.tick();
+    noEffect(p, first, why);
+    // Released and pressed again it works.
+    p.events.keyup(first);
+    send(p, first);
+    assert.deepEqual(p.keys.pressed.length, 1, why + ': a new press');
+  }
+});
+
+test('2: the other key of the same name does not free a key held when the screens are left', () => {
+  for (const [first, second] of SHARED) {
+    for (const both of [false, true]) {
+      const why = first.code + ' held, ' + second.code + (both ? ' held with it' : ' pressed after');
+      const p = desktop();
+      // Either Enter key starts the game, so a held Enter is the one that did.
+      if (first.key === 'Enter') send(p, first);
+      else {
+        p.down('Enter');
+        send(p, first);
+        p.up('Enter');
+      }
+      if (both) send(p, second);
+      p.tick();
+      for (const mode of ['intro', 'reminder']) {
+        assert.equal(p.flow.mode, mode, why);
+        p.rest(HALF);
+        p.key('x');
+      }
+      assert.equal(p.flow.mode, 'playing', why);
+      if (!both) send(p, second);
+      p.events.keyup(second);
+      p.tick();
+      noEffect(p, first, why);
+    }
+  }
+});
+
+test('2: a same-named key first pressed on a screen while the other is held stays without effect', () => {
+  for (const [first, second] of SHARED) {
+    const why = first.code + ' held, ' + second.code + ' pressed on the instructions';
+    const p = desktop();
+    if (first.key === 'Enter') send(p, first);
+    else {
+      p.down('Enter');
+      send(p, first);
+      p.up('Enter');
+    }
+    p.tick();
+    p.rest(HALF);
+    send(p, second);
+    p.tick();
+    assert.equal(p.flow.mode, 'intro', why + ': a name already held does not go on');
+    p.events.keyup(first);
+    for (const mode of ['intro', 'reminder']) {
+      assert.equal(p.flow.mode, mode, why);
+      p.rest(HALF);
+      p.key('x');
+    }
+    assert.equal(p.flow.mode, 'playing', why);
+    noEffect(p, second, why);
+  }
+});
+
 // A mouse press and release as a browser reports them, at pixel (x, y) of the frame.
 function mouseAt(p, x, y) {
   const send = (name, buttons) => p.events[name]({ type: name, offsetX: x, offsetY: y, pointerType: 'mouse', pointerId: 1, button: 0, buttons, preventDefault() {} });
