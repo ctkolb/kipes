@@ -402,3 +402,176 @@ test('2: a finger down when the screen appears does not go on when it lifts', ()
   p.tick();
   assert.equal(p.flow.mode, 'intro');
 });
+
+// ---- review fixes: kipes-S1-R-CODE-r2 F1 to F3 ----
+
+const OLDER = 'v1.2.4.0.5.2047.CTK';
+
+// A visit with a cookie that can be read and no longer written, beside working local storage.
+function readOnlyCookie(cookie, storage, options) {
+  const canvas = { style: {}, addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }), getContext: () => ({ putImageData() {} }) };
+  const document = {
+    body: { appendChild() {} }, getElementById: () => null, createElement: () => canvas,
+    get cookie() { return cookie; },
+    set cookie(v) { throw new Error('read-only'); },
+  };
+  return desktop(storage, { document, ...options });
+}
+
+test('4: "seen" saved in local storage is not hidden by an older cookie that cannot be written', () => {
+  const cookie = 'mazearcade_settings=' + OLDER + '; mazearcade_scores=CTK.9000.7.2';
+  const storage = { mazearcade_settings: OLDER, mazearcade_scores: 'AB.4500.3.1' };
+  const first = readOnlyCookie(cookie, storage);
+  for (const mode of ['intro', 'reminder', 'playing']) {
+    first.key('Enter');
+    assert.equal(first.flow.mode, mode);
+    first.rest(HALF);
+  }
+  assert.equal(storage.mazearcade_settings, OLDER + '.H1');
+
+  const next = readOnlyCookie(cookie, storage);
+  assert.deepEqual(next.flow.settings, { ...api.decodeSettings(OLDER), seen: true });
+  assert.deepEqual(next.flow.scores, api.decodeScores('CTK.9000.7.2'), 'the cookie’s scores still come first');
+  next.key('Enter');
+  assert.equal(next.flow.mode, 'playing');
+
+  // Only "seen" comes from local storage: every other field is the cookie's.
+  const other = readOnlyCookie(cookie, { mazearcade_settings: 'v1.0.0.1.1.0.ZZ.1.L0.H1' });
+  assert.deepEqual(other.flow.settings, { ...api.decodeSettings(OLDER), seen: true });
+});
+
+test('4: without a valid "seen" in local storage the older cookie is used as it is', () => {
+  const cookie = 'mazearcade_settings=' + OLDER;
+  const blocked = () => { throw new Error('blocked'); };
+  for (const [storage, options] of [[{}], [{ mazearcade_settings: OLDER }], [{ mazearcade_settings: 'nonsense.H1' }],
+    [{}, { localStorage: { getItem: blocked, setItem: blocked } }]]) {
+    const p = readOnlyCookie(cookie, storage, options);
+    assert.deepEqual(p.flow.settings, api.decodeSettings(OLDER));
+    p.key('Enter');
+    assert.equal(p.flow.mode, 'intro');
+  }
+});
+
+// Goes through both first-play screens by Enter, from the title into the game. `held` goes down on
+// the title, behind the Enter of START GAME (an arrow pressed before it would move the highlight).
+function throughScreens(p, held) {
+  p.down('Enter');
+  p.events.keydown({ preventDefault() {}, ...held });
+  p.up('Enter');
+  p.tick();
+  for (const mode of ['intro', 'reminder']) {
+    assert.equal(p.flow.mode, mode);
+    p.rest(HALF);
+    p.down('Enter');
+    p.up('Enter');
+    p.tick();
+  }
+  assert.equal(p.flow.mode, 'playing');
+}
+
+test('2: a key held from before START GAME neither fires nor moves until it is pressed again', () => {
+  const at = (p) => [p.flow.game.player.x, p.flow.game.player.y];
+  for (const event of [{ key: 'ArrowUp' }, { key: 'ArrowDown' }, { key: 'ArrowLeft' }, { key: 'ArrowRight' },
+    { key: 'w', code: 'KeyW' }, { key: ' ', code: 'Space' }]) {
+    const p = desktop();
+    throughScreens(p, event);
+    const start = at(p);
+    const still = (why) => {
+      p.rest(4);
+      assert.deepEqual(at(p), start, event.key + ' ' + why);
+      assert.equal(p.flow.game.shots.length, 0, event.key + ' ' + why);
+    };
+    still('held');
+    for (let i = 0; i < 3; i++) p.events.keydown({ preventDefault() {}, repeat: true, ...event });
+    still('repeated');
+    p.events.keyup(event);
+    p.events.keydown({ preventDefault() {}, ...event });
+    p.tick();
+    if (event.key === ' ') assert.equal(p.flow.game.shots.length, 1, 'a new press fires');
+    else assert.notDeepEqual(at(p), start, event.key + ' pressed again moves');
+  }
+});
+
+test('2: a held M does not mute in the game, and a held key is also spent on the touch layout and from SETTINGS', () => {
+  const p = desktop();
+  throughScreens(p, { key: 'm' });
+  p.down('m', { repeat: true });
+  p.tick();
+  assert.equal(p.flow.settings.sound, true);
+  p.up('m');
+  p.key('m');
+  assert.equal(p.flow.settings.sound, false);
+
+  const q = phone();
+  q.events.keydown({ key: ' ', preventDefault() {} });
+  start(q);
+  q.rest(HALF);
+  q.key('a');
+  assert.equal(q.flow.mode, 'playing');
+  q.events.keydown({ key: ' ', repeat: true, preventDefault() {} });
+  q.rest(4);
+  assert.equal(q.flow.game.shots.length, 0);
+
+  const r = desktop();
+  for (const key of ['ArrowDown', 'ArrowDown', 'Enter', 'ArrowUp', 'ArrowUp']) r.key(key);
+  r.down('ArrowDown');
+  r.tick();
+  r.down('ArrowUp');
+  r.tick();
+  r.down('Enter');
+  r.tick();
+  assert.equal(r.flow.mode, 'howto');
+  r.rest(HALF);
+  r.key('x');
+  assert.equal(r.flow.mode, 'settings');
+  const cursor = r.flow.cursor;
+  r.down('ArrowUp', { repeat: true });
+  r.tick();
+  assert.equal(r.flow.cursor, cursor, 'the arrow held from before does not move the highlight');
+});
+
+// A mouse press and release as a browser reports them, at pixel (x, y) of the frame.
+function mouseAt(p, x, y) {
+  const send = (name, buttons) => p.events[name]({ type: name, offsetX: x, offsetY: y, pointerType: 'mouse', pointerId: 1, button: 0, buttons, preventDefault() {} });
+  return {
+    press() { send('pointerdown', 1); send('mousedown', 1); },
+    release() { send('pointerup', 0); send('click', 0); },
+  };
+}
+
+test('2: a press begun on the instructions from SETTINGS does nothing when released after a key left them', () => {
+  const p = desktop();
+  for (const key of ['ArrowDown', 'ArrowDown', 'Enter', 'ArrowUp', 'ArrowUp', 'Enter']) p.key(key);
+  assert.equal(p.flow.mode, 'howto');
+  const onSound = mouseAt(p, 30 * 8 + 4, 5 * 16 + 4);
+  onSound.press();
+  p.rest(HALF);
+  p.key('Enter');
+  const before = [p.flow.mode, p.flow.cursor, p.flow.settings.sound];
+  onSound.release();
+  p.tick();
+  assert.deepEqual([p.flow.mode, p.flow.cursor, p.flow.settings.sound], before);
+  // The next press and release are an ordinary menu click.
+  onSound.press();
+  onSound.release();
+  p.tick();
+  assert.equal(p.flow.settings.sound, !before[2]);
+});
+
+test('2: a press begun on the reminder does not pause the game when released after a key left it', () => {
+  const p = atIntro();
+  p.key('Enter');
+  p.rest(HALF);
+  const onHint = mouseAt(p, 72 * 8 + 4, 4);
+  onHint.press();
+  p.key('Enter');
+  assert.equal(p.flow.mode, 'playing');
+  onHint.release();
+  p.rest(2);
+  assert.equal(p.flow.mode, 'playing');
+  assert.equal(p.flow.game.shots.length, 0);
+  onHint.press();
+  onHint.release();
+  p.tick();
+  assert.equal(p.flow.mode, 'paused', 'a new click on the hint pauses');
+});
