@@ -12,6 +12,8 @@ Open `index.html` directly from disk (`file://`) in a current desktop browser. N
 
 Choose **ABOUT** at the end of the title menu to read what inspired Kipes. Click **ACODER** there to visit the project, or press Enter or Esc to return to the title menu. Click [GITHUB.COM/CTKOLB](https://github.com/ctkolb) in the bottom-right corner of the title screen to visit the author's profile. Each link opens in a new tab. The game itself makes no network requests.
 
+A link to the game shared on Discord or a similar site shows a small picture of a maze room, `share-icon.png`. The page names it in its share tags and never loads it itself.
+
 ### On a phone or tablet
 
 Where the main pointer is a finger (phones and tablets, not touchscreen laptops), every page load starts on a screen that says desktop play is recommended: the game is best with a keyboard and a mouse. Outside Chrome the same screen also says **UNTESTED BROWSER - USE CHROME**. It does not block: a tap, a click or a new key press goes on to the title, and phone play is as before. The screen ignores input for its first half second: a click or tap begun in that time does not count, and a key used on the screen does nothing more until it is released. Nothing about it is saved.
@@ -122,6 +124,7 @@ Tests run headless: game logic uses a seeded random generator and a fixed tick, 
 
 - `index.html`: the page; loads one classic script.
 - `src/game.js`: game logic, text-mode renderer (including the glide), input, sound, saved data, fixed-tick loop and page wiring in one classic script.
+- `share-icon.png`: the picture a shared link to the game shows, named by the share tags in `index.html`. `tools/share-icon.js` draws it from the game's own characters and colours; run `node tools/share-icon.js` to write it again.
 - `test/`: Node tests.
 - `docs/fidelity.md`: controls, rules and values, with test references and a record of what was and was not checked.
 - `docs/decisions.md`: dated owner decisions. `docs/accepted-limits.md`: accepted limits AL-1 through AL-12.

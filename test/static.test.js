@@ -30,8 +30,14 @@ test('index.html loads exactly one relative classic script: src/game.js', () => 
   assert.match(html, /<script\b[^>]*>\s*<\/script>/i, 'no inline script body');
 });
 
+// D-19: the share tags (og:*) name the page and its picture by full address,
+// for the sites a link is shared on. The page itself never loads them, so they
+// are set aside here; test/share-icon.test.js checks where they point.
+const stripShareTags = (s) => s.replace(/<meta property="og:[a-z:]+" content="[^"<>]*">/g, '');
+
 test('index.html has no network, dependency or media elements', () => {
-  const html = stripHtmlComments(read('index.html'));
+  const html = stripShareTags(stripHtmlComments(read('index.html')));
+  assert.doesNotMatch(html, /\bog:/, 'every share tag has the one plain form');
   assert.doesNotMatch(html, /https?:/i);
   assert.doesNotMatch(html, /\/\//);
   for (const tag of ['link', 'img', 'iframe', 'video', 'audio', 'source', 'object', 'embed', 'svg', 'picture', 'base', 'form', 'input']) {

@@ -723,6 +723,15 @@ Revision 1 wrote it only under items 1-3.
 
 **S2 playtest and limits (owner, 2026-12-30).** Desktop macOS Firefox and iPhone 17 Pro Max Firefox passed; difficulty not stated; Chrome on a phone not tried. The owner accepted AL-10 to AL-12 (`docs/accepted-limits.md`).
 
+## D-19 — 2026-12-30 — Share icon for links to the game
+
+Decided by the owner in chat on 2026-12-30, outside a staged run.
+
+- A link to the game shared on Discord shows a picture: a 20 by 10 cell maze room with a few walls, a hive, a hunter and a shooter, and the player firing two waves diagonally at them. The owner approved the second draft ("Yes, add it").
+- The waves are yellow at the owner's request; in the game they are light cyan.
+- The picture is `share-icon.png` (960 by 960), drawn by `tools/share-icon.js` from the game's glyphs and palette. `index.html` names it and the page in `og:` share tags with full `https://kipes.ctkolb.dev/` addresses, which sharing sites need.
+- This narrows D-1's rule for `index.html`: full addresses are allowed in the `og:` share tags only. The page still loads nothing but `src/game.js` and makes no network request (`test/static.test.js`, `test/share-icon.test.js`).
+
 ## Pending
 
 - None for OG-1; see D-3.
